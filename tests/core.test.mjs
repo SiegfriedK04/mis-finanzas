@@ -1,0 +1,158 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { openStore, advance } from '../server/db.mjs';
+import { combineDgi, parseDgiXml, receiptHeader, templateReceipt, knownVendor, pickPdf } from '../server/rules.mjs';
+import { readEmailReceipt, draftOf } from '../server/receipts.mjs';
+import { forOpenAI, jsonOf } from '../server/codex.mjs';
+import { hashPassword, checkPassword, sealer } from '../server/auth.mjs';
+
+const fresh = () => openStore(':memory:');
+
+test('advance: next due date by cadence, month ends kept', () => {
+    assert.equal(advance('2026-01-31', 'monthly'), '2026-02-28');
+    assert.equal(advance('2026-11-15', 'monthly'), '2026-12-15');
+    assert.equal(advance('2026-12-20', 'quarterly'), '2027-03-20');
+    assert.equal(advance('2026-11-26', 'weekly'), '2026-12-03');
+    assert.equal(advance('2024-02-29', 'yearly'), '2025-02-28');
+});
+
+test('expenses: manual add, month summary against budgets, trend', () => {
+    const s = fresh();
+    const sup = s.categoryByName('Supermercado').id;
+    s.setBudget(sup, 300);
+    s.addExpense({ date: '2026-11-03', amount: 120.456, vendor: 'Super 99', category_id: sup });
+    s.addExpense({ date: '2026-11-10', amount: 80, vendor: 'Riba Smith', category_id: sup });
+    s.addExpense({ date: '2026-10-10', amount: 50, vendor: 'Riba Smith', category_id: sup });
+    const m = s.summary('2026-11');
+    const row = m.categories.find(c => c.id === sup);
+    assert.equal(row.spent, 200.46);
+    assert.equal(row.budget, 300);
+    assert.equal(m.total, 200.46);
+    assert.deepEqual(m.trend.slice(-2).map(t => t.total), [50, 200.46]);
+    s.setBudget(sup, 250, '2026-11');
+    assert.equal(s.summary('2026-11').categories.find(c => c.id === sup).budget, 250);
+    assert.equal(s.summary('2026-12').categories.find(c => c.id === sup).budget, 300);
+    assert.throws(() => s.addExpense({ date: '2026-11-03', vendor: 'x' }), /monto/);
+});
+
+test('drafts: same email twice is one draft; confirming moves a matching bill on', () => {
+    const s = fresh();
+    s.saveRecurring({ kind: 'bill', name: 'Naturgy', amount: 60, cadence: 'monthly', next_due: '2026-11-20' });
+    const id = s.addExpense({ date: '2026-11-18', amount: 64.1, vendor: 'Naturgy', status: 'draft', source: 'email', source_key: 'msg:<a@b>' });
+    assert.equal(s.addExpense({ date: '2026-11-18', amount: 64.1, vendor: 'Naturgy', status: 'draft', source: 'email', source_key: 'msg:<a@b>' }), null);
+    assert.equal(s.drafts().length, 1);
+    s.updateExpense(id, { status: 'confirmed' });
+    assert.equal(s.drafts().length, 0);
+    assert.equal(s.recurring()[0].next_due, '2026-12-20');
+});
+
+test('possible duplicate: same amount and vendor within 3 days', () => {
+    const s = fresh();
+    s.addExpense({ date: '2026-11-05', amount: 25.5, vendor: 'PedidosYa' });
+    const id = s.addExpense({ date: '2026-11-06', amount: 25.5, vendor: 'PedidosYa Market', status: 'draft' });
+    assert.ok(s.drafts().find(d => d.id === id).duplicate);
+});
+
+test('shopping list: ticked items become one expense and leave the list', () => {
+    const s = fresh();
+    const l = s.addList('Súper');
+    const a = s.addItem(l, { name: 'Leche', price: 2.5 }), b = s.addItem(l, { name: 'Pan', price: 1.75 });
+    s.addItem(l, { name: 'Huevos' });
+    s.updateItem(a, { done: true }); s.updateItem(b, { done: true });
+    const id = s.checkout(l, { vendor: 'Super 99', date: '2026-11-26' });
+    const e = s.getExpense(id);
+    assert.equal(e.amount, 4.25);
+    assert.equal(e.category_id, s.categoryByName('Supermercado').id);
+    assert.deepEqual(s.lists()[0].items.map(i => i.name), ['Huevos']);
+    assert.throws(() => s.checkout(l, {}), /Marca primero/);
+});
+
+test('recurring: "Pagado" records the expense and moves the date', () => {
+    const s = fresh();
+    const r = s.saveRecurring({ kind: 'subscription', name: 'Netflix', amount: 15.49, cadence: 'monthly', next_due: '2026-11-30' });
+    s.payRecurring(r, { date: '2026-11-30' });
+    assert.equal(s.recurring()[0].next_due, '2026-12-30');
+    assert.equal(s.expenses({ month: '2026-11' })[0].amount, 15.49);
+    assert.equal(s.expenses({ month: '2026-11' })[0].category_id, s.categoryByName('Suscripciones').id);
+});
+
+const DGI = (iDoc, total, items = '') => `<?xml version="1.0"?><rFE xmlns="http://dgi-fep.mef.gob.pa"><dId>FE01-${iDoc}-${total}</dId><gDGen><iDoc>${iDoc}</iDoc><dNroDF>0001</dNroDF><dPtoFacDF>001</dPtoFacDF><dFechaEm>2026-11-02T10:00:00-05:00</dFechaEm>
+  <gEmis><gRucEmi><dRuc>155-1-2</dRuc></gRucEmi><dNombEm>CABLE &amp; WIRELESS PANAMA</dNombEm></gEmis></gDGen>${items}<gTot><dTotNeto>${total}</dTotNeto><dVTot>${total}</dVTot></gTot></rFE>`;
+test('DGI e-invoice: invoice minus credit note, known vendor and kind', () => {
+    const inv = parseDgiXml(DGI('01', '78.56', '<gItem><dDescProd>Plan Internet 100 Mbps</dDescProd><dCantCodInt>1</dCantCodInt><gPrecios><dValTotItem>78.56</dValTotItem></gPrecios></gItem>'));
+    const cn = parseDgiXml(DGI('04', '1.12'));
+    const r = combineDgi([inv, cn]);
+    assert.equal(r.total, 77.44);
+    assert.equal(r.items.at(-1).price, -1.12);
+    assert.deepEqual(knownVendor(r.issuer), { vendor: 'Cable & Wireless Panamá', kind: 'internet' });
+    assert.equal(parseDgiXml('<html>not an invoice</html>'), null);
+});
+
+test('which emails are receipts', () => {
+    assert.ok(receiptHeader({ subject: 'Tu factura electrónica de noviembre' }));
+    assert.ok(receiptHeader({ subject: 'Gracias por tu compra en Amazon' }));
+    assert.ok(receiptHeader({ subject: 'Confirmación de pago - Naturgy' }));
+    assert.ok(!receiptHeader({ subject: 'Recordatorio: tu factura vence mañana' }));
+    assert.ok(!receiptHeader({ subject: 'Tu pedido ha sido enviado' }));
+    assert.ok(!receiptHeader({ subject: 'Tu código de verificación' }));
+    assert.equal(knownVendor('Claro que sí'), null);
+    assert.equal(knownVendor('Delta Airlines'), null);
+});
+
+test('templates: Google Play receipt read without AI', () => {
+    const r = templateReceipt({ from: [{ address: 'googleplay-noreply@google.com' }], subject: 'Your Google Play Order Receipt from Nov 6, 2026', date: '2026-11-06',
+        text: 'Order number: GPA.1234-5678-9012-34567\nOrder date: Nov 6, 2026 10:00:00 AM EST\nItem Price\nGoogle One 100 GB (Google One) $1.99/month\nTax: $0.00\nTotal: $1.99' });
+    assert.equal(r.docKey, 'gp:GPA.1234-5678-9012-34567');
+    assert.equal(r.fields.total, 1.99);
+    assert.equal(r.fields.kind, 'subscription');
+    assert.equal(r.fields.date, '2026-11-06');
+});
+
+test('pickPdf prefers the receipt, skips credit notes', () => {
+    assert.equal(pickPdf([{ name: 'nota_de_credito.pdf' }, { name: 'factura_123.pdf' }]).name, 'factura_123.pdf');
+    assert.equal(pickPdf([{ name: 'a.pdf' }, { name: 'b.pdf' }]), null);
+});
+
+const cats = fresh();
+const categoryFor = (k) => cats.categoryByName({ groceries: 'Supermercado', restaurant: 'Restaurantes y delivery' }[k] || 'Otros').id;
+test('email → draft: the AI reads unknown layouts; promos are skipped; no AI keeps the text for later', async () => {
+    const msg = { subject: 'Tu pedido en PedidosYa', from: [{ name: 'PedidosYa', address: 'no-reply@pedidosya.com' }], date: '2026-11-20T20:00:00Z', text: 'Total pagado: $18.75', attachments: [] };
+    let seen = null;
+    const ask = async ({ input }) => { seen = input; return { is_receipt: true, kind: 'restaurant', vendor: 'PedidosYa', date: '2026-11-20', total: 18.75, currency: 'USD', items: [], summary: 'Cena' }; };
+    const r = await readEmailReceipt(msg, { ask, pdfText: async () => '', categoryFor, by: 'Codex' });
+    assert.equal(r.draft.amount, 18.75);
+    assert.equal(r.draft.category_id, cats.categoryByName('Restaurantes y delivery').id);
+    assert.equal(r.draft.data.by, 'Codex');
+    assert.match(seen, /Total pagado/);
+    const promo = await readEmailReceipt(msg, { ask: async () => ({ is_receipt: false }), pdfText: async () => '', categoryFor });
+    assert.ok(promo.skip);
+    const off = await readEmailReceipt(msg, { ask: async () => { throw new Error('sin conexión'); }, pdfText: async () => '', categoryFor });
+    assert.ok(off.unread);
+    assert.equal(off.draft.amount, null);
+    assert.match(off.draft.data.raw, /Total pagado/);
+});
+
+test('draftOf: a known Panamanian company names itself', () => {
+    const d = draftOf({ kind: 'other', vendor: 'NATURGY EDEMET S.A.', total: 61.2, date: '2026-11-01' }, { by: 'x', categoryFor });
+    assert.equal(d.vendor, 'Naturgy');
+    assert.equal(d.data.kind, 'other');
+});
+
+test('Codex helpers: strict schema, JSON out of a fenced reply', () => {
+    const s = forOpenAI({ type: 'object', required: ['a'], properties: { a: { type: 'string' }, b: { type: 'number' } } });
+    assert.deepEqual(s.required, ['a', 'b']);
+    assert.deepEqual(s.properties.b.type, ['number', 'null']);
+    assert.equal(s.additionalProperties, false);
+    assert.deepEqual(jsonOf('```json\n{"x":1}\n```'), { x: 1 });
+});
+
+test('passwords and sealed secrets', () => {
+    const h = hashPassword('una clave larga');
+    assert.ok(checkPassword('una clave larga', h));
+    assert.ok(!checkPassword('otra', h));
+    const box = sealer('secreto-del-servidor');
+    const sealed = box.seal('abcdefghijklmnop');
+    assert.ok(!JSON.stringify(sealed).includes('abcdefghijklmnop'));
+    assert.equal(box.open(sealed), 'abcdefghijklmnop');
+    assert.throws(() => sealer(null).open(sealed), /APP_SECRET/);
+});

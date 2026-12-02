@@ -1,0 +1,8 @@
+# Tus datos y tu contraseña de Gmail: nunca a GitHub
+data/
+node_modules/
+dist/
+*.log
+.env
+.DS_Store
+Thumbs.db

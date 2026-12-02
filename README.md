@@ -1,0 +1,156 @@
+# Mis Finanzas
+
+Presupuesto, gastos, pagos fijos y listas de compra, en español y en dólares (Panamá). Los recibos que te llegan a
+Gmail se convierten solos en gastos para revisar; lo demás lo anotas a mano en segundos.
+
+## Qué hace
+
+- **Resumen**: cuánto llevas gastado en el mes contra tu presupuesto, lo que falta revisar, lo que vence en las
+  próximas 2 semanas y los últimos 6 meses.
+- **Gastos**: anótalos a mano (monto, dónde, categoría, cómo pagaste), con una **foto del recibo**, o deja que lleguen
+  de **Gmail**. Lo que llega solo queda **Por revisar** hasta que lo confirmas: nada cuenta dos veces ni mal. Se puede
+  buscar, filtrar y **exportar a CSV** (Excel).
+- **Presupuesto**: un tope por categoría para todos los meses, o distinto solo para un mes. Crea tus categorías.
+- **Listas de compra**: anota qué comprar (con precio si quieres), márcalo en la tienda y "Pagué esto" lo convierte en
+  un gasto.
+- **Pagos fijos**: facturas y suscripciones con su fecha. "Pagado" guarda el gasto y mueve la fecha; si un recibo de
+  Gmail dice el mismo nombre, se marca solo al confirmarlo.
+
+### Cómo lee los recibos de Gmail
+
+Solo **lee** (nunca borra, mueve ni marca correos). Cada 30 minutos busca los correos de la categoría **Compras** de
+Gmail y los que por el asunto parecen un recibo, una factura o un comprobante. Luego, en este orden:
+
+1. **Factura electrónica de la DGI** (el XML que adjuntan los comercios de Panamá): exacta, sin IA. Resta las notas de
+   crédito.
+2. **Formatos conocidos** (Google Play, Stripe, Microsoft, FastSpring, Cloudflare): exactos, sin IA.
+3. **Todo lo demás** (el PDF adjunto o el texto del correo): lo lee una IA. La IA corre **sin herramientas**: solo
+   puede contestar el monto, el comercio, la fecha y las líneas.
+
+Los exactos pueden confirmarse solos (Ajustes); los que lee la IA siempre esperan tu OK.
+
+## Instalación paso a paso (Windows)
+
+Mis Finanzas corre en tu propia PC: tus datos y tu contraseña de Gmail nunca salen de ella. Se abre en el navegador de
+esa PC, en <http://127.0.0.1:4300>. Codex (tu cuenta de ChatGPT) lee los recibos raros.
+
+¿Te trabas en algún paso? Cuando ya tengas Codex (paso 5), abre una terminal en la carpeta de la app, escribe `codex` y
+pídele: *"Ayúdame a terminar de instalar Mis Finanzas"*. Las instrucciones para Codex están en `AGENTS.md`.
+
+### Lo que necesitas
+
+- Windows 10 u 11.
+- Una cuenta de ChatGPT con un plan que incluya Codex (para que la IA lea los recibos). Sin ella también funciona: los
+  recibos raros llegan como borrador y los completas tú.
+- Tu Gmail con la verificación en 2 pasos activada (para crear la contraseña de aplicación).
+
+### 1. Instala Node.js
+
+Descarga la versión **LTS** de <https://nodejs.org> e instálala con las opciones que trae. Para revisar, abre
+**PowerShell** (botón Inicio, escribe "PowerShell") y escribe `node --version`: tiene que decir v22.13 o más nuevo.
+
+### 2. Instala Git
+
+Descarga Git de <https://git-scm.com/download/win> e instálalo con las opciones que trae. Cierra PowerShell y ábrelo
+de nuevo para que lo encuentre.
+
+### 3. Descarga la app
+
+En PowerShell:
+
+```
+cd $HOME
+git clone https://github.com/TU-USUARIO/mis-finanzas.git
+cd mis-finanzas
+```
+
+(Cambia `TU-USUARIO` por tu usuario de GitHub. Si el repositorio es privado, Git abre el navegador para que entres a
+GitHub la primera vez.)
+
+### 4. Instala y prepara la app
+
+```
+npm run setup
+```
+
+Instala lo que la app necesita, compila la página y crea tu archivo `.env` con una clave al azar (`APP_SECRET`).
+
+Si PowerShell dice *"la ejecución de scripts está deshabilitada"*, escribe esto una vez y repite el paso:
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` (contesta **S**).
+
+### 5. Instala Codex y entra con tu cuenta de ChatGPT
+
+```
+npm i -g @openai/codex
+codex login
+```
+
+Se abre el navegador: entra con tu cuenta de ChatGPT. ¿No quieres IA? Salta este paso y en `.env` cambia
+`AI_PROVIDER=codex` por `AI_PROVIDER=none`.
+
+### 6. Arráncala y crea tu usuario
+
+Doble clic en **`iniciar.cmd`** (en la carpeta `mis-finanzas`). Arranca la app en una ventana minimizada llamada
+"Mis Finanzas" y abre <http://127.0.0.1:4300>. La primera vez te pide crear tu usuario y contraseña.
+
+Esa ventana minimizada **es** la app: si la cierras, la página deja de abrir. Para volver a abrirla, doble clic en
+`iniciar.cmd` otra vez.
+
+### 7. Conecta tu Gmail
+
+1. Ve a <https://myaccount.google.com/apppasswords> y crea una contraseña de aplicación llamada "Mis Finanzas".
+   Google te da 16 letras.
+2. En la app, **Ajustes › Gmail**: tu correo y esas 16 letras, y **Conectar**.
+3. Toca **Revisar ahora**. Lo que encuentre queda en **Gastos › Por revisar**.
+
+Tu contraseña normal de Google nunca se usa. Para cortarle el acceso, borra esa contraseña de aplicación en Google.
+
+### 8. Que arranque sola con Windows
+
+```
+npm run autostart
+```
+
+Desde ahora arranca sola (minimizada) cada vez que entras a Windows. Para quitarlo: `npm run autostart:off`.
+
+### 9. Revisa que todo esté bien
+
+```
+npm run check
+```
+
+Revisa cada paso y te dice cómo arreglar lo que falte. Tiene que terminar en *"Todo lo necesario está listo"*.
+
+### Bueno saber
+
+- Revisa Gmail cada 30 minutos **solo mientras la PC está prendida**. Si estuvo apagada más de una semana, toca
+  **Ajustes › Gmail › Buscar los últimos 90 días**.
+- Solo se abre desde esta PC (a propósito). No abras puertos en tu router para ella.
+- Actualizar a una versión nueva: en la carpeta, `git pull` y `npm run setup`; después cierra la ventana
+  "Mis Finanzas" y abre `iniciar.cmd`.
+
+### Si algo no funciona
+
+| Qué pasa | Qué hacer |
+| --- | --- |
+| La página no abre | Doble clic en `iniciar.cmd`. Si sigue igual, abre la ventana "Mis Finanzas" y lee el error. |
+| "Codex necesita iniciar sesión" | En PowerShell: `codex login` |
+| "Codex llegó al límite de tu plan" | Espera: la app vuelve a intentar sola más tarde. |
+| "Falta APP_SECRET para leer la contraseña guardada" | Cambió o se borró tu `.env`. Pon la `APP_SECRET` de tu respaldo, o vuelve a conectar Gmail en Ajustes. |
+| "EADDRINUSE" en la ventana | Ya hay una copia corriendo: cierra las ventanas "Mis Finanzas" y abre `iniciar.cmd` una vez. |
+| Cualquier otra cosa | `npm run check`, o pídele ayuda a `codex` en la carpeta. |
+
+### Variables (`.env`)
+
+| Variable | Para qué |
+|---|---|
+| `APP_SECRET` | Una frase larga al azar (la pone `npm run setup`): cifra la contraseña de aplicación de Gmail guardada. No la cambies. |
+| `AI_PROVIDER` | Quién lee los recibos raros: `codex` (tu cuenta de ChatGPT) o `none` (a mano) |
+| `SYNC_MINUTES` | Cada cuánto revisa Gmail (30; 0 = solo a mano) |
+| `HOST`, `PORT`, `DATA_DIR` | Dirección (127.0.0.1 = solo esta PC), puerto (4300) y carpeta de datos (`./data`) |
+
+## Tus datos
+
+Todo está en `data/finanzas.db` (SQLite). La carpeta `data/` y el archivo `.env` nunca se suben a GitHub
+(`.gitignore`). Para respaldar, copia una vez por semana `data/finanzas.db` a OneDrive, Google Drive o una memoria USB,
+mejor con la app cerrada. Guarda también una copia de `.env` (sin ella, al restaurar tendrás que volver a conectar Gmail).
