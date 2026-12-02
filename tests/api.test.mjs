@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { openStore } from '../server/db.mjs';
+import { createApp } from '../server/api.mjs';
+
+async function boot({ mails = [] } = {}) {
+    const store = openStore(':memory:');
+    const asked = [];
+    const ai = { name: 'Fake', ask: async ({ input }) => { asked.push(input); return { is_receipt: true, kind: 'groceries', vendor: 'Super 99', date: '2026-11-20', total: 42.1, currency: 'USD', items: [], summary: 'Compra' }; }, status: async () => ({ ok: true }) };
+    const gmail = { testGmail: async () => ({ ok: true }), fetchReceiptEmails: async (_cfg, { seen }) => mails.filter(m => !seen(m.msgId)) };
+    const app = createApp({ store, ai, gmail, pdfText: async () => '', env: { APP_SECRET: 'test-secret' }, log: { error() {} } });
+    const srv = createServer((req, res) => app.handle(req, res));
+    await new Promise(r => srv.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${srv.address().port}`;
+    let cookie = '';
+    const call = async (path, { method = 'GET', body, headers = {} } = {}) => {
+        const r = await fetch(base + path, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
+        const set = r.headers.get('set-cookie'); if (set) { cookie = set.split(';')[0]; }
+        return { status: r.status, body: await r.json().catch(() => null) };
+    };
+    return { store, app, call, asked, close: () => srv.close() };
+}
+
+test('first visit creates the account; everything else needs a session', async () => {
+    const t = await boot();
+    try {
+        assert.equal((await t.call('/api/auth/state')).body.setup, true);
+        assert.equal((await t.call('/api/summary')).status, 401);
+        assert.equal((await t.call('/api/auth/setup', { method: 'POST', body: { user: 'gabriel', password: 'corta' } })).status, 400);
+        assert.equal((await t.call('/api/auth/setup', { method: 'POST', body: { user: 'gabriel', password: 'una-clave-larga' } })).status, 200);
+        assert.equal((await t.call('/api/summary')).status, 200);
+        assert.equal((await t.call('/api/auth/setup', { method: 'POST', body: { user: 'otro', password: 'una-clave-larga' } })).status, 400);
+        await t.call('/api/auth/logout', { method: 'POST', body: {} });
+        assert.equal((await t.call('/api/summary')).status, 401);
+        assert.equal((await t.call('/api/auth/login', { method: 'POST', body: { user: 'gabriel', password: 'mal' } })).status, 400);
+        assert.equal((await t.call('/api/auth/login', { method: 'POST', body: { user: 'gabriel', password: 'una-clave-larga' } })).status, 200);
+    } finally { t.close(); }
+});
+
+test('a change from another site is refused', async () => {
+    const t = await boot();
+    try {
+        await t.call('/api/auth/setup', { method: 'POST', body: { user: 'h', password: 'una-clave-larga' } });
+        const r = await t.call('/api/expenses', { method: 'POST', body: { amount: 5 }, headers: { Origin: 'https://evil.example' } });
+        assert.equal(r.status, 403);
+        const ok = await t.call('/api/expenses', { method: 'POST', body: { amount: 5, vendor: 'Café' } });
+        assert.equal(ok.status, 200);
+        assert.equal(ok.body.amount, 5);
+    } finally { t.close(); }
+});
+
+test('Gmail sync: AI-read receipts wait as drafts, the same email is read once, the app password is stored sealed', async () => {
+    const mails = [{ msgId: '<1@x>', message: { subject: 'Gracias por tu compra', from: [{ name: 'Super 99', address: 'facturas@super99.com' }], date: '2026-11-20', text: 'Total: 42.10', attachments: [] } }];
+    const t = await boot({ mails });
+    try {
+        await t.call('/api/auth/setup', { method: 'POST', body: { user: 'h', password: 'una-clave-larga' } });
+        assert.equal((await t.call('/api/gmail', { method: 'POST', body: { user: 'yo@gmail.com', appPassword: 'abcd efgh' } })).status, 400);
+        assert.equal((await t.call('/api/gmail', { method: 'POST', body: { user: 'yo@gmail.com', appPassword: 'abcd efgh ijkl mnop' } })).status, 200);
+        assert.ok(!JSON.stringify(t.store.getSetting('gmail')).includes('abcdefghijklmnop'));
+        await new Promise(r => setTimeout(r, 50));                   // the first sync starts by itself
+        await t.call('/api/gmail/sync', { method: 'POST', body: {} });
+        const drafts = (await t.call('/api/drafts')).body;
+        assert.equal(drafts.length, 1);
+        assert.equal(drafts[0].amount, 42.1);
+        assert.equal(t.asked.length, 1);
+        const c = await t.call(`/api/expenses/${drafts[0].id}`, { method: 'PATCH', body: { status: 'confirmed' } });
+        assert.equal(c.body.status, 'confirmed');
+        assert.equal((await t.call('/api/summary?month=2026-11')).body.total, 42.1);
+    } finally { t.close(); }
+});
