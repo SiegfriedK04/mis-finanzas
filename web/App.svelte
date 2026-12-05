@@ -2,6 +2,7 @@
     import { onMount } from 'svelte';
     import { api, post, session, ui, toast } from './lib/api.svelte.js';
     import { appearance, applyAppearance } from './lib/appearance.svelte.js';
+    import { LayoutDashboard, ReceiptText, ChartPie, ShoppingCart, CalendarClock, FolderKanban, CalendarDays, Settings, Sun, Moon, LogOut, UserRound } from '@lucide/svelte';
     import Resumen from './pages/Resumen.svelte';
     import Gastos from './pages/Gastos.svelte';
     import Presupuesto from './pages/Presupuesto.svelte';
@@ -11,10 +12,12 @@
     import Agenda from './pages/Agenda.svelte';
     import Ajustes from './pages/Ajustes.svelte';
 
-    const PAGES = [['resumen', 'Resumen', 'M4 13h4v7H4zM10 4h4v16h-4zM16 9h4v11h-4z'], ['gastos', 'Gastos', 'M4 7h16M4 12h16M4 17h10'],
-        ['presupuesto', 'Presupuesto', 'M12 3a9 9 0 1 0 9 9h-9z M14 3.5A8 8 0 0 1 20.5 10H14z'], ['compras', 'Listas de compra', 'M4 5h2l2 10h10l2-7H7 M9 20a1 1 0 1 0 0-.1 M17 20a1 1 0 1 0 0-.1'],
-        ['pagos', 'Pagos fijos', 'M4 6h16v13H4z M4 10h16 M8 3v4 M16 3v4'], ['proyectos', 'Proyectos y metas', 'M4 19V7h6l2-2h8v14H4z M8 11h8 M8 15h5'],
-        ['agenda', 'Agenda', 'M4 5h16v15H4z M4 9h16 M8 3v4 M16 3v4 M8 13h3 M13 13h3 M8 17h3'], ['ajustes', 'Ajustes', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M19 12l2-1-2-4-2 .5-1.5-1.5L16 4h-4l-.5 2L10 7 8 6.5 6 10l2 1v2l-2 1 2 4 2-.5 1.5 1.5.5 2h4l.5-2 1.5-1.5 2 .5 2-4-2-1z']];
+    const PAGES = [
+        { id: 'resumen', label: 'Resumen', icon: LayoutDashboard }, { id: 'gastos', label: 'Gastos', icon: ReceiptText },
+        { id: 'presupuesto', label: 'Presupuesto', icon: ChartPie }, { id: 'compras', label: 'Listas de compra', icon: ShoppingCart },
+        { id: 'pagos', label: 'Pagos fijos', icon: CalendarClock }, { id: 'proyectos', label: 'Proyectos y metas', icon: FolderKanban },
+        { id: 'agenda', label: 'Agenda', icon: CalendarDays }, { id: 'ajustes', label: 'Ajustes', icon: Settings },
+    ];
     const COMPONENT = { resumen: Resumen, gastos: Gastos, presupuesto: Presupuesto, compras: Compras, pagos: Pagos, proyectos: Proyectos, agenda: Agenda, ajustes: Ajustes };
     const fromHash = () => { const h = location.hash.slice(1).split('?')[0]; return COMPONENT[h] ? h : 'resumen'; };
     ui.tab = fromHash();
@@ -56,15 +59,19 @@
     <div class="shell">
         <nav class="rail">
             <div class="brand"><span class="logo"></span><b>Mis Finanzas</b></div>
-            {#each PAGES as [id, label, d] (id)}
-                <a href="#{id}" class:on={ui.tab === id} onclick={() => { ui.tab = id; }}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path {d} /></svg><span class="grow">{label}</span>{#if id === 'agenda' && alertCount}<span class="badge">{alertCount > 99 ? '99+' : alertCount}</span>{/if}
+            {#each PAGES as page (page.id)}
+                {@const Icon = page.icon}
+                <a href="#{page.id}" class:on={ui.tab === page.id} onclick={() => { ui.tab = page.id; }}>
+                    <Icon size={19} strokeWidth={1.8} /><span class="grow">{page.label}</span>{#if page.id === 'agenda' && alertCount}<span class="badge">{alertCount > 99 ? '99+' : alertCount}</span>{/if}
                 </a>
             {/each}
             <span class="grow"></span>
             <div class="foot">
-                <button class="btn ghost sm theme" onclick={flip} title="Cambiar apariencia"><span>{appearance.mode === 'dark' ? '☀' : '☾'}</span>{appearance.mode === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro'}</button>
-                <button class="btn ghost sm" onclick={logout} title="Cerrar sesión">Salir ({session.user})</button>
+                <span class="signed"><UserRound size={15} />{session.user}</span>
+                <div class="foot-actions">
+                    <button class="icon-btn" onclick={flip} title={appearance.mode === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro'} aria-label={appearance.mode === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro'}>{#if appearance.mode === 'dark'}<Sun size={18} />{:else}<Moon size={18} />{/if}</button>
+                    <button class="icon-btn" onclick={logout} title="Cerrar sesión" aria-label="Cerrar sesión"><LogOut size={18} /></button>
+                </div>
             </div>
         </nav>
         <main>
@@ -86,12 +93,16 @@
     .rail { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 4px; padding: 20px 14px; background: color-mix(in srgb, var(--surface) 70%, var(--bg)); border-right: 1px solid var(--line); }
     .rail .brand { padding: 4px 8px 18px; }
     .rail a { display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 12px; color: var(--ink-2); text-decoration: none; font-size: 14.5px; }
-    .rail a svg { width: 19px; height: 19px; flex: none; }
+    .rail a :global(svg) { width: 19px; height: 19px; flex: none; }
     .rail a:hover { background: var(--surface-3); color: var(--ink); }
     .rail a.on { background: var(--surface-3); color: var(--ink); box-shadow: inset 3px 0 0 var(--accent); }
-    .rail a.on svg { color: var(--accent); }
+    .rail a.on :global(svg) { color: var(--accent); }
     .badge { min-width:20px; height:20px; padding:0 5px; border-radius:999px; display:grid; place-items:center; background:var(--crit); color:white; font-size:11px; font-weight:650; }
-    .foot { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+    .foot { display: flex; align-items: center; gap: 8px; padding: 10px 6px 0; border-top: 1px solid var(--line); }
+    .signed { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; color: var(--ink-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+    .foot-actions { display: flex; gap: 4px; }
+    .icon-btn { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--ink-2); cursor: pointer; }
+    .icon-btn:hover { background: var(--surface-3); border-color: var(--line-2); color: var(--ink); }
     main { padding: 28px 32px 60px; max-width: 1280px; width: 100%; }
     @media (max-width: 820px) {
         .shell { grid-template-columns: 1fr; }
