@@ -8,15 +8,16 @@
     import ExpenseForm from '../components/ExpenseForm.svelte';
 
     let month = $state(thisMonth()), category = $state(''), q = $state('');
-    let rows = $state(null), drafts = $state([]), cats = $state([]), editing = $state(null), adding = $state(false), busy = $state(''), photoInput;
+    let rows = $state(null), drafts = $state([]), cats = $state([]), projects = $state([]), editing = $state(null), adding = $state(false), busy = $state(''), photoInput;
     $effect(() => {
         ui.refresh;
         const params = new URLSearchParams({ month, ...(category ? { category } : {}), ...(q.trim() ? { q: q.trim() } : {}) });
         api(`/api/expenses?${params}`).then(v => { rows = v; }).catch(e => toast(e.message, true));
         api('/api/drafts').then(v => { drafts = v; }).catch(() => {});
     });
-    $effect(() => { ui.refresh; api('/api/categories').then(v => { cats = v; }).catch(() => {}); });
+    $effect(() => { ui.refresh; api('/api/categories').then(v => { cats = v; }).catch(() => {}); api('/api/projects').then(v => { projects = v; }).catch(() => {}); });
     const catOf = (id) => cats.find(c => c.id === id);
+    const projectOf = (id) => projects.find(p => p.id === id);
     const total = $derived((rows || []).reduce((a, r) => a + (r.amount || 0), 0));
 
     async function confirm(d) {
@@ -50,8 +51,8 @@
     <input type="file" accept="image/*" hidden bind:this={photoInput} onchange={photo} />
     <button class="btn primary" onclick={() => { adding = true; }}>+ Gasto</button>
 </Head>
-{#if adding}<ExpenseForm categories={cats} onclose={() => { adding = false; }} />{/if}
-{#if editing}<ExpenseForm expense={editing} categories={cats} onclose={() => { editing = null; }} />{/if}
+{#if adding}<ExpenseForm categories={cats} {projects} onclose={() => { adding = false; }} />{/if}
+{#if editing}<ExpenseForm expense={editing} categories={cats} {projects} onclose={() => { editing = null; }} />{/if}
 
 {#if drafts.length}
     <section class="panel drafts">
@@ -93,7 +94,7 @@
                 <span class="ic" style:--c={c?.color || '#888'}>{c?.icon || '•'}</span>
                 <button class="grow txt" onclick={() => { editing = r; }}>
                     <b>{r.vendor || c?.name || 'Gasto'}</b>
-                    <small class="muted">{day(r.date)} · {c?.name || 'Otros'}{r.method ? ` · ${r.method}` : ''}{r.note ? ` · ${r.note}` : ''}</small>
+                    <small class="muted">{day(r.date)} · {c?.name || 'Otros'}{r.project_id ? ` · ${projectOf(r.project_id)?.name || 'Proyecto'}` : ''}{r.method ? ` · ${r.method}` : ''}{r.note ? ` · ${r.note}` : ''}</small>
                 </button>
                 {#if r.source !== 'manual'}<span class="chip">{SOURCE[r.source] || r.source}</span>{/if}
                 <b class="num amt">{money(r.amount)}</b>

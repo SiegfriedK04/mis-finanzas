@@ -3,13 +3,13 @@
     import { onMount, untrack } from 'svelte';
     import { post, patch, del, toast, changed } from '../lib/api.svelte.js';
     import { money, today, day, SOURCE } from '../lib/fmt.js';
-    let { expense = null, categories = [], onclose } = $props();
+    let { expense = null, categories = [], projects = [], onclose } = $props();
 
     // The dialog is mounted again for every expense, so this is intentionally a one-time form snapshot.
     const initialExpense = untrack(() => expense);
     const draft = initialExpense?.status === 'draft';
     let f = $state({ date: initialExpense?.date || today(), amount: initialExpense?.amount ?? '', vendor: initialExpense?.vendor || '', category_id: initialExpense?.category_id || '',
-        note: initialExpense?.note?.startsWith('Sin leer') ? '' : initialExpense?.note || '', method: initialExpense?.method || '' });
+        project_id: initialExpense?.project_id || '', note: initialExpense?.note?.startsWith('Sin leer') ? '' : initialExpense?.note || '', method: initialExpense?.method || '' });
     let busy = $state(false), dlg;
     onMount(() => { dlg.showModal(); dlg.querySelector('input[name=amount]')?.focus(); });
     const close = () => { dlg.close(); onclose?.(); };
@@ -18,7 +18,7 @@
         e?.preventDefault();
         busy = true;
         try {
-            const body = { ...f, amount: f.amount === '' ? null : Number(f.amount), category_id: f.category_id || null };
+            const body = { ...f, amount: f.amount === '' ? null : Number(f.amount), category_id: f.category_id || null, project_id: f.project_id || null };
             if (!expense) { await post('/api/expenses', body); toast(`Guardado: ${money(body.amount)} ${f.vendor ? `en ${f.vendor}` : ''}`); }
             else { await patch(`/api/expenses/${expense.id}`, { ...body, ...(confirm ? { status: 'confirmed' } : {}) }); toast(confirm ? 'Confirmado' : 'Guardado'); }
             changed(); close();
@@ -66,6 +66,10 @@
             </label>
             <label class="field">Cómo pagaste<input bind:value={f.method} placeholder="Tarjeta, Yappy, efectivo…" maxlength="40" list="methods" /></label>
         </div>
+        <label class="field">Proyecto relacionado (opcional)
+            <select bind:value={f.project_id}><option value="">Ninguno</option>{#each projects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select>
+            <small class="muted">Permite comparar el dinero ahorrado con los gastos reales de esa meta.</small>
+        </label>
         <datalist id="methods"><option>Tarjeta de crédito</option><option>Tarjeta de débito</option><option>Yappy</option><option>Efectivo</option><option>Transferencia</option><option>ACH</option></datalist>
         <label class="field">Nota<input bind:value={f.note} maxlength="500" /></label>
         <footer class="row">
