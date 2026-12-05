@@ -76,6 +76,22 @@ test('recurring: "Pagado" records the expense and moves the date', () => {
     assert.equal(s.expenses({ month: '2026-11' })[0].category_id, s.categoryByName('Suscripciones').id);
 });
 
+test('projects: contributions, tasks, linked spending and agenda stay consistent', () => {
+    const s = fresh();
+    const project = s.saveProject({ name: 'Renovar la cocina', description: 'Proyecto familiar', target_amount: 3000, deadline: '2027-06-30', priority: 'high' });
+    s.addContribution(project, { amount: 450, date: '2026-12-01', note: 'Ahorro inicial' });
+    const task = s.saveTask({ project_id: project, title: 'Solicitar tres cotizaciones', due_date: '2026-12-10', reminder_days: 3, priority: 'high' });
+    s.addExpense({ date: '2026-12-02', amount: 35, vendor: 'Ferretería', project_id: project });
+    const p = s.getProject(project);
+    assert.equal(p.saved, 450);
+    assert.equal(p.spent, 35);
+    assert.equal(p.progress, 15);
+    assert.equal(p.tasks[0].reminder_days, 3);
+    assert.deepEqual(s.agenda({ from: '2026-12-01', to: '2027-06-30' }).map(e => e.type), ['task', 'project']);
+    s.saveTask({ ...p.tasks[0], id: task, project_id: project, status: 'done' });
+    assert.equal(s.getProject(project).task_done, 1);
+});
+
 const DGI = (iDoc, total, items = '') => `<?xml version="1.0"?><rFE xmlns="http://dgi-fep.mef.gob.pa"><dId>FE01-${iDoc}-${total}</dId><gDGen><iDoc>${iDoc}</iDoc><dNroDF>0001</dNroDF><dPtoFacDF>001</dPtoFacDF><dFechaEm>2026-11-02T10:00:00-05:00</dFechaEm>
   <gEmis><gRucEmi><dRuc>155-1-2</dRuc></gRucEmi><dNombEm>CABLE &amp; WIRELESS PANAMA</dNombEm></gEmis></gDGen>${items}<gTot><dTotNeto>${total}</dTotNeto><dVTot>${total}</dVTot></gTot></rFE>`;
 test('DGI e-invoice: invoice minus credit note, known vendor and kind', () => {

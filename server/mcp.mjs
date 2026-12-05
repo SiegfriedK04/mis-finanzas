@@ -35,6 +35,19 @@ server.registerTool('listar_pagos_proximos', {
     },
 }, input => result(tools.upcomingPayments(input)));
 
+server.registerTool('consultar_proyectos', {
+    description: 'Consulta las metas del hogar, su ahorro, gastos vinculados y avance de tareas. Solo lectura.',
+    inputSchema: {},
+}, () => result(tools.projectOverview()));
+
+server.registerTool('consultar_agenda_financiera', {
+    description: 'Consulta tareas, fechas límite de proyectos y pagos próximos. Solo lectura.',
+    inputSchema: {
+        from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Fecha inicial YYYY-MM-DD'),
+        days: z.number().int().min(1).max(365).optional().describe('Cantidad de días a consultar'),
+    },
+}, input => result(tools.householdAgenda(input)));
+
 const transport = new StdioServerTransport();
 await server.connect(transport);
 console.error(`MCP Mis Finanzas listo (solo lectura) · datos en ${DATA}`);

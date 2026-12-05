@@ -95,7 +95,8 @@ export function createApp({ store, ai, gmail, pdfText, env = {}, staticDir = nul
             if (p === '/api/summary' && m === 'GET') {
                 const month = /^\d{4}-\d{2}$/.test(url.searchParams.get('month') || '') ? url.searchParams.get('month') : thisMonth();
                 const soon = new Date(Date.now() + 14 * 86400e3).toLocaleDateString('en-CA');
-                return send(res, 200, { ...store.summary(month), drafts: store.drafts().length, upcoming: store.recurring().filter(r => r.next_due <= soon), sync: store.getSetting('gmail:lastResult') });
+                return send(res, 200, { ...store.summary(month), drafts: store.drafts().length, upcoming: store.recurring().filter(r => r.next_due <= soon),
+                    projects: store.projects().slice(0, 4), alerts: store.alerts(), sync: store.getSetting('gmail:lastResult') });
             }
             if (p === '/api/categories' && m === 'GET') { return send(res, 200, store.categories()); }
             if (p === '/api/categories' && m === 'POST') { return send(res, 200, { id: store.saveCategory(await readJson(req)) }); }
@@ -158,6 +159,27 @@ export function createApp({ store, ai, gmail, pdfText, env = {}, staticDir = nul
             if (r && m === 'DELETE') { store.stopRecurring(r[1]); return send(res, 200, { ok: true }); }
             r = p.match(/^\/api\/recurring\/(\d+)\/pay$/);
             if (r && m === 'POST') { return send(res, 200, { id: store.payRecurring(r[1], await readJson(req)) }); }
+
+            /* -- household projects, tasks and local agenda -- */
+            if (p === '/api/projects' && m === 'GET') { return send(res, 200, store.projects()); }
+            if (p === '/api/projects' && m === 'POST') { const id = store.saveProject(await readJson(req)); return send(res, 200, store.getProject(id)); }
+            r = p.match(/^\/api\/projects\/(\d+)$/);
+            if (r && m === 'GET') { const got = store.getProject(r[1]); return got ? send(res, 200, got) : send(res, 404, { error: 'Ese proyecto ya no existe' }); }
+            if (r && m === 'PATCH') { const id = store.saveProject({ ...(await readJson(req)), id: Number(r[1]) }); return send(res, 200, store.getProject(id)); }
+            if (r && m === 'DELETE') { store.archiveProject(r[1]); return send(res, 200, { ok: true }); }
+            r = p.match(/^\/api\/projects\/(\d+)\/contributions$/);
+            if (r && m === 'POST') { return send(res, 200, { id: store.addContribution(r[1], await readJson(req)) }); }
+            r = p.match(/^\/api\/projects\/(\d+)\/tasks$/);
+            if (r && m === 'POST') { return send(res, 200, { id: store.saveTask({ ...(await readJson(req)), project_id: Number(r[1]) }) }); }
+            r = p.match(/^\/api\/contributions\/(\d+)$/);
+            if (r && m === 'DELETE') { store.deleteContribution(r[1]); return send(res, 200, { ok: true }); }
+            r = p.match(/^\/api\/tasks\/(\d+)$/);
+            if (r && m === 'PATCH') { const b = await readJson(req); return send(res, 200, { id: store.saveTask({ ...b, id: Number(r[1]) }) }); }
+            if (r && m === 'DELETE') { store.deleteTask(r[1]); return send(res, 200, { ok: true }); }
+            if (p === '/api/agenda' && m === 'GET') {
+                const from = url.searchParams.get('from') || '0000-01-01', to = url.searchParams.get('to') || '9999-12-31';
+                return send(res, 200, { events: store.agenda({ from, to }), alerts: store.alerts() });
+            }
 
             /* -- settings, Gmail, AI -- */
             if (p === '/api/settings' && m === 'GET') {

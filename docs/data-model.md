@@ -6,6 +6,9 @@ erDiagram
     CATEGORY ||--o{ BUDGET_MONTH : limita
     CATEGORY ||--o{ RECURRING : clasifica
     SHOP_LIST ||--o{ SHOP_ITEM : contiene
+    PROJECT ||--o{ PROJECT_CONTRIBUTION : recibe
+    PROJECT ||--o{ PROJECT_TASK : organiza
+    PROJECT ||--o{ EXPENSE : vincula
 
     CATEGORY {
         integer id PK
@@ -21,6 +24,7 @@ erDiagram
         real amount
         text vendor
         integer category_id FK
+        integer project_id
         text source
         text status
         text source_key UK
@@ -53,6 +57,33 @@ erDiagram
         text next_due
         integer category_id FK
     }
+    PROJECT {
+        integer id PK
+        text name
+        real target_amount
+        text deadline
+        text priority
+        text status
+        text color
+        integer archived
+    }
+    PROJECT_CONTRIBUTION {
+        integer id PK
+        integer project_id FK
+        real amount
+        text date
+        text note
+    }
+    PROJECT_TASK {
+        integer id PK
+        integer project_id FK
+        text title
+        text due_date
+        integer reminder_days
+        text priority
+        text status
+        real estimated_cost
+    }
     MAIL_SEEN {
         text msg_id PK
         integer ts
@@ -71,3 +102,6 @@ erDiagram
 - `category.archived` conserva la relación histórica sin mostrar categorías retiradas.
 - `budget_month` permite sobrescribir un presupuesto solamente durante un mes.
 - `setting` almacena configuración serializada; los secretos se guardan cifrados.
+- Los aportes se almacenan aparte de los gastos para no alterar el presupuesto mensual.
+- `expense.project_id` es opcional y permite medir el gasto real asociado a una meta.
+- Las tareas completadas conservan `completed_at`; los avisos se calculan localmente a partir de `due_date`.
