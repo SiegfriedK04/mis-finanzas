@@ -23,6 +23,10 @@ npm run build
 - Cero vulnerabilidades reportadas durante la instalación.
 - Ningún secreto o archivo de `data/` incluido en Git.
 
+## Integración continua
+
+GitHub Actions ejecuta `npm ci`, `npm test` y `npm run build` en Windows con Node.js 24 para cada pull request y cada actualización de `main`. El workflow utiliza permisos de solo lectura sobre el repositorio.
+
 ## Resultado de la revisión del 4 de diciembre de 2026
 
 - 19 pruebas aprobadas.
