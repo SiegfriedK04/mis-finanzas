@@ -43,8 +43,19 @@ export function openStore(file) {
             price REAL, done INTEGER DEFAULT 0, created INTEGER NOT NULL, done_at INTEGER);
         CREATE TABLE IF NOT EXISTS recurring (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, amount REAL, cadence TEXT NOT NULL DEFAULT 'monthly',
             next_due TEXT NOT NULL, category_id INTEGER REFERENCES category(id), match TEXT, note TEXT, active INTEGER DEFAULT 1, last_paid TEXT);
+        CREATE TABLE IF NOT EXISTS project (id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT, target_amount REAL NOT NULL DEFAULT 0,
+            deadline TEXT, priority TEXT NOT NULL DEFAULT 'medium', status TEXT NOT NULL DEFAULT 'active', color TEXT DEFAULT '#5b8cff',
+            archived INTEGER DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS project_contribution (id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+            amount REAL NOT NULL, date TEXT NOT NULL, note TEXT, created INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS project_task (id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+            title TEXT NOT NULL, description TEXT, due_date TEXT, reminder_days INTEGER NOT NULL DEFAULT 0, priority TEXT NOT NULL DEFAULT 'medium',
+            status TEXT NOT NULL DEFAULT 'pending', estimated_cost REAL, sort INTEGER DEFAULT 0, completed_at INTEGER, created INTEGER NOT NULL, updated INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS project_task_due ON project_task(due_date, status);
         CREATE TABLE IF NOT EXISTS mail_seen (msg_id TEXT PRIMARY KEY, ts INTEGER NOT NULL, result TEXT);
         CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT);`);
+    // Existing installations gain the optional project link without replacing their database.
+    if (!db.prepare('PRAGMA table_info(expense)').all().some(c => c.name === 'project_id')) { db.exec('ALTER TABLE expense ADD COLUMN project_id INTEGER'); }
     if (!db.prepare('SELECT COUNT(*) n FROM category').get().n) {
         const ins = db.prepare('INSERT INTO category (name, icon, color, sort) VALUES (?, ?, ?, ?)');
         DEFAULT_CATEGORIES.forEach(([n, i, c], k) => ins.run(n, i, c, k));
@@ -80,15 +91,15 @@ export function openStore(file) {
         if (!draft && (amount === null || !Number.isFinite(amount))) { throw new Error('Falta el monto'); }
         if (amount !== null && (!Number.isFinite(amount) || Math.abs(amount) > 1e7)) { throw new Error('El monto no es válido'); }
         const category_id = e.category_id ? Number(e.category_id) : otherId();
-        return { date, amount, vendor: String(e.vendor || '').trim().slice(0, 120) || null, category_id, note: String(e.note || '').trim().slice(0, 500) || null,
-            method: String(e.method || '').trim().slice(0, 40) || null };
+        return { date, amount, vendor: String(e.vendor || '').trim().slice(0, 120) || null, category_id, project_id: e.project_id ? Number(e.project_id) : null,
+            note: String(e.note || '').trim().slice(0, 500) || null, method: String(e.method || '').trim().slice(0, 40) || null };
     }
     function addExpense(e) {
         const x = cleanExpense(e, { draft: e.status === 'draft' });
         const t = now();
-        const r = db.prepare(`INSERT INTO expense (date, amount, vendor, category_id, note, method, source, status, source_key, data, created, updated)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source_key) DO NOTHING`)
-            .run(x.date, x.amount, x.vendor, x.category_id, x.note, x.method, e.source || 'manual', e.status === 'draft' ? 'draft' : 'confirmed',
+        const r = db.prepare(`INSERT INTO expense (date, amount, vendor, category_id, project_id, note, method, source, status, source_key, data, created, updated)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source_key) DO NOTHING`)
+            .run(x.date, x.amount, x.vendor, x.category_id, x.project_id, x.note, x.method, e.source || 'manual', e.status === 'draft' ? 'draft' : 'confirmed',
                  e.source_key || null, e.data ? JSON.stringify(e.data) : null, t, t);
         return r.changes ? Number(r.lastInsertRowid) : null;          // null: that email/document was saved before
     }
@@ -98,8 +109,8 @@ export function openStore(file) {
         if (!old) { throw new Error('Ese gasto ya no existe'); }
         const x = cleanExpense({ ...old, ...e }, { draft: (e.status ?? old.status) === 'draft' });
         const status = e.status === 'confirmed' || e.status === 'draft' ? e.status : old.status;
-        db.prepare('UPDATE expense SET date = ?, amount = ?, vendor = ?, category_id = ?, note = ?, method = ?, status = ?, updated = ? WHERE id = ?')
-            .run(x.date, x.amount, x.vendor, x.category_id, x.note, x.method, status, now(), Number(id));
+        db.prepare('UPDATE expense SET date = ?, amount = ?, vendor = ?, category_id = ?, project_id = ?, note = ?, method = ?, status = ?, updated = ? WHERE id = ?')
+            .run(x.date, x.amount, x.vendor, x.category_id, x.project_id, x.note, x.method, status, now(), Number(id));
         const got = getExpense(id);
         if (old.status === 'draft' && status === 'confirmed') { markRecurringPaid(got); }
         return got;
@@ -228,11 +239,118 @@ export function openStore(file) {
         return null;
     }
 
+    /* ---------- projects, contributions, tasks and in-app agenda ---------- */
+    const projectRows = () => db.prepare(`SELECT p.*,
+        coalesce((SELECT SUM(amount) FROM project_contribution c WHERE c.project_id = p.id), 0) saved,
+        coalesce((SELECT SUM(amount) FROM expense e WHERE e.project_id = p.id AND e.status = 'confirmed'), 0) spent,
+        (SELECT COUNT(*) FROM project_task t WHERE t.project_id = p.id) task_count,
+        (SELECT COUNT(*) FROM project_task t WHERE t.project_id = p.id AND t.status = 'done') task_done,
+        (SELECT COUNT(*) FROM project_task t WHERE t.project_id = p.id AND t.status != 'done' AND t.due_date < ?) task_overdue
+        FROM project p WHERE p.archived = 0 ORDER BY CASE p.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END,
+        coalesce(p.deadline, '9999-12-31'), p.id DESC`).all(today());
+    function projectOut(p) {
+        if (!p) { return null; }
+        const remaining = round2(Math.max(0, p.target_amount - p.saved));
+        let monthly_needed = 0;
+        if (remaining && p.deadline && p.deadline >= today()) {
+            const [cy, cm] = today().split('-').map(Number), [dy, dm] = p.deadline.split('-').map(Number);
+            monthly_needed = round2(remaining / Math.max(1, (dy - cy) * 12 + dm - cm + 1));
+        }
+        return { ...p, saved: round2(p.saved), spent: round2(p.spent), remaining, progress: p.target_amount > 0 ? Math.min(100, round2(p.saved * 100 / p.target_amount)) : 0, monthly_needed };
+    }
+    const projects = () => projectRows().map(projectOut);
+    function getProject(id) {
+        const project = projectOut(projectRows().find(p => p.id === Number(id)));
+        if (!project) { return null; }
+        return { ...project,
+            contributions: db.prepare('SELECT * FROM project_contribution WHERE project_id = ? ORDER BY date DESC, id DESC').all(project.id),
+            tasks: db.prepare("SELECT * FROM project_task WHERE project_id = ? ORDER BY status = 'done', coalesce(due_date, '9999-12-31'), sort, id").all(project.id) };
+    }
+    function cleanProject(p) {
+        const name = String(p.name || '').trim().slice(0, 100);
+        if (!name) { throw new Error('Ponle un nombre al proyecto'); }
+        const target_amount = round2(p.target_amount);
+        if (!(target_amount > 0)) { throw new Error('La meta debe ser mayor que cero'); }
+        const deadline = p.deadline ? (isDay(p.deadline) ? p.deadline : null) : null;
+        if (p.deadline && !deadline) { throw new Error('Elige una fecha límite válida'); }
+        const priority = ['low', 'medium', 'high'].includes(p.priority) ? p.priority : 'medium';
+        const status = ['active', 'paused', 'completed'].includes(p.status) ? p.status : 'active';
+        const color = /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : '#5b8cff';
+        return { name, description: String(p.description || '').trim().slice(0, 800) || null, target_amount, deadline, priority, status, color };
+    }
+    function saveProject(p) {
+        const x = cleanProject(p), t = now();
+        if (p.id) {
+            db.prepare('UPDATE project SET name=?, description=?, target_amount=?, deadline=?, priority=?, status=?, color=?, updated=? WHERE id=? AND archived=0')
+                .run(x.name, x.description, x.target_amount, x.deadline, x.priority, x.status, x.color, t, Number(p.id));
+            return Number(p.id);
+        }
+        return Number(db.prepare('INSERT INTO project (name, description, target_amount, deadline, priority, status, color, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(x.name, x.description, x.target_amount, x.deadline, x.priority, x.status, x.color, t, t).lastInsertRowid);
+    }
+    const archiveProject = (id) => db.prepare('UPDATE project SET archived=1, updated=? WHERE id=?').run(now(), Number(id));
+    function addContribution(project_id, c) {
+        if (!getProject(project_id)) { throw new Error('Ese proyecto ya no existe'); }
+        const amount = round2(c.amount);
+        if (!(amount > 0)) { throw new Error('El aporte debe ser mayor que cero'); }
+        const date = isDay(c.date) ? c.date : today();
+        return Number(db.prepare('INSERT INTO project_contribution (project_id, amount, date, note, created) VALUES (?, ?, ?, ?, ?)')
+            .run(Number(project_id), amount, date, String(c.note || '').trim().slice(0, 300) || null, now()).lastInsertRowid);
+    }
+    const deleteContribution = (id) => db.prepare('DELETE FROM project_contribution WHERE id=?').run(Number(id));
+    function cleanTask(t) {
+        const title = String(t.title || '').trim().slice(0, 140);
+        if (!title) { throw new Error('Escribe la tarea'); }
+        const due_date = t.due_date ? (isDay(t.due_date) ? t.due_date : null) : null;
+        if (t.due_date && !due_date) { throw new Error('Elige una fecha límite válida'); }
+        const reminder_days = [0, 1, 3, 7].includes(Number(t.reminder_days)) ? Number(t.reminder_days) : 0;
+        const priority = ['low', 'medium', 'high'].includes(t.priority) ? t.priority : 'medium';
+        const status = ['pending', 'doing', 'done'].includes(t.status) ? t.status : 'pending';
+        const estimated_cost = t.estimated_cost === '' || t.estimated_cost == null ? null : round2(t.estimated_cost);
+        if (estimated_cost !== null && !(estimated_cost >= 0)) { throw new Error('El costo estimado no es válido'); }
+        return { title, description: String(t.description || '').trim().slice(0, 600) || null, due_date, reminder_days, priority, status, estimated_cost };
+    }
+    function saveTask(t) {
+        if (!getProject(t.project_id)) { throw new Error('Ese proyecto ya no existe'); }
+        const x = cleanTask(t), stamp = now();
+        if (t.id) {
+            const old = db.prepare('SELECT * FROM project_task WHERE id=?').get(Number(t.id));
+            if (!old) { throw new Error('Esa tarea ya no existe'); }
+            db.prepare('UPDATE project_task SET title=?, description=?, due_date=?, reminder_days=?, priority=?, status=?, estimated_cost=?, completed_at=?, updated=? WHERE id=?')
+                .run(x.title, x.description, x.due_date, x.reminder_days, x.priority, x.status, x.estimated_cost, x.status === 'done' ? (old.completed_at || stamp) : null, stamp, old.id);
+            return old.id;
+        }
+        const sort = (db.prepare('SELECT MAX(sort) m FROM project_task WHERE project_id=?').get(Number(t.project_id)).m ?? 0) + 1;
+        return Number(db.prepare('INSERT INTO project_task (project_id,title,description,due_date,reminder_days,priority,status,estimated_cost,sort,completed_at,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+            .run(Number(t.project_id), x.title, x.description, x.due_date, x.reminder_days, x.priority, x.status, x.estimated_cost, sort, x.status === 'done' ? stamp : null, stamp, stamp).lastInsertRowid);
+    }
+    const deleteTask = (id) => db.prepare('DELETE FROM project_task WHERE id=?').run(Number(id));
+    function agenda({ from = '0000-01-01', to = '9999-12-31' } = {}) {
+        const tasks = db.prepare(`SELECT t.id, t.project_id, t.title, t.due_date date, t.reminder_days, t.priority, t.status, p.name project_name, p.color
+            FROM project_task t JOIN project p ON p.id=t.project_id WHERE p.archived=0 AND t.status!='done' AND t.due_date BETWEEN ? AND ?`).all(from, to)
+            .map(x => ({ ...x, type: 'task' }));
+        const deadlines = db.prepare(`SELECT id, name title, deadline date, priority, status, color FROM project WHERE archived=0 AND status!='completed' AND deadline BETWEEN ? AND ?`).all(from, to)
+            .map(x => ({ ...x, type: 'project' }));
+        const payments = db.prepare(`SELECT id, name title, next_due date, kind, amount FROM recurring WHERE active=1 AND next_due BETWEEN ? AND ?`).all(from, to)
+            .map(x => ({ ...x, type: 'payment', priority: 'medium', color: '#a78bfa' }));
+        return [...tasks, ...deadlines, ...payments].sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+    }
+    function alerts() {
+        const start = today(), next = new Date(Date.now() + 7 * 86400e3).toLocaleDateString('en-CA');
+        const open = db.prepare(`SELECT t.*, p.name project_name, p.color FROM project_task t JOIN project p ON p.id=t.project_id
+            WHERE p.archived=0 AND t.status!='done' AND t.due_date IS NOT NULL ORDER BY t.due_date, t.id`).all();
+        const upcoming = open.filter(t => t.due_date > start && t.due_date <= next);
+        const reminders = upcoming.filter(t => Math.round((Date.parse(`${t.due_date}T12:00:00`) - Date.parse(`${start}T12:00:00`)) / 86400e3) <= t.reminder_days);
+        const overdue = open.filter(t => t.due_date < start), dueToday = open.filter(t => t.due_date === start);
+        return { overdue, today: dueToday, upcoming, reminders, count: overdue.length + dueToday.length + reminders.length };
+    }
+
     /* ---------- Gmail bookkeeping ---------- */
     const seen = (msgId) => !!db.prepare('SELECT 1 FROM mail_seen WHERE msg_id = ?').get(msgId);
     const markSeen = (msgId, result) => db.prepare('INSERT OR REPLACE INTO mail_seen (msg_id, ts, result) VALUES (?, ?, ?)').run(msgId, now(), String(result || '').slice(0, 200));
 
     return { db, getSetting, setSetting, categories, categoryByName, saveCategory, archiveCategory, addExpense, getExpense, updateExpense, deleteExpense, expenses, drafts,
         possibleDuplicate, setBudget, summary, lists, addList, renameList, deleteList, addItem, updateItem, deleteItem, clearDone, checkout, recurring, saveRecurring,
-        stopRecurring, payRecurring, markRecurringPaid, seen, markSeen };
+        stopRecurring, payRecurring, markRecurringPaid, projects, getProject, saveProject, archiveProject, addContribution, deleteContribution, saveTask, deleteTask,
+        agenda, alerts, seen, markSeen };
 }

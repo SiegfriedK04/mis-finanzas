@@ -44,5 +44,16 @@ export function createMcpTools(store) {
                     .map(({ id, kind, name, amount, cadence, next_due, last_paid }) => ({ id, kind, name, amount, cadence, next_due, last_paid })),
             };
         },
+
+        projectOverview() {
+            return store.projects().map(({ id, name, target_amount, saved, spent, remaining, progress, monthly_needed, deadline, priority, status, task_count, task_done, task_overdue }) =>
+                ({ id, name, target_amount, saved, spent, remaining, progress, monthly_needed, deadline, priority, status, task_count, task_done, task_overdue }));
+        },
+
+        householdAgenda({ from = localDay(), days = 30 } = {}) {
+            if (!DAY.test(from)) { throw new Error('La fecha debe usar el formato YYYY-MM-DD'); }
+            const span = Math.min(365, Math.max(1, Number(days) || 30)), until = addDays(from, span);
+            return { from, until, alerts: store.alerts(), events: store.agenda({ from, to: until }) };
+        },
     };
 }

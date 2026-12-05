@@ -50,6 +50,22 @@ test('a change from another site is refused', async () => {
     } finally { t.close(); }
 });
 
+test('projects API creates a goal, contribution, task and calendar events', async () => {
+    const t = await boot();
+    try {
+        await t.call('/api/auth/setup', { method: 'POST', body: { user: 'h', password: 'una-clave-larga' } });
+        const made = await t.call('/api/projects', { method: 'POST', body: { name: 'Viaje familiar', target_amount: 1800, deadline: '2027-05-15', priority: 'medium' } });
+        assert.equal(made.status, 200);
+        await t.call(`/api/projects/${made.body.id}/contributions`, { method: 'POST', body: { amount: 200, date: '2026-12-05' } });
+        await t.call(`/api/projects/${made.body.id}/tasks`, { method: 'POST', body: { title: 'Comparar hospedajes', due_date: '2026-12-20', reminder_days: 7 } });
+        const detail = (await t.call(`/api/projects/${made.body.id}`)).body;
+        assert.equal(detail.saved, 200);
+        assert.equal(detail.tasks.length, 1);
+        const agenda = (await t.call('/api/agenda?from=2026-12-01&to=2027-05-31')).body;
+        assert.deepEqual(agenda.events.map(e => e.type), ['task', 'project']);
+    } finally { t.close(); }
+});
+
 test('Gmail sync: AI-read receipts wait as drafts, the same email is read once, the app password is stored sealed', async () => {
     const mails = [{ msgId: '<1@x>', message: { subject: 'Gracias por tu compra', from: [{ name: 'Super 99', address: 'facturas@super99.com' }], date: '2026-11-20', text: 'Total: 42.10', attachments: [] } }];
     const t = await boot({ mails });
