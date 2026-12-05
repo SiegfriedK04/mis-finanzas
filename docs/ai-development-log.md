@@ -9,6 +9,7 @@ Registro verificable del uso de agentes durante el proyecto. No incluye prompts 
 | 2026-12-04 | Agente Codex - Desarrollo | Corrección | Ajuste del comando de pruebas para Windows/Node actual y del estado inicial del formulario de gastos. | La compilación dejó de emitir advertencias y `npm test` ejecuta los archivos correctos. | Pruebas y build aprobados. |
 | 2026-12-04 | Agente Codex - Arquitectura | Integración | Diseño de MCP local con tres herramientas de solo lectura. | MCP queda aislado del extractor y no expone credenciales ni escrituras. | Prueba automatizada de consultas MCP. |
 | 2026-12-04 | Agente Codex - Análisis | Documentación | Creación de outcome, reglas, API, criterios, arquitectura, modelo y roles. | La documentación refleja el código existente y sus límites reales. | Revisión cruzada con API y esquema SQLite. |
+| 2026-12-04 | Agente Codex - QA | Automatización | Configuración de GitHub Actions para pruebas y compilación. | Cada PR y actualización de `main` se valida en Windows con Node.js 24. | Workflow de integración continua. |
 
 ## Decisiones principales
 
