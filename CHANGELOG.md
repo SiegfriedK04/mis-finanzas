@@ -9,6 +9,8 @@
 - Modelo de datos y diagrama de arquitectura final.
 - Roles de agentes y AI Development Log.
 - Plantillas de issues y pull requests.
+- Integración continua en GitHub Actions para pruebas y build en Windows.
+- Matriz de cumplimiento enlazada con la evidencia del repositorio.
 
 ### Corregido
 
