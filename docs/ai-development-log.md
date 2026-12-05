@@ -18,3 +18,11 @@ Registro verificable del uso de agentes durante el proyecto. No incluye prompts 
 3. Requerir revisión humana para toda lectura generada por IA.
 4. Separar el MCP de consulta del agente extractor para no ampliar privilegios.
 5. Utilizar issues, ramas y PR desde esta etapa sin inventar retrospectivamente actividad que no ocurrió.
+
+## Trazabilidad en GitHub
+
+- Issues técnicos y académicos: #1, #2, #3, #6 y #8.
+- PR #4: correcciones de calidad e integración MCP.
+- PR #5: documentación, arquitectura, modelo y trazabilidad.
+- PR #7: GitHub Actions para pruebas y compilación.
+- Todos los PR fueron revisados mediante diff, pruebas locales y estado de integración antes del merge.
