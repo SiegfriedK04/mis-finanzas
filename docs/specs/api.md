@@ -27,6 +27,18 @@ Base local: `http://127.0.0.1:4300/api`. Las respuestas normales usan JSON. Toda
 | POST | `/expenses/photo` | Crear borrador desde JPG, PNG o WebP. |
 | GET | `/export.csv` | Exportar gastos confirmados. |
 
+## Proyectos y agenda
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| GET/POST | `/projects` | Consultar o crear proyectos financieros. |
+| GET/PATCH/DELETE | `/projects/:id` | Detalle, edición o archivado de un proyecto. |
+| POST | `/projects/:id/contributions` | Registrar un aporte de ahorro. |
+| DELETE | `/contributions/:id` | Eliminar un aporte. |
+| POST | `/projects/:id/tasks` | Crear una tarea del proyecto. |
+| PATCH/DELETE | `/tasks/:id` | Actualizar estado/datos o borrar una tarea. |
+| GET | `/agenda?from=YYYY-MM-DD&to=YYYY-MM-DD` | Eventos y avisos internos del periodo. |
+
 ## Listas y pagos
 
 | Método | Ruta | Uso |
