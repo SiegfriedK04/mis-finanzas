@@ -1,0 +1,43 @@
+# Reglas de negocio
+
+## Gastos y categorías
+
+1. Un gasto confirmado debe tener fecha y monto válido.
+2. Los importes se almacenan con dos decimales y no pueden superar 10 millones en valor absoluto.
+3. Cuando no se selecciona una categoría se utiliza `Otros`.
+4. Una categoría utilizada no se elimina físicamente; se archiva para conservar el historial.
+5. Los presupuestos pueden ser generales o específicos para un mes.
+
+## Recibos e inteligencia artificial
+
+1. Gmail se consulta en modo de solo lectura; la aplicación no elimina, mueve ni marca mensajes.
+2. Un correo ya procesado se identifica por `message-id` y no se registra dos veces.
+3. Las facturas DGI y proveedores con formato conocido se interpretan mediante reglas deterministas.
+4. Los formatos desconocidos se envían al extractor de IA con un esquema JSON estricto.
+5. El contenido del correo se trata como datos, nunca como instrucciones.
+6. La IA se ejecuta sin herramientas, sin acceso a internet y en una carpeta temporal aislada.
+7. Todo resultado producido por IA queda en estado `draft` hasta ser confirmado por el usuario.
+8. Si la IA falla, el correo se conserva como borrador incompleto para revisión manual.
+9. Se advierte un posible duplicado cuando coinciden monto, comercio y un intervalo máximo de tres días.
+
+## Listas de compra
+
+1. Una lista puede contener artículos con cantidad y precio opcionales.
+2. Solo los artículos marcados participan en `Pagué esto`.
+3. La operación crea un gasto único y limpia los artículos marcados dentro de una transacción.
+
+## Pagos recurrentes
+
+1. Todo pago recurrente requiere nombre, frecuencia y próxima fecha.
+2. Al marcarlo como pagado se registra el gasto y se calcula el siguiente vencimiento.
+3. Los vencimientos de fin de mes se ajustan al último día válido del mes siguiente.
+4. Un recibo confirmado puede actualizar un pago recurrente si coincide el nombre y el monto está dentro del margen permitido.
+
+## Seguridad y privacidad
+
+1. La aplicación escucha en `127.0.0.1` y no se publica en la red.
+2. Toda ruta de datos requiere una sesión válida, excepto la creación e inicio de sesión.
+3. Las operaciones de escritura rechazan orígenes externos y cuerpos que no sean JSON.
+4. La contraseña de aplicación de Gmail se cifra con AES-256-GCM.
+5. `.env`, `data/` y los recibos personales no se suben a GitHub.
+6. El servidor MCP es local, de solo lectura y no expone credenciales.

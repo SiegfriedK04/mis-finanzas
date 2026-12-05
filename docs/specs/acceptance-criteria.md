@@ -1,0 +1,48 @@
+# Criterios de aceptación
+
+## AC-01 - Acceso local
+
+- Dado un equipo Windows con la instalación preparada, cuando el usuario ejecuta `iniciar.cmd`, entonces la aplicación abre en `http://127.0.0.1:4300`.
+- Una solicitud sin sesión a información financiera recibe estado 401.
+
+## AC-02 - Registro de gastos
+
+- El usuario puede crear, editar, buscar, filtrar y eliminar un gasto.
+- El resumen mensual refleja inmediatamente los gastos confirmados.
+- La exportación CSV conserva fecha, monto, comercio, categoría, nota y origen.
+
+## AC-03 - Presupuesto
+
+- El usuario puede definir un límite por categoría.
+- Un límite específico del mes reemplaza al límite general solo para ese mes.
+- El resumen muestra gasto, presupuesto y diferencia.
+
+## AC-04 - Recibos
+
+- Un recibo DGI o de formato conocido se procesa sin IA.
+- Un formato desconocido produce un borrador mediante salida estructurada.
+- Un resultado de IA no se contabiliza hasta que el usuario lo confirma.
+- El mismo correo no crea dos borradores.
+- Si Codex no está disponible, el recibo permanece disponible para completarlo manualmente.
+
+## AC-05 - Listas y pagos
+
+- `Pagué esto` convierte los artículos marcados en un único gasto.
+- `Pagado` registra un pago recurrente y mueve su fecha de vencimiento.
+
+## AC-06 - Seguridad
+
+- Gmail se utiliza únicamente en modo lectura.
+- La contraseña de aplicación nunca se devuelve por API ni se guarda sin cifrar.
+- Una escritura con `Origin` externo es rechazada.
+- El agente extractor no puede ejecutar herramientas, comandos ni navegar.
+
+## AC-07 - MCP
+
+- El servidor inicia con `npm run mcp` mediante transporte `stdio`.
+- Solo expone consultas de resumen, recibos pendientes y próximos pagos.
+- Ninguna herramienta MCP modifica la base de datos.
+
+## Criterio de salida
+
+Un cambio puede integrarse cuando `npm test` y `npm run build` terminan correctamente y el PR explica el impacto y las verificaciones realizadas.

@@ -60,12 +60,11 @@ En PowerShell:
 
 ```
 cd $HOME
-git clone https://github.com/TU-USUARIO/mis-finanzas.git
+git clone https://github.com/SiegfriedK04/mis-finanzas.git
 cd mis-finanzas
 ```
 
-(Cambia `TU-USUARIO` por tu usuario de GitHub. Si el repositorio es privado, Git abre el navegador para que entres a
-GitHub la primera vez.)
+El repositorio es privado, por lo que Git puede abrir el navegador para iniciar sesión en GitHub la primera vez.
 
 ### 4. Instala y prepara la app
 
@@ -128,6 +127,33 @@ Revisa cada paso y te dice cómo arreglar lo que falte. Tiene que terminar en *"
 - Solo se abre desde esta PC (a propósito). No abras puertos en tu router para ella.
 - Actualizar a una versión nueva: en la carpeta, `git pull` y `npm run setup`; después cierra la ventana
   "Mis Finanzas" y abre `iniciar.cmd`.
+
+## MCP local de solo lectura
+
+El proyecto incluye un servidor MCP por `stdio` para consultar el resumen mensual, recibos pendientes y pagos próximos
+sin permitir escrituras ni exponer credenciales:
+
+```
+npm run mcp
+```
+
+El agente que interpreta recibos permanece separado y continúa sin herramientas. Consulta la
+[especificación MCP](docs/specs/mcp.md) para conocer los límites de seguridad.
+
+## Documentación del proyecto
+
+- [Outcome](docs/specs/outcome.md)
+- [Arquitectura](docs/specs/architecture.md) y [diagrama editable](docs/architecture-final.drawio)
+- [Reglas de negocio](docs/specs/business-rules.md)
+- [API](docs/specs/api.md)
+- [Criterios de aceptación](docs/specs/acceptance-criteria.md)
+- [Modelo de datos](docs/data-model.md)
+- [Backlog funcional](docs/backlog.md)
+- [Conceptos del semestre aplicados](docs/course-concepts.md)
+- [Plan y evidencia de pruebas](docs/test-plan.md)
+- [Roles de agentes](docs/agents.md)
+- [AI Development Log](docs/ai-development-log.md)
+- [Historial de cambios](CHANGELOG.md)
 
 ### Si algo no funciona
 
