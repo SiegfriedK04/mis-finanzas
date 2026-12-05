@@ -2,6 +2,7 @@
     import { api, post, del, toast, changed } from '../lib/api.svelte.js';
     import { ago } from '../lib/fmt.js';
     import { appearance, applyAppearance, resetAppearance, isHex } from '../lib/appearance.svelte.js';
+    import { Sun, Moon, RotateCcw } from '@lucide/svelte';
     import Head from '../components/Head.svelte';
 
     let s = $state(null), ai = $state(null), g = $state({ user: '', appPassword: '' }), pw = $state({ current: '', password: '', password2: '' }), busy = $state('');
@@ -52,13 +53,13 @@
 
 {#if s}
 <section class="panel appearance">
-    <header><div class="grow"><h2>Apariencia</h2><p class="muted small">Elige el tema y adapta los colores principales de toda la aplicación.</p></div><button class="btn ghost sm" onclick={restore}>Restaurar</button></header>
+    <header><div class="grow"><h2>Apariencia</h2><p class="muted small">Elige el tema y adapta los colores principales de toda la aplicación.</p></div><button class="btn ghost sm" onclick={restore}><RotateCcw size={15} />Restaurar</button></header>
     <div class="appearance-grid">
         <div class="choice">
             <span class="eyebrow">Tema</span>
             <div class="themes" role="group" aria-label="Tema visual">
-                <button class:on={appearance.mode === 'light'} onclick={() => applyAppearance({ mode: 'light' })}><span class="theme-icon light">☀</span><b>Claro</b><small>Fondo blanco</small></button>
-                <button class:on={appearance.mode === 'dark'} onclick={() => applyAppearance({ mode: 'dark' })}><span class="theme-icon dark">☾</span><b>Oscuro</b><small>Menos brillo</small></button>
+                <button class:on={appearance.mode === 'light'} onclick={() => applyAppearance({ mode: 'light' })}><span class="theme-icon light"><Sun size={16} /></span><b>Claro</b><small>Fondo blanco</small></button>
+                <button class:on={appearance.mode === 'dark'} onclick={() => applyAppearance({ mode: 'dark' })}><span class="theme-icon dark"><Moon size={16} /></span><b>Oscuro</b><small>Menos brillo</small></button>
             </div>
         </div>
         <div class="choice">

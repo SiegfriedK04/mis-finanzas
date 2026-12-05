@@ -22,9 +22,12 @@
 
 ## Listas de compra
 
-1. Una lista puede contener artículos con cantidad y precio opcionales.
+1. Una lista puede contener artículos con cantidad, precio, enlace web y nota opcionales.
 2. Solo los artículos marcados participan en `Pagué esto`.
-3. La operación crea un gasto único y limpia los artículos marcados dentro de una transacción.
+3. La operación crea un gasto único dentro de una transacción.
+4. En una lista común se eliminan los artículos comprados; en una recurrente se conservan y quedan desmarcados.
+5. Duplicar una lista crea una copia independiente y editable con todos sus artículos sin marcar.
+6. Los enlaces de artículos aceptan únicamente direcciones `http` o `https`.
 
 ## Pagos recurrentes
 

@@ -14,5 +14,7 @@
 | HU-10 | Como usuario quiero organizar tareas con fechas límite y avisos internos para cumplir cada proyecto. | Estado, prioridad, costo estimado y anticipación del aviso. | Implementada |
 | HU-11 | Como usuario quiero consultar una agenda financiera para anticipar tareas, metas y pagos. | Calendario mensual y resúmenes de hoy, próximos 7 días y vencidos. | Implementada |
 | HU-12 | Como usuario quiero personalizar el tema y la paleta para adaptar la presentación visual. | Tema claro/oscuro, paletas, colores hexadecimales y persistencia local. | Implementada |
+| HU-13 | Como usuario quiero reutilizar mis compras frecuentes para preparar la próxima visita sin escribir cada artículo otra vez. | Duplicar listas, conservar artículos recurrentes y editar cada nueva copia. | Implementada |
+| UX-14 | Como usuario quiero controles visuales coherentes para reconocer rápidamente cada acción. | Iconos Lucide, tema y salida discretos, sin símbolos improvisados. | Implementada |
 
 Los issues de GitHub registran el trabajo de corrección, documentación e integración realizado desde la auditoría final. No se inventan issues retrospectivos para aparentar actividad anterior.

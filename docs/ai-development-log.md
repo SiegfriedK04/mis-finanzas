@@ -13,6 +13,8 @@ Registro verificable del uso de agentes durante el proyecto. No incluye prompts 
 | 2026-12-04 | Agente Codex - QA | Mantenimiento | Actualización de acciones oficiales al runtime Node.js 24. | Se elimina la advertencia de Node.js 20 obsoleto en CI. | GitHub Actions sin advertencias de runtime. |
 | 2026-12-05 | Agente Codex - Desarrollo | Planificación del hogar | Implementación de proyectos, aportes, tareas, gastos vinculados y agenda financiera. | La aplicación cubre metas futuras y recordatorios internos sin incorporar mensajería, correo automático, calendario externo ni colaboración multiusuario. | 21 pruebas y compilación de producción aprobadas. |
 | 2026-12-05 | Agente Codex - UX | Personalización visual | Incorporación de tema claro predeterminado, modo oscuro y paletas configurables. | Los colores se modifican desde Ajustes y persisten localmente sin alterar datos financieros. | Compilación, 21 pruebas y revisión visual en ambos temas. |
+| 2026-12-05 | Agente Codex - Desarrollo | Compras recurrentes | Incorporación de listas reutilizables, artículos con enlaces/notas y formularios integrados. | Una compra mensual puede copiarse o reiniciarse sin perder su plantilla; los datos anteriores se migran automáticamente. | 22 pruebas, compilación y recorrido visual de creación, edición y reutilización. |
+| 2026-12-05 | Agente Codex - UX | Consistencia de interfaz | Sustitución de símbolos manuales por iconos Lucide y simplificación de los controles de tema y salida. | La navegación y las acciones tienen iconografía coherente, etiquetas accesibles y menor peso visual. | Revisión visual en tema claro y comprobación de modales propios. |
 
 ## Decisiones principales
 
@@ -26,6 +28,7 @@ Registro verificable del uso de agentes durante el proyecto. No incluye prompts 
 
 - Issues técnicos y académicos: #1, #2, #3, #6 y #8.
 - Historias de planificación financiera: #12, #13 y #14.
+- Historias de compras reutilizables e iconografía: #19 y #20.
 - PR #4: correcciones de calidad e integración MCP.
 - PR #5: documentación, arquitectura, modelo y trazabilidad.
 - PR #7: GitHub Actions para pruebas y compilación.

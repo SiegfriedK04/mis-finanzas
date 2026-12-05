@@ -16,6 +16,9 @@
 - Agenda mensual que reúne tareas, metas y pagos fijos.
 - Vinculación opcional de gastos con proyectos y consultas MCP de planificación.
 - Tema claro predeterminado, modo oscuro y paletas personalizables desde Ajustes.
+- Listas de compra reutilizables y recurrentes, con enlaces y notas por artículo.
+- Formularios propios para crear, editar, copiar y eliminar listas sin diálogos nativos del navegador.
+- Iconografía unificada con Lucide y controles discretos para tema y cierre de sesión.
 
 ### Corregido
 

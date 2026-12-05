@@ -38,6 +38,7 @@ erDiagram
     SHOP_LIST {
         integer id PK
         text name
+        integer repeatable
         integer archived
     }
     SHOP_ITEM {
@@ -46,6 +47,8 @@ erDiagram
         text name
         text qty
         real price
+        text url
+        text note
         integer done
     }
     RECURRING {
@@ -105,3 +108,5 @@ erDiagram
 - Los aportes se almacenan aparte de los gastos para no alterar el presupuesto mensual.
 - `expense.project_id` es opcional y permite medir el gasto real asociado a una meta.
 - Las tareas completadas conservan `completed_at`; los avisos se calculan localmente a partir de `due_date`.
+- `shop_list.repeatable` conserva los artículos después de registrar la compra y los prepara para el siguiente ciclo.
+- `shop_item.url` y `shop_item.note` guardan una referencia opcional y la preferencia de compra sin alterar el gasto.

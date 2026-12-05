@@ -38,9 +38,9 @@ export function openStore(file) {
             created INTEGER NOT NULL, updated INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS expense_date ON expense(date);
         CREATE TABLE IF NOT EXISTS budget_month (month TEXT NOT NULL, category_id INTEGER NOT NULL REFERENCES category(id) ON DELETE CASCADE, amount REAL, PRIMARY KEY (month, category_id));
-        CREATE TABLE IF NOT EXISTS shop_list (id INTEGER PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL, archived INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS shop_list (id INTEGER PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL, archived INTEGER DEFAULT 0, repeatable INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS shop_item (id INTEGER PRIMARY KEY, list_id INTEGER NOT NULL REFERENCES shop_list(id) ON DELETE CASCADE, name TEXT NOT NULL, qty TEXT,
-            price REAL, done INTEGER DEFAULT 0, created INTEGER NOT NULL, done_at INTEGER);
+            price REAL, done INTEGER DEFAULT 0, created INTEGER NOT NULL, done_at INTEGER, url TEXT, note TEXT);
         CREATE TABLE IF NOT EXISTS recurring (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, amount REAL, cadence TEXT NOT NULL DEFAULT 'monthly',
             next_due TEXT NOT NULL, category_id INTEGER REFERENCES category(id), match TEXT, note TEXT, active INTEGER DEFAULT 1, last_paid TEXT);
         CREATE TABLE IF NOT EXISTS project (id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT, target_amount REAL NOT NULL DEFAULT 0,
@@ -56,6 +56,9 @@ export function openStore(file) {
         CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT);`);
     // Existing installations gain the optional project link without replacing their database.
     if (!db.prepare('PRAGMA table_info(expense)').all().some(c => c.name === 'project_id')) { db.exec('ALTER TABLE expense ADD COLUMN project_id INTEGER'); }
+    if (!db.prepare('PRAGMA table_info(shop_list)').all().some(c => c.name === 'repeatable')) { db.exec('ALTER TABLE shop_list ADD COLUMN repeatable INTEGER DEFAULT 0'); }
+    if (!db.prepare('PRAGMA table_info(shop_item)').all().some(c => c.name === 'url')) { db.exec('ALTER TABLE shop_item ADD COLUMN url TEXT'); }
+    if (!db.prepare('PRAGMA table_info(shop_item)').all().some(c => c.name === 'note')) { db.exec('ALTER TABLE shop_item ADD COLUMN note TEXT'); }
     if (!db.prepare('SELECT COUNT(*) n FROM category').get().n) {
         const ins = db.prepare('INSERT INTO category (name, icon, color, sort) VALUES (?, ?, ?, ?)');
         DEFAULT_CATEGORIES.forEach(([n, i, c], k) => ins.run(n, i, c, k));
@@ -157,26 +160,55 @@ export function openStore(file) {
 
     /* ---------- shopping lists ---------- */
     const lists = () => db.prepare('SELECT * FROM shop_list WHERE archived = 0 ORDER BY id').all().map(l => ({ ...l, items: db.prepare('SELECT * FROM shop_item WHERE list_id = ? ORDER BY done, id').all(l.id) }));
-    const addList = (name) => Number(db.prepare('INSERT INTO shop_list (name, created) VALUES (?, ?)').run(String(name || 'Lista').trim().slice(0, 60) || 'Lista', now()).lastInsertRowid);
-    const renameList = (id, name) => db.prepare('UPDATE shop_list SET name = ? WHERE id = ?').run(String(name || '').trim().slice(0, 60) || 'Lista', Number(id));
+    function cleanList(input) {
+        const value = typeof input === 'string' ? { name: input } : input || {};
+        return { name: String(value.name || 'Lista').trim().slice(0, 60) || 'Lista', repeatable: value.repeatable ? 1 : 0 };
+    }
+    function addList(input) { const x = cleanList(input); return Number(db.prepare('INSERT INTO shop_list (name, created, repeatable) VALUES (?, ?, ?)').run(x.name, now(), x.repeatable).lastInsertRowid); }
+    function updateList(id, input) {
+        const old = db.prepare('SELECT * FROM shop_list WHERE id = ?').get(Number(id));
+        if (!old) { throw new Error('Esa lista ya no existe'); }
+        const x = cleanList({ ...old, ...input });
+        db.prepare('UPDATE shop_list SET name = ?, repeatable = ? WHERE id = ?').run(x.name, x.repeatable, old.id);
+    }
+    const renameList = (id, name) => updateList(id, { name });
     const deleteList = (id) => db.prepare('DELETE FROM shop_list WHERE id = ?').run(Number(id));
+    function cleanLink(url) {
+        const value = String(url || '').trim().slice(0, 500);
+        if (!value) { return null; }
+        try { const parsed = new URL(value); if (!['http:', 'https:'].includes(parsed.protocol)) { throw new Error(); } return parsed.toString(); }
+        catch { throw new Error('El enlace debe comenzar con http:// o https://'); }
+    }
     function addItem(list_id, it) {
         const name = String(it.name || '').trim().slice(0, 120);
         if (!name) { throw new Error('Escribe qué hay que comprar'); }
         const price = it.price === '' || it.price == null ? null : round2(it.price);
-        return Number(db.prepare('INSERT INTO shop_item (list_id, name, qty, price, created) VALUES (?, ?, ?, ?, ?)').run(Number(list_id), name, String(it.qty || '').slice(0, 20) || null, Number.isFinite(price) ? price : null, now()).lastInsertRowid);
+        return Number(db.prepare('INSERT INTO shop_item (list_id, name, qty, price, created, url, note) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            .run(Number(list_id), name, String(it.qty || '').trim().slice(0, 20) || null, Number.isFinite(price) ? price : null, now(), cleanLink(it.url), String(it.note || '').trim().slice(0, 300) || null).lastInsertRowid);
     }
     function updateItem(id, it) {
         const old = db.prepare('SELECT * FROM shop_item WHERE id = ?').get(Number(id));
         if (!old) { throw new Error('Ese artículo ya no existe'); }
         const done = it.done === undefined ? old.done : it.done ? 1 : 0;
         const price = it.price === undefined ? old.price : it.price === '' || it.price == null ? null : round2(it.price);
-        db.prepare('UPDATE shop_item SET name = ?, qty = ?, price = ?, done = ?, done_at = ? WHERE id = ?')
+        db.prepare('UPDATE shop_item SET name = ?, qty = ?, price = ?, done = ?, done_at = ?, url = ?, note = ? WHERE id = ?')
             .run(String(it.name ?? old.name).trim().slice(0, 120) || old.name, it.qty === undefined ? old.qty : String(it.qty || '').slice(0, 20) || null,
-                 Number.isFinite(price) ? price : null, done, done ? (old.done_at || now()) : null, Number(id));
+                 Number.isFinite(price) ? price : null, done, done ? (old.done_at || now()) : null,
+                 it.url === undefined ? old.url : cleanLink(it.url), it.note === undefined ? old.note : String(it.note || '').trim().slice(0, 300) || null, Number(id));
     }
     const deleteItem = (id) => db.prepare('DELETE FROM shop_item WHERE id = ?').run(Number(id));
     const clearDone = (list_id) => db.prepare('DELETE FROM shop_item WHERE list_id = ? AND done = 1').run(Number(list_id));
+    const resetList = (list_id) => db.prepare('UPDATE shop_item SET done = 0, done_at = NULL WHERE list_id = ?').run(Number(list_id));
+    function duplicateList(id, input = {}) {
+        const source = db.prepare('SELECT * FROM shop_list WHERE id = ?').get(Number(id));
+        if (!source) { throw new Error('Esa lista ya no existe'); }
+        return tx(() => {
+            const copy = addList({ name: input.name || `${source.name} - copia`, repeatable: input.repeatable ?? source.repeatable });
+            const insert = db.prepare('INSERT INTO shop_item (list_id, name, qty, price, done, created, url, note) VALUES (?, ?, ?, ?, 0, ?, ?, ?)');
+            for (const item of db.prepare('SELECT * FROM shop_item WHERE list_id = ? ORDER BY id').all(source.id)) { insert.run(copy, item.name, item.qty, item.price, now(), item.url, item.note); }
+            return copy;
+        });
+    }
     // "Pagué esto": the ticked items with a price become one expense, and leave the list
     function checkout(list_id, { vendor, category_id, date, amount } = {}) {
         const list = db.prepare('SELECT * FROM shop_list WHERE id = ?').get(Number(list_id));
@@ -188,7 +220,7 @@ export function openStore(file) {
         return tx(() => {
             const id = addExpense({ date, amount: total, vendor: vendor || list.name, category_id: category_id || categoryByName('Supermercado')?.id, note: done.map(i => i.name).join(', ').slice(0, 500),
                 source: 'list', data: { items: done.map(i => ({ name: i.name, qty: i.qty, price: i.price })) } });
-            clearDone(list.id);
+            if (list.repeatable) { resetList(list.id); } else { clearDone(list.id); }
             return id;
         });
     }
@@ -350,7 +382,7 @@ export function openStore(file) {
     const markSeen = (msgId, result) => db.prepare('INSERT OR REPLACE INTO mail_seen (msg_id, ts, result) VALUES (?, ?, ?)').run(msgId, now(), String(result || '').slice(0, 200));
 
     return { db, getSetting, setSetting, categories, categoryByName, saveCategory, archiveCategory, addExpense, getExpense, updateExpense, deleteExpense, expenses, drafts,
-        possibleDuplicate, setBudget, summary, lists, addList, renameList, deleteList, addItem, updateItem, deleteItem, clearDone, checkout, recurring, saveRecurring,
+        possibleDuplicate, setBudget, summary, lists, addList, updateList, renameList, deleteList, addItem, updateItem, deleteItem, clearDone, resetList, duplicateList, checkout, recurring, saveRecurring,
         stopRecurring, payRecurring, markRecurringPaid, projects, getProject, saveProject, archiveProject, addContribution, deleteContribution, saveTask, deleteTask,
         agenda, alerts, seen, markSeen };
 }
