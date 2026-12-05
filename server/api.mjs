@@ -138,9 +138,9 @@ export function createApp({ store, ai, gmail, pdfText, env = {}, staticDir = nul
 
             /* -- shopping lists -- */
             if (p === '/api/lists' && m === 'GET') { return send(res, 200, store.lists()); }
-            if (p === '/api/lists' && m === 'POST') { return send(res, 200, { id: store.addList((await readJson(req)).name) }); }
+            if (p === '/api/lists' && m === 'POST') { return send(res, 200, { id: store.addList(await readJson(req)) }); }
             r = p.match(/^\/api\/lists\/(\d+)$/);
-            if (r && m === 'PATCH') { store.renameList(r[1], (await readJson(req)).name); return send(res, 200, { ok: true }); }
+            if (r && m === 'PATCH') { store.updateList(r[1], await readJson(req)); return send(res, 200, { ok: true }); }
             if (r && m === 'DELETE') { store.deleteList(r[1]); return send(res, 200, { ok: true }); }
             r = p.match(/^\/api\/lists\/(\d+)\/items$/);
             if (r && m === 'POST') { return send(res, 200, { id: store.addItem(r[1], await readJson(req)) }); }
@@ -148,6 +148,10 @@ export function createApp({ store, ai, gmail, pdfText, env = {}, staticDir = nul
             if (r && m === 'POST') { return send(res, 200, { id: store.checkout(r[1], await readJson(req)) }); }
             r = p.match(/^\/api\/lists\/(\d+)\/clear$/);
             if (r && m === 'POST') { store.clearDone(r[1]); return send(res, 200, { ok: true }); }
+            r = p.match(/^\/api\/lists\/(\d+)\/reset$/);
+            if (r && m === 'POST') { store.resetList(r[1]); return send(res, 200, { ok: true }); }
+            r = p.match(/^\/api\/lists\/(\d+)\/duplicate$/);
+            if (r && m === 'POST') { return send(res, 200, { id: store.duplicateList(r[1], await readJson(req)) }); }
             r = p.match(/^\/api\/items\/(\d+)$/);
             if (r && m === 'PATCH') { store.updateItem(r[1], await readJson(req)); return send(res, 200, { ok: true }); }
             if (r && m === 'DELETE') { store.deleteItem(r[1]); return send(res, 200, { ok: true }); }

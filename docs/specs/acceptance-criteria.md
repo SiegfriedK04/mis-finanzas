@@ -60,6 +60,14 @@
 - El tema y la paleta permanecen después de recargar o reiniciar la aplicación.
 - Restaurar devuelve el tema claro y la paleta Apple original.
 
+## AC-10 - Listas reutilizables
+
+- Crear y renombrar una lista utiliza formularios de la aplicación, no cuadros nativos del navegador.
+- Cada artículo admite cantidad, precio, enlace `http` o `https` y nota opcionales.
+- Reutilizar una lista crea una copia independiente con todos los artículos sin marcar.
+- Al pagar una lista recurrente, sus artículos permanecen y quedan preparados para el siguiente ciclo.
+- La navegación, el tema y el cierre de sesión utilizan iconos Lucide con etiquetas accesibles.
+
 ## Criterio de salida
 
 Un cambio puede integrarse cuando `npm test` y `npm run build` terminan correctamente y el PR explica el impacto y las verificaciones realizadas.

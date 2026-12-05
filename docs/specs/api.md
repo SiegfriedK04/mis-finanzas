@@ -43,10 +43,12 @@ Base local: `http://127.0.0.1:4300/api`. Las respuestas normales usan JSON. Toda
 
 | Método | Ruta | Uso |
 | --- | --- | --- |
-| GET/POST | `/lists` | Consultar o crear listas. |
-| PATCH/DELETE | `/lists/:id` | Renombrar o eliminar lista. |
-| POST | `/lists/:id/items` | Agregar artículo. |
-| PATCH/DELETE | `/items/:id` | Actualizar o eliminar artículo. |
+| GET/POST | `/lists` | Consultar o crear listas, incluidas las recurrentes. |
+| PATCH/DELETE | `/lists/:id` | Actualizar nombre/recurrencia o eliminar lista. |
+| POST | `/lists/:id/duplicate` | Crear una copia editable con todos los artículos sin marcar. |
+| POST | `/lists/:id/reset` | Desmarcar todos los artículos para iniciar otro ciclo. |
+| POST | `/lists/:id/items` | Agregar artículo con cantidad, precio, enlace y nota opcionales. |
+| PATCH/DELETE | `/items/:id` | Actualizar o eliminar artículo y sus referencias. |
 | POST | `/lists/:id/checkout` | Convertir seleccionados en gasto. |
 | POST | `/lists/:id/clear` | Limpiar artículos marcados. |
 | GET/POST | `/recurring` | Consultar o guardar pago recurrente. |
