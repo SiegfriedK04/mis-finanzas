@@ -13,8 +13,8 @@ Gmail se convierten solos en gastos para revisar; lo demás lo anotas a mano en 
   de **Gmail**. Lo que llega solo queda **Por revisar** hasta que lo confirmas: nada cuenta dos veces ni mal. Se puede
   buscar, filtrar y **exportar a CSV** (Excel).
 - **Presupuesto**: un tope por categoría para todos los meses, o distinto solo para un mes. Crea tus categorías.
-- **Listas de compra**: anota qué comprar (con precio si quieres), márcalo en la tienda y "Pagué esto" lo convierte en
-  un gasto.
+- **Listas de compra**: crea listas con nombre, cantidad, precio, nota y enlace opcional por artículo. Puedes duplicar
+  una compra anterior o marcarla como recurrente para reutilizarla cada mes; "Pagué esto" la convierte en un gasto.
 - **Pagos fijos**: facturas y suscripciones con su fecha. "Pagado" guarda el gasto y mueve la fecha; si un recibo de
   Gmail dice el mismo nombre, se marca solo al confirmarlo.
 - **Proyectos y metas**: define una meta económica, fecha límite y prioridad; registra aportes, organiza tareas y
@@ -22,7 +22,8 @@ Gmail se convierten solos en gastos para revisar; lo demás lo anotas a mano en 
 - **Agenda financiera**: calendario mensual con tareas, fechas límite de proyectos y pagos fijos. Resume lo vencido,
   lo que toca hoy y los próximos 7 días mediante avisos dentro de la aplicación.
 - **Apariencia personalizable**: tema claro predeterminado u oscuro, cuatro paletas rápidas y colores propios mediante
-  selector visual o código hexadecimal. La elección se conserva solamente en el navegador local.
+  selector visual o código hexadecimal. La navegación utiliza iconos Lucide consistentes y la elección visual se
+  conserva solamente en el navegador local.
 
 ### Cómo lee los recibos de Gmail
 
