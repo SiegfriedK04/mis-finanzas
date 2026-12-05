@@ -1,14 +1,14 @@
 # Matriz final de cumplimiento
 
-Estado comprobado el 4 de diciembre de 2026. La presentación se prepara por separado y no forma parte de este repositorio en esta etapa.
+Estado comprobado el 5 de diciembre de 2026. La presentación se prepara por separado y no forma parte de este repositorio en esta etapa.
 
 | Entregable | Estado | Evidencia |
 | --- | --- | --- |
-| Repositorio Git y ramas | Cumple | `main` y ramas integradas mediante PR #4, #5 y #7. |
-| Issues | Cumple | Issues #1, #2, #3, #6 y #8, con criterios y cierre mediante PR. |
+| Repositorio Git y ramas | Cumple | `main` y ramas integradas mediante PR, incluido #15 para planificación del hogar. |
+| Issues | Cumple | Issues técnicos iniciales y HU-09 a HU-11 (#12, #13 y #14), con criterios y cierre verificable. |
 | Commits identificables | Cumple | Commit inicial de Gabriel y commits con prefijos `Agente: QA`, `Agente: Análisis` y `Agente: Arquitectura`. |
-| Pull requests y revisión | Cumple | PR #4 (código/MCP), #5 (documentación) y #7 (CI), todos verificados antes del merge. |
-| Pruebas automatizadas | Cumple | 19 pruebas y workflow `.github/workflows/ci.yml`. |
+| Pull requests y revisión | Cumple | PR #4, #5, #7 y #15, todos verificados antes del merge. |
+| Pruebas automatizadas | Cumple | 21 pruebas y workflow `.github/workflows/ci.yml`. |
 | Pruebas unitarias | Cumple | `tests/core.test.mjs`, `tests/mcp.test.mjs`. |
 | Pruebas de integración | Cumple | `tests/api.test.mjs`, `tests/mcp-server.test.mjs`. |
 | Historial de cambios | Cumple | `CHANGELOG.md`. |
@@ -18,7 +18,7 @@ Estado comprobado el 4 de diciembre de 2026. La presentación se prepara por sep
 | AI Development Log | Cumple | `docs/ai-development-log.md`. |
 | Specs | Cumple | Outcome, architecture, business rules, API, acceptance criteria y MCP. |
 | Multiagentes | Cumple | Roles y convenciones en `docs/agents.md`; actividad registrada por rol. |
-| MCP | Cumple | Servidor local de solo lectura, tres herramientas y pruebas de protocolo. |
+| MCP | Cumple | Servidor local de solo lectura, cinco herramientas y pruebas de protocolo. |
 | Ciclo de desarrollo | Cumple | Backlog, issues, ramas, PR, tests, CI, changelog y documentación de decisiones. |
 | Presentación | Pendiente por decisión | Se realizará posteriormente, fuera del alcance de esta etapa. |
 
