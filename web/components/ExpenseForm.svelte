@@ -1,13 +1,15 @@
 <script>
     // New expense, edit one, or review a draft that came from Gmail or a photo (Confirmar / Descartar).
-    import { onMount } from 'svelte';
+    import { onMount, untrack } from 'svelte';
     import { post, patch, del, toast, changed } from '../lib/api.svelte.js';
     import { money, today, day, SOURCE } from '../lib/fmt.js';
     let { expense = null, categories = [], onclose } = $props();
 
-    const draft = expense?.status === 'draft';
-    let f = $state({ date: expense?.date || today(), amount: expense?.amount ?? '', vendor: expense?.vendor || '', category_id: expense?.category_id || '',
-        note: expense?.note?.startsWith('Sin leer') ? '' : expense?.note || '', method: expense?.method || '' });
+    // The dialog is mounted again for every expense, so this is intentionally a one-time form snapshot.
+    const initialExpense = untrack(() => expense);
+    const draft = initialExpense?.status === 'draft';
+    let f = $state({ date: initialExpense?.date || today(), amount: initialExpense?.amount ?? '', vendor: initialExpense?.vendor || '', category_id: initialExpense?.category_id || '',
+        note: initialExpense?.note?.startsWith('Sin leer') ? '' : initialExpense?.note || '', method: initialExpense?.method || '' });
     let busy = $state(false), dlg;
     onMount(() => { dlg.showModal(); dlg.querySelector('input[name=amount]')?.focus(); });
     const close = () => { dlg.close(); onclose?.(); };
