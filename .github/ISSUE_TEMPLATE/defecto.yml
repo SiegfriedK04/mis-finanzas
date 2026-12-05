@@ -1,0 +1,23 @@
+name: Defecto
+description: Error reproducible o regresión
+title: "[Defecto] "
+labels: ["defecto"]
+body:
+  - type: textarea
+    id: observed
+    attributes:
+      label: Resultado observado
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Resultado esperado
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir
+    validations:
+      required: true

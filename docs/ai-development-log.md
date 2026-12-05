@@ -1,0 +1,19 @@
+# AI Development Log
+
+Registro verificable del uso de agentes durante el proyecto. No incluye prompts privados, credenciales ni datos financieros.
+
+| Fecha | Responsable | Fase | Actividad | Resultado / decisión | Verificación |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-01 | Gabriel Rodríguez | Desarrollo inicial | Publicación de la primera versión funcional. | Se establecieron Svelte, Node.js, SQLite, autenticación, gastos, presupuestos, listas, pagos y Gmail. | Commit inicial del repositorio. |
+| 2026-12-04 | Agente Codex - QA | Auditoría | Comparación del repositorio contra la guía del proyecto final. | Se detectaron faltantes de ramas, issues, PR, arquitectura, modelo de datos, specs, MCP e historial. | Revisión del PDF, código y GitHub. |
+| 2026-12-04 | Agente Codex - Desarrollo | Corrección | Ajuste del comando de pruebas para Windows/Node actual y del estado inicial del formulario de gastos. | La compilación dejó de emitir advertencias y `npm test` ejecuta los archivos correctos. | Pruebas y build aprobados. |
+| 2026-12-04 | Agente Codex - Arquitectura | Integración | Diseño de MCP local con tres herramientas de solo lectura. | MCP queda aislado del extractor y no expone credenciales ni escrituras. | Prueba automatizada de consultas MCP. |
+| 2026-12-04 | Agente Codex - Análisis | Documentación | Creación de outcome, reglas, API, criterios, arquitectura, modelo y roles. | La documentación refleja el código existente y sus límites reales. | Revisión cruzada con API y esquema SQLite. |
+
+## Decisiones principales
+
+1. Mantener el sistema local para proteger información financiera.
+2. Aplicar reglas deterministas antes de utilizar IA.
+3. Requerir revisión humana para toda lectura generada por IA.
+4. Separar el MCP de consulta del agente extractor para no ampliar privilegios.
+5. Utilizar issues, ramas y PR desde esta etapa sin inventar retrospectivamente actividad que no ocurrió.
