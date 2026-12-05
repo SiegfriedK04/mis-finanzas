@@ -1,5 +1,7 @@
 # Mis Finanzas
 
+[![Pruebas y compilación](https://github.com/SiegfriedK04/mis-finanzas/actions/workflows/ci.yml/badge.svg)](https://github.com/SiegfriedK04/mis-finanzas/actions/workflows/ci.yml)
+
 Presupuesto, gastos, pagos fijos y listas de compra, en español y en dólares (Panamá). Los recibos que te llegan a
 Gmail se convierten solos en gastos para revisar; lo demás lo anotas a mano en segundos.
 
@@ -151,6 +153,7 @@ El agente que interpreta recibos permanece separado y continúa sin herramientas
 - [Backlog funcional](docs/backlog.md)
 - [Conceptos del semestre aplicados](docs/course-concepts.md)
 - [Plan y evidencia de pruebas](docs/test-plan.md)
+- [Matriz final de cumplimiento](docs/compliance.md)
 - [Roles de agentes](docs/agents.md)
 - [AI Development Log](docs/ai-development-log.md)
 - [Historial de cambios](CHANGELOG.md)
