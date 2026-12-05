@@ -1,0 +1,26 @@
+name: Historia de usuario
+description: Resultado funcional que debe recibir el usuario
+title: "[Historia] "
+labels: ["historia de usuario"]
+body:
+  - type: textarea
+    id: story
+    attributes:
+      label: Historia
+      description: Como, quiero, para.
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Criterios de aceptación
+      description: Condiciones observables para considerar terminada la historia.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidencia y pruebas
+      description: Pruebas automatizadas o revisión manual requerida.
+    validations:
+      required: true
