@@ -28,4 +28,5 @@ Registro verificable del uso de agentes durante el proyecto. No incluye prompts 
 - PR #4: correcciones de calidad e integración MCP.
 - PR #5: documentación, arquitectura, modelo y trazabilidad.
 - PR #7: GitHub Actions para pruebas y compilación.
+- PR #15: proyectos, tareas, agenda, avisos internos y gastos vinculados.
 - Todos los PR fueron revisados mediante diff, pruebas locales y estado de integración antes del merge.
