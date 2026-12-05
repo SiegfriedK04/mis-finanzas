@@ -1,9 +1,17 @@
 <script>
     import { api, post, del, toast, changed } from '../lib/api.svelte.js';
     import { ago } from '../lib/fmt.js';
+    import { appearance, applyAppearance, resetAppearance, isHex } from '../lib/appearance.svelte.js';
     import Head from '../components/Head.svelte';
 
     let s = $state(null), ai = $state(null), g = $state({ user: '', appPassword: '' }), pw = $state({ current: '', password: '', password2: '' }), busy = $state('');
+    let primaryInput = $state(appearance.primary), secondaryInput = $state(appearance.secondary);
+    const palettes = [
+        { name: 'Apple', primary: '#007aff', secondary: '#34c759' },
+        { name: 'Índigo', primary: '#5856d6', secondary: '#ff2d55' },
+        { name: 'Violeta', primary: '#af52de', secondary: '#ff9500' },
+        { name: 'Océano', primary: '#0077b6', secondary: '#00b4d8' },
+    ];
     const load = () => api('/api/settings').then(v => { s = v; }).catch(e => toast(e.message, true));
     load();
     api('/api/ai/status').then(v => { ai = v; }).catch(e => { ai = { ok: false, detail: e.message }; });
@@ -30,11 +38,51 @@
         try { await post('/api/auth/password', { current: pw.current, password: pw.password }); pw = { current: '', password: '', password2: '' }; toast('Contraseña cambiada'); }
         catch (err) { toast(err.message, true); }
     }
+    function palette(primary, secondary) {
+        primaryInput = primary; secondaryInput = secondary; applyAppearance({ primary, secondary });
+    }
+    function typed(which, value) {
+        if (which === 'primary') { primaryInput = value; } else { secondaryInput = value; }
+        if (isHex(value)) { applyAppearance({ [which]: value }); }
+    }
+    function restore() { resetAppearance(); primaryInput = appearance.primary; secondaryInput = appearance.secondary; toast('Apariencia original restaurada'); }
 </script>
 
 <Head title="Ajustes" eyebrow={s ? `Usuario: ${s.user}` : ''} />
 
 {#if s}
+<section class="panel appearance">
+    <header><div class="grow"><h2>Apariencia</h2><p class="muted small">Elige el tema y adapta los colores principales de toda la aplicación.</p></div><button class="btn ghost sm" onclick={restore}>Restaurar</button></header>
+    <div class="appearance-grid">
+        <div class="choice">
+            <span class="eyebrow">Tema</span>
+            <div class="themes" role="group" aria-label="Tema visual">
+                <button class:on={appearance.mode === 'light'} onclick={() => applyAppearance({ mode: 'light' })}><span class="theme-icon light">☀</span><b>Claro</b><small>Fondo blanco</small></button>
+                <button class:on={appearance.mode === 'dark'} onclick={() => applyAppearance({ mode: 'dark' })}><span class="theme-icon dark">☾</span><b>Oscuro</b><small>Menos brillo</small></button>
+            </div>
+        </div>
+        <div class="choice">
+            <span class="eyebrow">Paletas rápidas</span>
+            <div class="presets">
+                {#each palettes as p (p.name)}
+                    <button class:active={appearance.primary === p.primary && appearance.secondary === p.secondary} onclick={() => palette(p.primary, p.secondary)} title={`Usar paleta ${p.name}`}>
+                        <span class="swatches"><i style={`background:${p.primary}`}></i><i style={`background:${p.secondary}`}></i></span>{p.name}
+                    </button>
+                {/each}
+            </div>
+        </div>
+        <div class="choice custom">
+            <span class="eyebrow">Colores personalizados</span>
+            <div class="color-fields">
+                <label class="field">Color principal<div class="color-row"><input type="color" value={appearance.primary} oninput={(e) => palette(e.currentTarget.value, appearance.secondary)} /><input value={primaryInput} oninput={(e) => typed('primary', e.currentTarget.value)} maxlength="7" class:invalid={!isHex(primaryInput)} aria-label="Código hexadecimal principal" /></div></label>
+                <label class="field">Color complementario<div class="color-row"><input type="color" value={appearance.secondary} oninput={(e) => palette(appearance.primary, e.currentTarget.value)} /><input value={secondaryInput} oninput={(e) => typed('secondary', e.currentTarget.value)} maxlength="7" class:invalid={!isHex(secondaryInput)} aria-label="Código hexadecimal complementario" /></div></label>
+            </div>
+        </div>
+        <div class="preview" style={`--p:${appearance.primary};--s:${appearance.secondary}`}>
+            <span class="eyebrow">Vista previa</span><div class="preview-card"><span class="preview-logo">M</span><div class="grow"><b>Mis Finanzas</b><div class="preview-bar"><i></i></div></div><button>Acción</button></div>
+        </div>
+    </div>
+</section>
 <div class="cols">
     <section class="panel">
         <header><h2 class="grow">Gmail</h2>{#if s.gmail?.connected}<span class="chip good">Conectado: {s.gmail.user}</span>{/if}</header>
@@ -89,9 +137,34 @@
 {/if}
 
 <style>
+    .appearance { margin-bottom: var(--gap); }
+    .appearance header p { margin: 3px 0 0; }
+    .appearance-grid { display: grid; grid-template-columns: 1.1fr 1.2fr 1.4fr 1.2fr; gap: 18px; align-items: stretch; }
+    .choice { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .themes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .themes button, .presets button { border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink); border-radius: 13px; cursor: pointer; }
+    .themes button { padding: 10px; display: grid; grid-template-columns: 30px 1fr; text-align: left; align-items: center; }
+    .themes button.on, .presets button.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+    .themes b, .themes small { grid-column: 2; }
+    .themes small { color: var(--ink-3); }
+    .theme-icon { grid-row: 1 / 3; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; }
+    .theme-icon.light { background: #fff; color: #f59e0b; border: 1px solid #ddd; }.theme-icon.dark { background: #15181d; color: #9fdcff; border: 1px solid #333; }
+    .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .presets button { padding: 8px 10px; display: flex; align-items: center; gap: 8px; }
+    .swatches { display: flex; }.swatches i { width: 17px; height: 17px; border: 2px solid var(--surface); border-radius: 50%; }.swatches i + i { margin-left: -5px; }
+    .color-fields { display: grid; gap: 8px; }
+    .color-row { display: grid; grid-template-columns: 44px 1fr; gap: 7px; }
+    .color-row input[type=color] { width: 44px; height: 39px; border: 1px solid var(--line-2); border-radius: 10px; padding: 3px; background: var(--surface-2); cursor: pointer; }
+    .color-row input.invalid { border-color: var(--crit); }
+    .preview { border-radius: 15px; padding: 12px; background: linear-gradient(145deg, color-mix(in srgb, var(--p) 10%, var(--surface-2)), var(--surface)); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+    .preview-card { display: flex; align-items: center; gap: 9px; }.preview-logo { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; color: white; background: linear-gradient(135deg,var(--p),var(--s)); font-weight: 700; }
+    .preview-card .grow { display: flex; flex-direction: column; gap: 5px; }.preview-bar { width: 100%; height: 5px; border-radius: 5px; background: var(--surface-4); overflow: hidden; }.preview-bar i { display: block; width: 72%; height: 100%; background: linear-gradient(90deg,var(--p),var(--s)); }
+    .preview-card button { border: 0; border-radius: 999px; padding: 7px 11px; color: white; background: linear-gradient(135deg,var(--p),var(--s)); }
     .cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
     .side { display: flex; flex-direction: column; gap: var(--gap); }
+    @media (max-width: 1100px) { .appearance-grid { grid-template-columns: 1fr 1fr; } }
     @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
+    @media (max-width: 620px) { .appearance-grid { grid-template-columns: 1fr; } }
     .steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--ink-2); }
     .check { align-items: flex-start; color: var(--ink-2); font-size: 14px; flex-wrap: nowrap; }
     .end { justify-content: flex-end; }

@@ -52,6 +52,14 @@
 - La agenda muestra tareas, vencimientos de proyectos y pagos fijos en un calendario mensual.
 - Los avisos se mantienen dentro de la aplicación; no utilizan correo, SMS, WhatsApp ni calendarios externos.
 
+## AC-09 - Apariencia
+
+- Una instalación nueva abre con tema claro.
+- El usuario puede alternar entre tema claro y oscuro desde la navegación o Ajustes.
+- Ajustes ofrece paletas predefinidas, selectores de color y códigos hexadecimales validados.
+- El tema y la paleta permanecen después de recargar o reiniciar la aplicación.
+- Restaurar devuelve el tema claro y la paleta Apple original.
+
 ## Criterio de salida
 
 Un cambio puede integrarse cuando `npm test` y `npm run build` terminan correctamente y el PR explica el impacto y las verificaciones realizadas.

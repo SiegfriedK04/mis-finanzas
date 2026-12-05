@@ -12,6 +12,7 @@ Registro verificable del uso de agentes durante el proyecto. No incluye prompts 
 | 2026-12-04 | Agente Codex - QA | Automatización | Configuración de GitHub Actions para pruebas y compilación. | Cada PR y actualización de `main` se valida en Windows con Node.js 24. | Workflow de integración continua. |
 | 2026-12-04 | Agente Codex - QA | Mantenimiento | Actualización de acciones oficiales al runtime Node.js 24. | Se elimina la advertencia de Node.js 20 obsoleto en CI. | GitHub Actions sin advertencias de runtime. |
 | 2026-12-05 | Agente Codex - Desarrollo | Planificación del hogar | Implementación de proyectos, aportes, tareas, gastos vinculados y agenda financiera. | La aplicación cubre metas futuras y recordatorios internos sin incorporar mensajería, correo automático, calendario externo ni colaboración multiusuario. | 21 pruebas y compilación de producción aprobadas. |
+| 2026-12-05 | Agente Codex - UX | Personalización visual | Incorporación de tema claro predeterminado, modo oscuro y paletas configurables. | Los colores se modifican desde Ajustes y persisten localmente sin alterar datos financieros. | Compilación, 21 pruebas y revisión visual en ambos temas. |
 
 ## Decisiones principales
 

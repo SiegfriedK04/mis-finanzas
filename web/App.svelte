@@ -1,6 +1,7 @@
 <script>
     import { onMount } from 'svelte';
     import { api, post, session, ui, toast } from './lib/api.svelte.js';
+    import { appearance, applyAppearance } from './lib/appearance.svelte.js';
     import Resumen from './pages/Resumen.svelte';
     import Gastos from './pages/Gastos.svelte';
     import Presupuesto from './pages/Presupuesto.svelte';
@@ -19,8 +20,7 @@
     ui.tab = fromHash();
     $effect(() => { if (location.hash.slice(1).split('?')[0] !== ui.tab) { history.replaceState(null, '', `#${ui.tab}`); } });
 
-    let mode = $state(document.documentElement.dataset.mode || 'dark');
-    function flip() { mode = mode === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.mode = mode; localStorage.setItem('mf.mode', mode); }
+    function flip() { applyAppearance({ mode: appearance.mode === 'dark' ? 'light' : 'dark' }); }
 
     let user = $state(''), password = $state(''), password2 = $state(''), busy = $state(false), err = $state(''), alertCount = $state(0);
     async function loadSession() { try { Object.assign(session, await api('/api/auth/state')); } catch (e) { err = e.message; session.signedIn = false; } }
@@ -63,7 +63,7 @@
             {/each}
             <span class="grow"></span>
             <div class="foot">
-                <button class="btn ghost sm" onclick={flip}>{mode === 'dark' ? 'Tema claro' : 'Tema oscuro'}</button>
+                <button class="btn ghost sm theme" onclick={flip} title="Cambiar apariencia"><span>{appearance.mode === 'dark' ? '☀' : '☾'}</span>{appearance.mode === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro'}</button>
                 <button class="btn ghost sm" onclick={logout} title="Cerrar sesión">Salir ({session.user})</button>
             </div>
         </nav>

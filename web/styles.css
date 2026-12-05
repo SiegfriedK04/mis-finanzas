@@ -4,10 +4,11 @@
   --bg: #060708; --surface: #0c0e11; --surface-2: #111317; --surface-3: #15181d; --surface-4: #1c2026; --raised: #1a1e23;
   --line: rgba(255,255,255,.06); --line-2: rgba(255,255,255,.10); --line-3: rgba(255,255,255,.18);
   --ink: #f3f2ef; --ink-2: #a8a7a1; --ink-3: #969da8;
-  --accent: #38bdf8; --accent-btn: #1e74d6; --accent-ink: #9fdcff; --accent-soft: rgba(56,189,248,.13);
+  --user-primary: #007aff; --user-secondary: #34c759;
+  --accent: var(--user-primary); --accent-btn: var(--user-primary); --accent-ink: color-mix(in srgb, var(--user-primary) 58%, white); --accent-soft: color-mix(in srgb, var(--user-primary) 13%, transparent);
   --good: #34e89e; --good-ink: #6ee7b7; --warn: #f59e0b; --warn-ink: #fbbf24; --crit: #f87171; --crit-ink: #fca5a5;
-  --brand-grad: linear-gradient(135deg, #38bdf8, #2ee6d6 55%, #34e89e);
-  --brand-title: linear-gradient(100deg, #eef7ff 0%, #9fdcff 28%, #38bdf8 52%, #2ee6d6 74%, #34e89e 100%);
+  --brand-grad: linear-gradient(135deg, var(--user-primary), color-mix(in srgb, var(--user-primary) 45%, var(--user-secondary)) 55%, var(--user-secondary));
+  --brand-title: linear-gradient(100deg, color-mix(in srgb, var(--user-primary) 45%, white), var(--user-primary) 48%, var(--user-secondary));
   --brand-ink: #04121f;
   --over: #ffffff;
   --radius: 18px; --gap: 18px;
@@ -18,9 +19,9 @@
   --bg: #f3f1ec; --surface: #fbfaf7; --surface-2: #f1eee8; --surface-3: #e9e5dd; --surface-4: #ded9cf; --raised: #ffffff;
   --line: rgba(0,0,0,.07); --line-2: rgba(0,0,0,.12); --line-3: rgba(0,0,0,.2);
   --ink: #17181a; --ink-2: #4a4b4e; --ink-3: #5c5f66;
-  --accent: #0b74b8; --accent-btn: #0b63a8; --accent-ink: #075985; --accent-soft: rgba(11,116,184,.10);
+  --accent: var(--user-primary); --accent-btn: var(--user-primary); --accent-ink: color-mix(in srgb, var(--user-primary) 62%, black); --accent-soft: color-mix(in srgb, var(--user-primary) 10%, transparent);
   --good: #0f9f6e; --good-ink: #047857; --warn: #b45309; --warn-ink: #92400e; --crit: #dc2626; --crit-ink: #b91c1c;
-  --brand-title: linear-gradient(100deg, #0b3d66, #0b74b8 50%, #0f9f6e);
+  --brand-title: linear-gradient(100deg, color-mix(in srgb, var(--user-primary) 72%, black), var(--user-primary) 50%, color-mix(in srgb, var(--user-secondary) 65%, black));
   --over: #000000;
 }
 * { box-sizing: border-box; }
