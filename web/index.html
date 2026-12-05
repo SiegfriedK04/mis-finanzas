@@ -8,7 +8,14 @@
   <!-- Edge / Chrome: el ícono de "instalar" en la barra de direcciones la abre como app de escritorio -->
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-  <script>document.documentElement.dataset.mode = localStorage.getItem('mf.mode') || 'dark';</script>
+  <script>
+    (() => {
+      const hex = value => /^#[0-9a-f]{6}$/i.test(value || '');
+      document.documentElement.dataset.mode = localStorage.getItem('mf.mode') === 'dark' ? 'dark' : 'light';
+      document.documentElement.style.setProperty('--user-primary', hex(localStorage.getItem('mf.primary')) ? localStorage.getItem('mf.primary') : '#007aff');
+      document.documentElement.style.setProperty('--user-secondary', hex(localStorage.getItem('mf.secondary')) ? localStorage.getItem('mf.secondary') : '#34c759');
+    })();
+  </script>
 </head>
 <body>
   <div id="app"></div>
