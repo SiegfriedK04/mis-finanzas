@@ -19,6 +19,8 @@ test('MCP server negotiates over stdio and exposes only read-only tools', async 
         await client.connect(transport);
         const listed = await client.listTools();
         assert.deepEqual(listed.tools.map(tool => tool.name).sort(), [
+            'consultar_agenda_financiera',
+            'consultar_proyectos',
             'consultar_resumen_mensual',
             'listar_pagos_proximos',
             'listar_recibos_pendientes',

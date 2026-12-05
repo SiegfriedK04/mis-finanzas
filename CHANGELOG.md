@@ -11,6 +11,10 @@
 - Plantillas de issues y pull requests.
 - Integración continua en GitHub Actions para pruebas y build en Windows.
 - Matriz de cumplimiento enlazada con la evidencia del repositorio.
+- Proyectos financieros con metas, aportes, progreso, prioridad y fecha límite.
+- Tareas con estado, costo estimado y recordatorios internos de 0, 1, 3 o 7 días.
+- Agenda mensual que reúne tareas, metas y pagos fijos.
+- Vinculación opcional de gastos con proyectos y consultas MCP de planificación.
 
 ### Corregido
 

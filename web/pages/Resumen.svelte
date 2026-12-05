@@ -7,9 +7,9 @@
     import MonthPicker from '../components/MonthPicker.svelte';
     import ExpenseForm from '../components/ExpenseForm.svelte';
 
-    let month = $state(thisMonth()), s = $state(null), err = $state(''), adding = $state(false), cats = $state([]);
+    let month = $state(thisMonth()), s = $state(null), err = $state(''), adding = $state(false), cats = $state([]), projects = $state([]);
     $effect(() => { ui.refresh; const m = month; api(`/api/summary?month=${m}`).then(v => { s = v; err = ''; }).catch(e => { err = e.message; }); });
-    $effect(() => { api('/api/categories').then(v => { cats = v; }).catch(() => {}); });
+    $effect(() => { api('/api/categories').then(v => { cats = v; }).catch(() => {}); api('/api/projects').then(v => { projects = v; }).catch(() => {}); });
     const pct = (a, b) => b ? Math.min(100, Math.round(a / b * 100)) : 0;
     const tone = (a, b) => !b ? '' : a > b ? 'crit' : a > b * 0.8 ? 'warn' : '';
     // how far through the month we are: spending ahead of that pace is worth a look
@@ -22,7 +22,7 @@
     <MonthPicker bind:value={month} />
     <button class="btn primary" onclick={() => { adding = true; }}>+ Gasto</button>
 </Head>
-{#if adding}<ExpenseForm categories={cats} onclose={() => { adding = false; }} />{/if}
+{#if adding}<ExpenseForm categories={cats} {projects} onclose={() => { adding = false; }} />{/if}
 {#if err}<p class="errline">{err}</p>{/if}
 
 {#if s}
@@ -41,6 +41,10 @@
         <a class="panel kpi" href="#pagos">
             <span class="eyebrow">Próximos pagos</span><b class="num">{money(s.upcoming.reduce((a, r) => a + (r.amount || 0), 0))}</b>
             <small class="muted">{s.upcoming.length ? `${s.upcoming.length} en las próximas 2 semanas` : 'Nada en 2 semanas'}</small>
+        </a>
+        <a class="panel kpi" href="#agenda">
+            <span class="eyebrow">Tareas próximas</span><b class="num">{s.alerts.count}</b>
+            <small class="muted">{s.alerts.overdue.length ? `${s.alerts.overdue.length} vencidas · revisa la agenda` : 'Hoy y próximos 7 días'}</small>
         </a>
         <div class="panel kpi">
             <span class="eyebrow">Gmail</span><b class="sm">{s.sync ? ago(s.sync.ts) : '—'}</b>
@@ -83,6 +87,13 @@
                     {/each}
                 </div>
             </section>
+            <section class="panel">
+                <header><h2 class="grow">Metas activas</h2><a class="small" href="#proyectos">Todas</a></header>
+                {#if !s.projects.length}<p class="empty">Crea una meta para organizar proyectos futuros.</p>{/if}
+                <ul class="list">
+                    {#each s.projects as p (p.id)}<li><span class="pdot" style={`background:${p.color}`}></span><div class="grow"><div class="row"><span class="grow">{p.name}</span><b>{p.progress}%</b></div><div class="bar"><i style={`width:${p.progress}%;background:${p.color}`}></i></div></div></li>{/each}
+                </ul>
+            </section>
         </div>
     </div>
 {/if}
@@ -103,4 +114,5 @@
     .tb i { width: 100%; max-width: 38px; border-radius: 8px 8px 3px 3px; background: color-mix(in srgb, var(--accent) 35%, transparent); }
     .tb i.now { background: var(--brand-grad); }
     .tb small { color: var(--ink-3); text-transform: capitalize; }
+    .pdot { width:9px; height:9px; border-radius:50%; flex:none; }
 </style>

@@ -17,6 +17,8 @@ npm run mcp
 | `consultar_resumen_mensual` | Gasto, presupuesto, diferencia, categorías y tendencia. |
 | `listar_recibos_pendientes` | Borradores que necesitan revisión humana. |
 | `listar_pagos_proximos` | Pagos recurrentes dentro de un intervalo. |
+| `consultar_proyectos` | Metas, ahorro, gastos vinculados, progreso y tareas. |
+| `consultar_agenda_financiera` | Tareas, fechas límite y pagos dentro de un intervalo. |
 
 ## Límites de seguridad
 
