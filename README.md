@@ -21,6 +21,8 @@ Gmail se convierten solos en gastos para revisar; lo demás lo anotas a mano en 
   compara el ahorro con los gastos que hayas vinculado al proyecto.
 - **Agenda financiera**: calendario mensual con tareas, fechas límite de proyectos y pagos fijos. Resume lo vencido,
   lo que toca hoy y los próximos 7 días mediante avisos dentro de la aplicación.
+- **Apariencia personalizable**: tema claro predeterminado u oscuro, cuatro paletas rápidas y colores propios mediante
+  selector visual o código hexadecimal. La elección se conserva solamente en el navegador local.
 
 ### Cómo lee los recibos de Gmail
 

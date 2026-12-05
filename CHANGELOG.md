@@ -15,6 +15,7 @@
 - Tareas con estado, costo estimado y recordatorios internos de 0, 1, 3 o 7 días.
 - Agenda mensual que reúne tareas, metas y pagos fijos.
 - Vinculación opcional de gastos con proyectos y consultas MCP de planificación.
+- Tema claro predeterminado, modo oscuro y paletas personalizables desde Ajustes.
 
 ### Corregido
 
