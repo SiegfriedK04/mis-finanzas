@@ -67,6 +67,22 @@ test('shopping list: ticked items become one expense and leave the list', () => 
     assert.throws(() => s.checkout(l, {}), /Marca primero/);
 });
 
+test('repeatable shopping lists keep details, reset after checkout and can be duplicated', () => {
+    const s = fresh();
+    const l = s.addList({ name: 'PriceSmart mensual', repeatable: true });
+    const item = s.addItem(l, { name: 'Papel toalla', qty: '2 paquetes', price: 18.5, url: 'https://example.com/papel', note: 'Marca habitual' });
+    s.updateItem(item, { done: true });
+    s.checkout(l, { vendor: 'PriceSmart', date: '2026-12-05' });
+    const kept = s.lists()[0];
+    assert.equal(kept.repeatable, 1);
+    assert.equal(kept.items[0].done, 0);
+    assert.equal(kept.items[0].url, 'https://example.com/papel');
+    assert.equal(kept.items[0].note, 'Marca habitual');
+    const copy = s.duplicateList(l, { name: 'PriceSmart enero' });
+    assert.equal(s.lists().find(x => x.id === copy).items[0].name, 'Papel toalla');
+    assert.throws(() => s.addItem(l, { name: 'Raro', url: 'javascript:alert(1)' }), /enlace/);
+});
+
 test('recurring: "Pagado" records the expense and moves the date', () => {
     const s = fresh();
     const r = s.saveRecurring({ kind: 'subscription', name: 'Netflix', amount: 15.49, cadence: 'monthly', next_due: '2026-11-30' });
