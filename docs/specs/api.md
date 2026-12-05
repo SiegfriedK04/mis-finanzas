@@ -1,0 +1,61 @@
+# Especificación de API
+
+Base local: `http://127.0.0.1:4300/api`. Las respuestas normales usan JSON. Toda operación de escritura requiere sesión, `Content-Type: application/json` y un origen permitido.
+
+## Autenticación
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| GET | `/auth/state` | Estado inicial y sesión. |
+| POST | `/auth/setup` | Crear la única cuenta local. |
+| POST | `/auth/login` | Iniciar sesión. |
+| POST | `/auth/logout` | Cerrar sesión. |
+| POST | `/auth/password` | Cambiar contraseña. |
+
+## Finanzas
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| GET | `/summary?month=YYYY-MM` | Resumen, tendencia, borradores y próximos pagos. |
+| GET/POST | `/categories` | Listar o crear/actualizar categorías. |
+| DELETE | `/categories/:id` | Archivar categoría. |
+| POST | `/budget` | Guardar presupuesto general o mensual. |
+| GET/POST | `/expenses` | Consultar o crear gastos. Admite `month`, `category` y `q`. |
+| PATCH/DELETE | `/expenses/:id` | Actualizar o eliminar gasto. |
+| GET | `/drafts` | Recibos pendientes. |
+| POST | `/expenses/:id/reread` | Reintentar lectura con Codex. |
+| POST | `/expenses/photo` | Crear borrador desde JPG, PNG o WebP. |
+| GET | `/export.csv` | Exportar gastos confirmados. |
+
+## Listas y pagos
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| GET/POST | `/lists` | Consultar o crear listas. |
+| PATCH/DELETE | `/lists/:id` | Renombrar o eliminar lista. |
+| POST | `/lists/:id/items` | Agregar artículo. |
+| PATCH/DELETE | `/items/:id` | Actualizar o eliminar artículo. |
+| POST | `/lists/:id/checkout` | Convertir seleccionados en gasto. |
+| POST | `/lists/:id/clear` | Limpiar artículos marcados. |
+| GET/POST | `/recurring` | Consultar o guardar pago recurrente. |
+| DELETE | `/recurring/:id` | Desactivar pago. |
+| POST | `/recurring/:id/pay` | Registrar pago y avanzar vencimiento. |
+
+## Integraciones
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| GET/POST | `/settings` | Consultar o actualizar preferencias no secretas. |
+| POST/DELETE | `/gmail` | Conectar o desconectar Gmail. |
+| POST | `/gmail/sync` | Ejecutar sincronización. |
+| GET | `/ai/status` | Estado del proveedor de IA. |
+
+## Estados relevantes
+
+- `200`: operación correcta.
+- `400`: datos de entrada inválidos.
+- `401`: sesión requerida.
+- `403`: escritura desde un origen no permitido.
+- `404`: ruta o recurso inexistente.
+- `413`: imagen o cuerpo demasiado grande.
+- `500`: error interno no esperado.
