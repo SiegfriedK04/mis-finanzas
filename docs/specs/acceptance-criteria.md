@@ -40,8 +40,17 @@
 ## AC-07 - MCP
 
 - El servidor inicia con `npm run mcp` mediante transporte `stdio`.
-- Solo expone consultas de resumen, recibos pendientes y próximos pagos.
+- Solo expone consultas de resumen, recibos pendientes, próximos pagos, proyectos y agenda.
 - Ninguna herramienta MCP modifica la base de datos.
+
+## AC-08 - Proyectos, tareas y agenda
+
+- El usuario puede crear, editar y archivar una meta con monto, prioridad y fecha límite.
+- Los aportes aumentan el progreso de la meta, pero no se registran como gastos.
+- Un gasto puede vincularse opcionalmente a un proyecto para comparar ahorro y ejecución real.
+- Cada proyecto admite tareas con estado, prioridad, fecha, costo estimado y aviso interno.
+- La agenda muestra tareas, vencimientos de proyectos y pagos fijos en un calendario mensual.
+- Los avisos se mantienen dentro de la aplicación; no utilizan correo, SMS, WhatsApp ni calendarios externos.
 
 ## Criterio de salida
 

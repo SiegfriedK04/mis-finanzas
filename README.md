@@ -2,7 +2,7 @@
 
 [![Pruebas y compilación](https://github.com/SiegfriedK04/mis-finanzas/actions/workflows/ci.yml/badge.svg)](https://github.com/SiegfriedK04/mis-finanzas/actions/workflows/ci.yml)
 
-Presupuesto, gastos, pagos fijos y listas de compra, en español y en dólares (Panamá). Los recibos que te llegan a
+Presupuesto, gastos, pagos fijos, listas de compra y proyectos familiares, en español y en dólares (Panamá). Los recibos que te llegan a
 Gmail se convierten solos en gastos para revisar; lo demás lo anotas a mano en segundos.
 
 ## Qué hace
@@ -17,6 +17,10 @@ Gmail se convierten solos en gastos para revisar; lo demás lo anotas a mano en 
   un gasto.
 - **Pagos fijos**: facturas y suscripciones con su fecha. "Pagado" guarda el gasto y mueve la fecha; si un recibo de
   Gmail dice el mismo nombre, se marca solo al confirmarlo.
+- **Proyectos y metas**: define una meta económica, fecha límite y prioridad; registra aportes, organiza tareas y
+  compara el ahorro con los gastos que hayas vinculado al proyecto.
+- **Agenda financiera**: calendario mensual con tareas, fechas límite de proyectos y pagos fijos. Resume lo vencido,
+  lo que toca hoy y los próximos 7 días mediante avisos dentro de la aplicación.
 
 ### Cómo lee los recibos de Gmail
 
@@ -132,7 +136,8 @@ Revisa cada paso y te dice cómo arreglar lo que falte. Tiene que terminar en *"
 
 ## MCP local de solo lectura
 
-El proyecto incluye un servidor MCP por `stdio` para consultar el resumen mensual, recibos pendientes y pagos próximos
+El proyecto incluye un servidor MCP por `stdio` para consultar el resumen mensual, recibos pendientes, pagos próximos,
+proyectos y agenda financiera
 sin permitir escrituras ni exponer credenciales:
 
 ```

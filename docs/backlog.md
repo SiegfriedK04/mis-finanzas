@@ -9,6 +9,9 @@
 | HU-05 | Como usuario quiero definir presupuestos por categoría y mes para controlar límites. | Admite límite general y excepción mensual. | Implementada |
 | HU-06 | Como usuario quiero convertir artículos comprados en un gasto para evitar doble registro. | `Pagué esto` crea un gasto transaccional. | Implementada |
 | HU-07 | Como usuario quiero controlar facturas y suscripciones para conocer próximos vencimientos. | Registrar pago mueve la próxima fecha. | Implementada |
-| HU-08 | Como director quiero consultas MCP de solo lectura para aplicar IA sin exponer escrituras. | Tres herramientas accesibles por `stdio`. | Implementada |
+| HU-08 | Como director quiero consultas MCP de solo lectura para aplicar IA sin exponer escrituras. | Cinco herramientas accesibles por `stdio`. | Implementada |
+| HU-09 | Como usuario quiero gestionar proyectos y metas financieras para planificar objetivos del hogar. | Meta, fecha, aportes, progreso y gasto real vinculado. | Implementada |
+| HU-10 | Como usuario quiero organizar tareas con fechas límite y avisos internos para cumplir cada proyecto. | Estado, prioridad, costo estimado y anticipación del aviso. | Implementada |
+| HU-11 | Como usuario quiero consultar una agenda financiera para anticipar tareas, metas y pagos. | Calendario mensual y resúmenes de hoy, próximos 7 días y vencidos. | Implementada |
 
 Los issues de GitHub registran el trabajo de corrección, documentación e integración realizado desde la auditoría final. No se inventan issues retrospectivos para aparentar actividad anterior.
