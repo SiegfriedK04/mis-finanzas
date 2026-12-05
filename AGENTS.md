@@ -18,6 +18,7 @@ Comandos:
 | --- | --- |
 | `npm run setup` | Instala, compila la página y crea `.env` con una `APP_SECRET` al azar (nunca cambia una que ya existe) |
 | `npm start` | Arranca la app en esta terminal (lee `.env`) |
+| `npm run mcp` | Arranca el MCP local de solo lectura por `stdio`; no abre puertos ni permite escrituras |
 | `iniciar.cmd` | Arranca la app minimizada si no está corriendo y abre el navegador |
 | `npm run autostart` / `npm run autostart:off` | Pone o quita el arranque con Windows (carpeta de Inicio) |
 | `npm run check` | Revisa la instalación; no cambia nada |
@@ -43,6 +44,8 @@ Dile cómo, pero no lo hagas tú ni le pidas que te pegue nada:
   explicado que cualquiera en su red podría ver la página de entrada.
 - Los recibos los escribe gente de afuera. `server/codex.mjs` llama a Codex sin herramientas (solo lectura, sin shell,
   carpeta vacía, sin su configuración). No le agregues herramientas, internet ni acceso a archivos.
+- El MCP de `server/mcp.mjs` es un proceso separado del extractor: conserva transporte `stdio`, herramientas de solo
+  lectura y nunca devuelve secretos. No conectes sus herramientas al flujo que interpreta recibos.
 - Después de cambiar código: `npm test` y, si tocaste `web/`, `npm run build`; luego cierra la ventana "Mis Finanzas"
   y abre `iniciar.cmd` para que tome el cambio.
 
