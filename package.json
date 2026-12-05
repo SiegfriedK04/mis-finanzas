@@ -10,17 +10,20 @@
   "scripts": {
     "build": "vite build",
     "start": "node --env-file-if-exists=.env server/index.mjs",
+    "mcp": "node --env-file-if-exists=.env server/mcp.mjs",
     "dev": "vite",
     "setup": "npm install && npm run build && node scripts/setup-env.mjs",
     "check": "node --env-file-if-exists=.env scripts/check.mjs",
     "autostart": "node scripts/autostart.mjs",
     "autostart:off": "node scripts/autostart.mjs off",
-    "test": "node --test tests/"
+    "test": "node --test \"tests/*.test.mjs\""
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "imapflow": "^1.0.190",
     "mailparser": "^3.7.4",
-    "unpdf": "^1.1.0"
+    "unpdf": "^1.1.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@fontsource-variable/geist": "^5.2.6",
