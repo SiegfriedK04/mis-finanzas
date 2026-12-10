@@ -108,6 +108,22 @@ test('projects: contributions, tasks, linked spending and agenda stay consistent
     assert.equal(s.getProject(project).task_done, 1);
 });
 
+test('agenda: personal events and source events can be created and edited', () => {
+    const s = openStore(':memory:');
+    const project = s.saveProject({ name: 'Viaje', target_amount: 1000, deadline: '2027-02-10' });
+    const task = s.saveTask({ project_id: project, title: 'Reservar hotel', due_date: '2027-01-15' });
+    const event = s.saveCalendarEvent({ title: 'Cita familiar', description: 'Llevar documentos', date: '2027-01-12', time: '09:30', color: '#ff9f0a' });
+    assert.deepEqual(s.agenda({ from: '2027-01-01', to: '2027-02-28' }).map(e => e.type), ['event', 'task', 'project']);
+    s.updateAgendaEntry('event', event, { title: 'Cita médica', description: '', date: '2027-01-13', time: '10:00', color: '#007aff' });
+    s.updateAgendaEntry('task', task, { title: 'Confirmar hotel', description: 'Llamar antes', date: '2027-01-20' });
+    const rows = s.agenda({ from: '2027-01-01', to: '2027-01-31' });
+    assert.equal(rows[0].title, 'Cita médica');
+    assert.equal(rows[0].time, '10:00');
+    assert.equal(rows[1].title, 'Confirmar hotel');
+    s.deleteCalendarEvent(event);
+    assert.deepEqual(s.agenda({ from: '2027-01-01', to: '2027-01-19' }), []);
+});
+
 const DGI = (iDoc, total, items = '') => `<?xml version="1.0"?><rFE xmlns="http://dgi-fep.mef.gob.pa"><dId>FE01-${iDoc}-${total}</dId><gDGen><iDoc>${iDoc}</iDoc><dNroDF>0001</dNroDF><dPtoFacDF>001</dPtoFacDF><dFechaEm>2026-11-02T10:00:00-05:00</dFechaEm>
   <gEmis><gRucEmi><dRuc>155-1-2</dRuc></gRucEmi><dNombEm>CABLE &amp; WIRELESS PANAMA</dNombEm></gEmis></gDGen>${items}<gTot><dTotNeto>${total}</dTotNeto><dVTot>${total}</dVTot></gTot></rFE>`;
 test('DGI e-invoice: invoice minus credit note, known vendor and kind', () => {

@@ -27,6 +27,13 @@
 
 - Ejecución de pruebas en Windows y versiones actuales de Node.js.
 - Advertencias de reactividad en el formulario de gastos.
+- Eliminación de listas y otros registros rechazada incorrectamente por la protección de origen.
+- Emojis de categorías sustituidos por iconos Lucide consistentes.
+
+### Mejorado
+
+- Agenda interactiva con selección por día, eventos personales y edición de tareas, metas y pagos.
+- Conexión de Home Assistant limitada a la red local o una red privada de Tailscale, sin puertos públicos.
 
 ## [1.0.0] - 2026-12-01
 

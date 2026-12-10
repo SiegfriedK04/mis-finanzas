@@ -18,6 +18,8 @@ Registro verificable del uso de agentes durante el proyecto. No incluye prompts 
 | 2026-12-09 | Agente Codex - Desarrollo | Asistente financiero | Integración de Ollama local con indicadores calculados y un esquema de respuesta estricto. | El modelo explica presupuesto, gastos, metas y compromisos sin internet, herramientas ni permisos de escritura. | Prueba automatizada y consulta real con `qwen3:4b`. |
 | 2026-12-09 | Agente Codex - Integración | Hogar conectado | Incorporación de Home Assistant como puente para dispositivos y Alexa Devices. | El token queda cifrado, las entidades se filtran y toda acción exige confirmación. | Prueba de integración simulada y revisión visual de configuración. |
 | 2026-12-09 | Agente Codex - QA | Validación final | Revisión del asistente y la sección de dispositivos en tema claro. | Se ajustó el contrato para evitar recálculos contradictorios y se centraron los diálogos de conexión. | 24 pruebas y compilación de producción aprobadas. |
+| 2026-12-09 | Agente Codex - Desarrollo | Agenda y correcciones | Corrección de solicitudes DELETE, sustitución de emojis y ampliación del calendario. | La agenda permite crear eventos y editar los elementos del día; todas las categorías usan Lucide. | 27 pruebas, compilación y recorrido visual. |
+| 2026-12-09 | Agente Codex - Seguridad | Acceso doméstico | Restricción de Home Assistant a red local o Tailscale privado. | Se documentó Tailscale Serve y se excluyeron Funnel y el reenvío de puertos. | Pruebas de aceptación y rechazo de direcciones. |
 
 ## Decisiones principales
 

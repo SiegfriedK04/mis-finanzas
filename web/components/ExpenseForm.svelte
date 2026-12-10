@@ -61,7 +61,7 @@
             <label class="field">Categoría
                 <select bind:value={f.category_id}>
                     <option value="">Otros</option>
-                    {#each categories as c (c.id)}<option value={c.id}>{c.icon} {c.name}</option>{/each}
+                    {#each categories as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
                 </select>
             </label>
             <label class="field">Cómo pagaste<input bind:value={f.method} placeholder="Tarjeta, Yappy, efectivo…" maxlength="40" list="methods" /></label>

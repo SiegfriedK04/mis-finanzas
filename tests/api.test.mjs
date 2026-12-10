@@ -66,6 +66,27 @@ test('projects API creates a goal, contribution, task and calendar events', asyn
     } finally { t.close(); }
 });
 
+test('shopping lists delete with JSON protection and agenda events support the full flow', async () => {
+    const t = await boot();
+    try {
+        await t.call('/api/auth/setup', { method: 'POST', body: { user: 'h', password: 'una-clave-larga' } });
+        const list = await t.call('/api/lists', { method: 'POST', body: { name: 'Compra semanal' } });
+        assert.equal((await t.call(`/api/lists/${list.body.id}`, { method: 'DELETE', body: {} })).status, 200);
+        assert.equal((await t.call('/api/lists')).body.length, 0);
+
+        const made = await t.call('/api/agenda/events', { method: 'POST', body: { title: 'Reunión familiar', date: '2026-12-14', time: '18:30', description: 'Revisar el presupuesto' } });
+        assert.equal(made.status, 200);
+        let agenda = (await t.call('/api/agenda?from=2026-12-01&to=2026-12-31')).body.events;
+        assert.equal(agenda[0].title, 'Reunión familiar');
+        assert.equal(agenda[0].time, '18:30');
+        await t.call(`/api/agenda/events/event/${made.body.id}`, { method: 'PATCH', body: { title: 'Reunión del hogar', date: '2026-12-15', time: '19:00' } });
+        agenda = (await t.call('/api/agenda?from=2026-12-01&to=2026-12-31')).body.events;
+        assert.equal(agenda[0].date, '2026-12-15');
+        assert.equal((await t.call(`/api/agenda/events/event/${made.body.id}`, { method: 'DELETE', body: {} })).status, 200);
+        assert.equal((await t.call('/api/agenda?from=2026-12-01&to=2026-12-31')).body.events.length, 0);
+    } finally { t.close(); }
+});
+
 test('Gmail sync: AI-read receipts wait as drafts, the same email is read once, the app password is stored sealed', async () => {
     const mails = [{ msgId: '<1@x>', message: { subject: 'Gracias por tu compra', from: [{ name: 'Super 99', address: 'facturas@super99.com' }], date: '2026-11-20', text: 'Total: 42.10', attachments: [] } }];
     const t = await boot({ mails });

@@ -87,6 +87,14 @@ erDiagram
         text status
         real estimated_cost
     }
+    CALENDAR_EVENT {
+        integer id PK
+        text title
+        text description
+        text date
+        text time
+        text color
+    }
     MAIL_SEEN {
         text msg_id PK
         integer ts
@@ -112,3 +120,4 @@ erDiagram
 - `shop_item.url` y `shop_item.note` guardan una referencia opcional y la preferencia de compra sin alterar el gasto.
 - `setting[ollama:model]` conserva únicamente el nombre del modelo local seleccionado.
 - `setting[homeAssistant]` guarda la dirección, el identificador Alexa y el token cifrado; la API nunca expone el secreto.
+- `calendar_event` almacena únicamente compromisos creados directamente en la agenda; tareas, metas y pagos continúan en sus tablas originales.
