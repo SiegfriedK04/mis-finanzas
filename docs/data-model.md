@@ -110,3 +110,5 @@ erDiagram
 - Las tareas completadas conservan `completed_at`; los avisos se calculan localmente a partir de `due_date`.
 - `shop_list.repeatable` conserva los artículos después de registrar la compra y los prepara para el siguiente ciclo.
 - `shop_item.url` y `shop_item.note` guardan una referencia opcional y la preferencia de compra sin alterar el gasto.
+- `setting[ollama:model]` conserva únicamente el nombre del modelo local seleccionado.
+- `setting[homeAssistant]` guarda la dirección, el identificador Alexa y el token cifrado; la API nunca expone el secreto.

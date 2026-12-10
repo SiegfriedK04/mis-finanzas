@@ -64,6 +64,19 @@ Base local: `http://127.0.0.1:4300/api`. Las respuestas normales usan JSON. Toda
 | POST | `/gmail/sync` | Ejecutar sincronización. |
 | GET | `/ai/status` | Estado del proveedor de IA. |
 
+## Asistente local y hogar
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| GET | `/assistant/status` | Disponibilidad de Ollama, modelo seleccionado y modelos instalados. |
+| POST | `/assistant/model` | Seleccionar un modelo ya instalado en Ollama. |
+| POST | `/assistant/ask` | Consultar un mes con contexto financiero calculado y respuesta JSON validada. |
+| GET | `/devices/status` | Estado público de la conexión con Home Assistant; nunca devuelve el token. |
+| POST/DELETE | `/devices/connect`, `/devices` | Conectar o eliminar la configuración cifrada de Home Assistant. |
+| GET | `/devices` | Listar únicamente dominios domésticos admitidos. |
+| POST | `/devices/action` | Ejecutar una acción permitida después de confirmación explícita. |
+| POST | `/devices/alexa` | Enviar un comando confirmado mediante `alexa_devices.send_text_command`. |
+
 ## Estados relevantes
 
 - `200`: operación correcta.

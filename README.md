@@ -21,6 +21,11 @@ Gmail se convierten solos en gastos para revisar; lo demás lo anotas a mano en 
   compara el ahorro con los gastos que hayas vinculado al proyecto.
 - **Agenda financiera**: calendario mensual con tareas, fechas límite de proyectos y pagos fijos. Resume lo vencido,
   lo que toca hoy y los próximos 7 días mediante avisos dentro de la aplicación.
+- **Asistente financiero local**: responde preguntas sobre presupuesto, gastos, metas y compromisos con **Ollama**.
+  Los cálculos los realiza la aplicación; el modelo solo los explica, sin internet y sin permisos de escritura.
+- **Hogar y dispositivos**: muestra y controla luces, interruptores, ventiladores, cortinas y otros equipos de
+  **Home Assistant**. Si los dispositivos ya están en Alexa, la integración oficial **Alexa Devices** permite enviar
+  comandos de texto sin guardar la contraseña de Amazon en Mis Finanzas.
 - **Apariencia personalizable**: tema claro predeterminado u oscuro, cuatro paletas rápidas y colores propios mediante
   selector visual o código hexadecimal. La navegación utiliza iconos Lucide consistentes y la elección visual se
   conserva solamente en el navegador local.
@@ -49,6 +54,7 @@ pídele: *"Ayúdame a terminar de instalar Mis Finanzas"*. Las instrucciones par
 ### Lo que necesitas
 
 - Windows 10 u 11.
+- Ollama con el modelo `qwen3:4b` para usar el asistente financiero. El resto de la aplicación funciona sin él.
 - Una cuenta de ChatGPT con un plan que incluya Codex (para que la IA lea los recibos). Sin ella también funciona: los
   recibos raros llegan como borrador y los completas tú.
 - Tu Gmail con la verificación en 2 pasos activada (para crear la contraseña de aplicación).
@@ -86,7 +92,18 @@ Instala lo que la app necesita, compila la página y crea tu archivo `.env` con 
 Si PowerShell dice *"la ejecución de scripts está deshabilitada"*, escribe esto una vez y repite el paso:
 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` (contesta **S**).
 
-### 5. Instala Codex y entra con tu cuenta de ChatGPT
+### 5. Instala Ollama
+
+Descarga Ollama desde <https://ollama.com/download/windows>. Después abre PowerShell y descarga el modelo local:
+
+```
+ollama pull qwen3:4b
+```
+
+La sección **Asistente** comprueba automáticamente si Ollama y el modelo están disponibles. Ningún dato financiero se
+envía a un proveedor externo.
+
+### 6. Instala Codex y entra con tu cuenta de ChatGPT
 
 ```
 npm i -g @openai/codex
@@ -96,7 +113,7 @@ codex login
 Se abre el navegador: entra con tu cuenta de ChatGPT. ¿No quieres IA? Salta este paso y en `.env` cambia
 `AI_PROVIDER=codex` por `AI_PROVIDER=none`.
 
-### 6. Arráncala y crea tu usuario
+### 7. Arráncala y crea tu usuario
 
 Doble clic en **`iniciar.cmd`** (en la carpeta `mis-finanzas`). Arranca la app en una ventana minimizada llamada
 "Mis Finanzas" y abre <http://127.0.0.1:4300>. La primera vez te pide crear tu usuario y contraseña.
@@ -104,7 +121,7 @@ Doble clic en **`iniciar.cmd`** (en la carpeta `mis-finanzas`). Arranca la app e
 Esa ventana minimizada **es** la app: si la cierras, la página deja de abrir. Para volver a abrirla, doble clic en
 `iniciar.cmd` otra vez.
 
-### 7. Conecta tu Gmail
+### 8. Conecta tu Gmail
 
 1. Ve a <https://myaccount.google.com/apppasswords> y crea una contraseña de aplicación llamada "Mis Finanzas".
    Google te da 16 letras.
@@ -113,7 +130,21 @@ Esa ventana minimizada **es** la app: si la cierras, la página deja de abrir. P
 
 Tu contraseña normal de Google nunca se usa. Para cortarle el acceso, borra esa contraseña de aplicación en Google.
 
-### 8. Que arranque sola con Windows
+### 9. Conecta Home Assistant y Alexa (opcional)
+
+La aplicación no solicita ni guarda las credenciales de Amazon. Para reutilizar los dispositivos que Alexa ya controla:
+
+1. Instala o abre [Home Assistant](https://www.home-assistant.io/installation/).
+2. En Home Assistant agrega la integración oficial
+   [Alexa Devices](https://www.home-assistant.io/integrations/alexa_devices/) y completa allí el acceso con MFA.
+3. En el perfil de Home Assistant crea un **token de acceso de larga duración**.
+4. En Mis Finanzas abre **Hogar y dispositivos › Conectar**, indica la dirección local y pega el token.
+5. Selecciona el dispositivo Echo que recibirá los comandos. Cada acción requiere confirmación antes de enviarse.
+
+El token queda cifrado con `APP_SECRET` y nunca vuelve al navegador. Fuera de la red local solo se aceptan direcciones
+HTTPS.
+
+### 10. Que arranque sola con Windows
 
 ```
 npm run autostart
@@ -121,7 +152,7 @@ npm run autostart
 
 Desde ahora arranca sola (minimizada) cada vez que entras a Windows. Para quitarlo: `npm run autostart:off`.
 
-### 9. Revisa que todo esté bien
+### 11. Revisa que todo esté bien
 
 ```
 npm run check
@@ -173,6 +204,8 @@ El agente que interpreta recibos permanece separado y continúa sin herramientas
 | La página no abre | Doble clic en `iniciar.cmd`. Si sigue igual, abre la ventana "Mis Finanzas" y lee el error. |
 | "Codex necesita iniciar sesión" | En PowerShell: `codex login` |
 | "Codex llegó al límite de tu plan" | Espera: la app vuelve a intentar sola más tarde. |
+| "Ollama no está disponible" | Abre Ollama y ejecuta `ollama pull qwen3:4b`. Después toca **Comprobar** en Asistente. |
+| Home Assistant no conecta | Comprueba su dirección, que la PC esté en la misma red y que el token siga vigente. |
 | "Falta APP_SECRET para leer la contraseña guardada" | Cambió o se borró tu `.env`. Pon la `APP_SECRET` de tu respaldo, o vuelve a conectar Gmail en Ajustes. |
 | "EADDRINUSE" en la ventana | Ya hay una copia corriendo: cierra las ventanas "Mis Finanzas" y abre `iniciar.cmd` una vez. |
 | Cualquier otra cosa | `npm run check`, o pídele ayuda a `codex` en la carpeta. |
@@ -183,6 +216,8 @@ El agente que interpreta recibos permanece separado y continúa sin herramientas
 |---|---|
 | `APP_SECRET` | Una frase larga al azar (la pone `npm run setup`): cifra la contraseña de aplicación de Gmail guardada. No la cambies. |
 | `AI_PROVIDER` | Quién lee los recibos raros: `codex` (tu cuenta de ChatGPT) o `none` (a mano) |
+| `OLLAMA_URL` | Dirección local de Ollama. Solo se admite loopback; valor normal: `http://127.0.0.1:11434`. |
+| `OLLAMA_MODEL` | Modelo inicial del asistente financiero; valor recomendado: `qwen3:4b`. |
 | `SYNC_MINUTES` | Cada cuánto revisa Gmail (30; 0 = solo a mano) |
 | `HOST`, `PORT`, `DATA_DIR` | Dirección (127.0.0.1 = solo esta PC), puerto (4300) y carpeta de datos (`./data`) |
 

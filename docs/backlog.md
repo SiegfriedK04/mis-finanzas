@@ -16,5 +16,7 @@
 | HU-12 | Como usuario quiero personalizar el tema y la paleta para adaptar la presentación visual. | Tema claro/oscuro, paletas, colores hexadecimales y persistencia local. | Implementada |
 | HU-13 | Como usuario quiero reutilizar mis compras frecuentes para preparar la próxima visita sin escribir cada artículo otra vez. | Duplicar listas, conservar artículos recurrentes y editar cada nueva copia. | Implementada |
 | UX-14 | Como usuario quiero controles visuales coherentes para reconocer rápidamente cada acción. | Iconos Lucide, tema y salida discretos, sin símbolos improvisados. | Implementada |
+| HU-15 | Como usuario quiero consultar mis finanzas con un asistente local para comprender los datos sin compartirlos con la nube. | Ollama local, contexto calculado, salida estructurada y acceso de solo lectura. | Implementada |
+| HU-16 | Como usuario quiero controlar los equipos del hogar desde la aplicación para centralizar acciones cotidianas. | Home Assistant, puente Alexa, token cifrado y confirmación previa. | Implementada |
 
 Los issues de GitHub registran el trabajo de corrección, documentación e integración realizado desde la auditoría final. No se inventan issues retrospectivos para aparentar actividad anterior.
