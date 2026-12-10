@@ -60,3 +60,11 @@
 3. Solo se exponen entidades de dominios permitidos y acciones predefinidas.
 4. El usuario debe confirmar cada cambio antes de que el servidor invoque el servicio correspondiente.
 5. Los comandos Alexa se limitan a 180 caracteres y se envían al dispositivo seleccionado.
+6. Home Assistant solo puede configurarse mediante una dirección local, una IP de Tailscale o una URL HTTPS `ts.net`.
+7. No se admite Tailscale Funnel, reenvío de puertos ni una dirección pública arbitraria.
+
+## Agenda
+
+1. Los eventos personales requieren título y fecha; la hora, nota y color son opcionales.
+2. Editar desde la agenda actualiza el registro original de una tarea, meta o pago.
+3. Solamente los eventos personales se eliminan desde el calendario; las metas y pagos conservan sus procesos de archivo o cancelación.

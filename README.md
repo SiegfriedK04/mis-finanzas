@@ -19,8 +19,8 @@ Gmail se convierten solos en gastos para revisar; lo demás lo anotas a mano en 
   Gmail dice el mismo nombre, se marca solo al confirmarlo.
 - **Proyectos y metas**: define una meta económica, fecha límite y prioridad; registra aportes, organiza tareas y
   compara el ahorro con los gastos que hayas vinculado al proyecto.
-- **Agenda financiera**: calendario mensual con tareas, fechas límite de proyectos y pagos fijos. Resume lo vencido,
-  lo que toca hoy y los próximos 7 días mediante avisos dentro de la aplicación.
+- **Agenda financiera**: calendario mensual con tareas, fechas límite de proyectos, pagos fijos y eventos personales.
+  Selecciona cualquier día para agregar un evento o modificar el nombre, la nota y la fecha de un elemento existente.
 - **Asistente financiero local**: responde preguntas sobre presupuesto, gastos, metas y compromisos con **Ollama**.
   Los cálculos los realiza la aplicación; el modelo solo los explica, sin internet y sin permisos de escritura.
 - **Hogar y dispositivos**: muestra y controla luces, interruptores, ventiladores, cortinas y otros equipos de
@@ -141,8 +141,22 @@ La aplicación no solicita ni guarda las credenciales de Amazon. Para reutilizar
 4. En Mis Finanzas abre **Hogar y dispositivos › Conectar**, indica la dirección local y pega el token.
 5. Selecciona el dispositivo Echo que recibirá los comandos. Cada acción requiere confirmación antes de enviarse.
 
-El token queda cifrado con `APP_SECRET` y nunca vuelve al navegador. Fuera de la red local solo se aceptan direcciones
-HTTPS.
+El token queda cifrado con `APP_SECRET` y nunca vuelve al navegador. La aplicación únicamente acepta Home Assistant en
+la red local o dentro de una red privada de Tailscale.
+
+#### Acceso privado con Tailscale
+
+Si Mis Finanzas y Home Assistant están en la misma red de la casa, no necesitas Tailscale: usa
+`http://homeassistant.local:8123` y no abras ningún puerto en el router. Para acceder a Home Assistant cuando estés
+fuera de casa:
+
+1. Agrega Home Assistant y tus dispositivos autorizados a la misma red privada de Tailscale.
+2. Activa **Tailscale Serve**, no **Funnel**, y copia su dirección `https://…ts.net`.
+3. Usa esa URL en **Hogar y dispositivos › Conectar**.
+
+Tailscale Serve restringe la dirección a los miembros autorizados de la red privada. Funnel y el reenvío de puertos
+quedan fuera del diseño porque publicarían el servicio en Internet. Mis Finanzas continúa escuchando únicamente en
+`127.0.0.1`; ni la interfaz ni la base de datos se exponen a la red local o pública.
 
 ### 10. Que arranque sola con Windows
 
