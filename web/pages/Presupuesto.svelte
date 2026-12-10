@@ -7,19 +7,25 @@
     import MonthPicker from '../components/MonthPicker.svelte';
     import CategoryIcon from '../components/CategoryIcon.svelte';
 
-    let month = $state(thisMonth()), s = $state(null), edits = $state({}), newCat = $state({ name: '', color: '#5b8cff', budget: '' });
-    $effect(() => { ui.refresh; api(`/api/summary?month=${month}`).then(v => { s = v; edits = {}; }).catch(e => toast(e.message, true)); });
+    let month = $state(thisMonth()), s = $state(null), edits = $state({}), people = $state([]), person = $state(''), newCat = $state({ name: '', color: '#5b8cff', budget: '' });
+    $effect(() => { ui.refresh; const p = person; api(`/api/summary?month=${month}${p ? `&person=${p}` : ''}`).then(v => { s = v; edits = {}; }).catch(e => toast(e.message, true)); });
+    $effect(() => { api('/api/people').then(v => { people = v; if (!person) person = String(v.find(p => p.scope === 'household')?.id || ''); }).catch(() => {}); });
     const pct = (a, b) => b ? Math.min(100, Math.round(a / b * 100)) : 0;
     const tone = (a, b) => !b ? '' : a > b ? 'crit' : a > b * 0.8 ? 'warn' : '';
 
     async function saveBudget(c, onlyThisMonth) {
         const v = edits[c.id];
-        try { await post('/api/budget', { category_id: c.id, amount: v === '' ? null : Number(v), month: onlyThisMonth ? month : null }); toast(onlyThisMonth ? `Presupuesto de ${monthName(month)} guardado` : 'Presupuesto guardado para todos los meses'); changed(); }
+        try { await post('/api/budget', { category_id: c.id, person_id: Number(person), amount: v === '' ? null : Number(v), month: onlyThisMonth ? month : null }); toast(onlyThisMonth ? `Presupuesto de ${monthName(month)} guardado` : 'Presupuesto guardado para todos los meses'); changed(); }
         catch (e) { toast(e.message, true); }
     }
     async function addCategory(e) {
         e.preventDefault();
-        try { await post('/api/categories', { name: newCat.name, icon: 'tag', color: newCat.color, budget: newCat.budget === '' ? null : Number(newCat.budget) }); newCat = { name: '', color: '#5b8cff', budget: '' }; changed(); }
+        try {
+            const familyId = people.find(p => p.scope === 'household')?.id, personal = Number(person) !== Number(familyId);
+            const made = await post('/api/categories', { name: newCat.name, icon: 'tag', color: newCat.color, budget: personal || newCat.budget === '' ? null : Number(newCat.budget) });
+            if (personal && newCat.budget !== '') { await post('/api/budget', { category_id: made.id, person_id: Number(person), amount: Number(newCat.budget) }); }
+            newCat = { name: '', color: '#5b8cff', budget: '' }; changed();
+        }
         catch (err) { toast(err.message, true); }
     }
     async function archive(c) {
@@ -29,12 +35,13 @@
 </script>
 
 <Head title="Presupuesto" eyebrow={s ? `${monthName(month)} · ${money(s.total)} de ${money(s.budget)} presupuestado` : ''}>
+    <div class="seg">{#each people as p (p.id)}<button class:on={person === String(p.id)} onclick={() => person = String(p.id)}>{p.name}</button>{/each}</div>
     <MonthPicker bind:value={month} />
 </Head>
 
 {#if s}
     <section class="panel">
-        <header><h2 class="grow">Por categoría</h2><span class="muted small">Escribe el monto y elige si vale para todos los meses o solo para {monthName(month)}.</span></header>
+        <header><h2 class="grow">Por categoría</h2><span class="muted small">Límites para {people.find(p => String(p.id) === person)?.name || 'Familia'}: todos los meses o solo {monthName(month)}.</span></header>
         <ul class="list">
             {#each s.categories as c (c.id)}
                 <li class="bud">

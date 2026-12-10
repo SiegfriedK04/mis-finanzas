@@ -35,7 +35,7 @@
         </a>
         <div class="panel kpi">
             <span class="eyebrow">Saldo real</span><b class="num" class:negative={s.realBalance < 0}>{money(s.realBalance)}</b>
-            <small class="muted">Ingresos recibidos menos gastos registrados</small>
+            <small class="muted">Recibido − gastos − {money(s.goalSaved)} ahorrado en metas</small>
         </div>
         {#if s.budgetScope === 'household'}
             <div class="panel kpi">
@@ -44,7 +44,7 @@
             </div>
             <div class="panel kpi">
                 <span class="eyebrow">Disponible ajustado</span><b class="num" class:negative={s.adjustedProjectedBalance < 0}>{money(s.adjustedProjectedBalance)}</b>
-                <small class="muted">Proyección menos {money(s.unplanned)} fuera del presupuesto</small>
+                <small class="muted">Incluye {money(s.scheduledRecurring)} en pagos pendientes y {money(s.goalCommitment)} para metas</small>
             </div>
         {/if}
         <div class="panel kpi">

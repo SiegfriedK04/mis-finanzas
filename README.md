@@ -14,13 +14,13 @@ Gmail se convierten solos en gastos para revisar; lo demás lo anotas a mano en 
 - **Gastos**: anótalos a mano (monto, dónde, categoría, persona, cómo pagaste), con una **foto del recibo**, o deja que lleguen
   de **Gmail**. Lo que llega solo queda **Por revisar** hasta que lo confirmas: nada cuenta dos veces ni mal. Se puede
   buscar, filtrar y **exportar a CSV** (Excel).
-- **Presupuesto**: un tope por categoría para todos los meses, o distinto solo para un mes. Crea tus categorías.
+- **Presupuesto**: límites por categoría para Familia, Gabriel o Stephany, generales o distintos para un mes específico.
 - **Listas de compra**: crea listas con nombre, cantidad, precio, nota y enlace opcional por artículo. Puedes duplicar
   una compra anterior o marcarla como recurrente para reutilizarla cada mes; "Pagué esto" la convierte en un gasto.
-- **Pagos fijos**: facturas y suscripciones con su fecha. "Pagado" guarda el gasto y mueve la fecha; si un recibo de
-  Gmail dice el mismo nombre, se marca solo al confirmarlo.
-- **Proyectos y metas**: define una meta económica, fecha límite y prioridad; registra aportes, organiza tareas y
-  compara el ahorro con los gastos que hayas vinculado al proyecto.
+- **Pagos fijos**: facturas y suscripciones diarias, semanales, quincenales, mensuales o personalizadas. Se asignan a
+  una persona, pueden pausarse y afectan la proyección antes de pagarse. "Pagado" crea el gasto y mueve la fecha.
+- **Proyectos y metas**: define una meta económica, responsable y reserva mensual; registra aportes, organiza tareas y
+  compara el ahorro con los gastos vinculados. La reserva reduce el disponible proyectado.
 - **Agenda financiera**: calendario mensual con tareas, fechas límite de proyectos, pagos fijos y eventos personales.
   Selecciona cualquier día para agregar un evento o modificar el nombre, la nota y la fecha de un elemento existente.
 - **Asistente financiero local**: responde preguntas sobre presupuesto, gastos, metas y compromisos con **Ollama**.

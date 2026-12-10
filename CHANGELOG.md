@@ -8,6 +8,9 @@
 - Fuentes de ingreso recurrentes con frecuencia semanal, quincenal, mensual, trimestral, semestral o anual.
 - Registro de ingresos recibidos e ingresos puntuales por persona.
 - Balance mensual con ingresos esperados/recibidos, saldo real, saldo proyectado y disponible ajustado.
+- Presupuestos generales y mensuales independientes por integrante del hogar.
+- Pagos recurrentes asignables, frecuencias ampliadas, pausa/reanudación e impacto automático en la proyección.
+- Reserva mensual configurable para metas y deducción de los aportes en el saldo real.
 - Servidor MCP local de solo lectura para resumen, recibos pendientes y pagos próximos.
 - Especificaciones de outcome, arquitectura, reglas de negocio, API y criterios de aceptación.
 - Modelo de datos y diagrama de arquitectura final.

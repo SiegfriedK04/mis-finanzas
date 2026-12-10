@@ -25,7 +25,7 @@ Base local: `http://127.0.0.1:4300/api`. Las respuestas normales usan JSON. Toda
 | DELETE | `/incomes/:id` | Eliminar un ingreso recibido. |
 | GET/POST | `/categories` | Listar o crear/actualizar categorías. |
 | DELETE | `/categories/:id` | Archivar categoría. |
-| POST | `/budget` | Guardar presupuesto general o mensual. |
+| POST | `/budget` | Guardar presupuesto general o mensual para Familia o una persona. |
 | GET/POST | `/expenses` | Consultar o crear gastos. Admite `month`, `category`, `person` y `q`. |
 | PATCH/DELETE | `/expenses/:id` | Actualizar o eliminar gasto. |
 | GET | `/drafts` | Recibos pendientes. |
@@ -60,8 +60,9 @@ Base local: `http://127.0.0.1:4300/api`. Las respuestas normales usan JSON. Toda
 | PATCH/DELETE | `/items/:id` | Actualizar o eliminar artículo y sus referencias. |
 | POST | `/lists/:id/checkout` | Convertir seleccionados en gasto. |
 | POST | `/lists/:id/clear` | Limpiar artículos marcados. |
-| GET/POST | `/recurring` | Consultar o guardar pago recurrente. |
-| DELETE | `/recurring/:id` | Desactivar pago. |
+| GET/POST | `/recurring` | Consultar o guardar pago recurrente; `all=1` incluye los pausados. |
+| PATCH | `/recurring/:id` | Pausar o reanudar un pago. |
+| DELETE | `/recurring/:id` | Compatibilidad: pausa el pago. |
 | POST | `/recurring/:id/pay` | Registrar pago y avanzar vencimiento. |
 
 ## Integraciones

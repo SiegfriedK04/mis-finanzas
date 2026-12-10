@@ -14,6 +14,8 @@ test('advance: next due date by cadence, month ends kept', () => {
     assert.equal(advance('2026-12-20', 'quarterly'), '2027-03-20');
     assert.equal(advance('2026-11-26', 'weekly'), '2026-12-03');
     assert.equal(advance('2024-02-29', 'yearly'), '2025-02-28');
+    assert.equal(advance('2026-12-01', 'biweekly'), '2026-12-15');
+    assert.equal(advance('2026-12-01', 'custom', 10), '2026-12-11');
 });
 
 test('expenses: manual add, month summary against budgets, trend', () => {
@@ -44,14 +46,32 @@ test('household income: people, expected income and real/projected balances stay
     const source = s.saveIncomeSource({ name: 'Salario', person_id: gabriel.id, amount: 1200, cadence: 'monthly', start_date: '2026-12-01' });
     s.addIncome({ source_id: source, date: '2026-12-02' });
     s.addExpense({ date: '2026-12-03', amount: 10, vendor: 'Compra puntual', person_id: gabriel.id });
+    s.saveProject({ name: 'Meta familiar', target_amount: 3000, monthly_commitment: 200, person_id: family.id });
     const all = s.summary('2026-12', family.id), personal = s.summary('2026-12', gabriel.id);
     assert.equal(all.incomesExpected, 1200);
     assert.equal(all.incomesReceived, 1200);
     assert.equal(all.projectedBalance, 500);
     assert.equal(all.realBalance, 1190);
-    assert.equal(all.adjustedProjectedBalance, 490);
+    assert.equal(all.goalCommitment, 200);
+    assert.equal(all.adjustedProjectedBalance, 290);
     assert.equal(personal.total, 10);
     assert.equal(s.incomes({ month: '2026-12', person_id: gabriel.id }).length, 1);
+});
+
+test('personal budgets, pending recurring expenses and goal savings adjust availability', () => {
+    const s = fresh(), family = s.people().find(p => p.scope === 'household'), gabriel = s.people().find(p => p.name === 'Gabriel');
+    const groceries = s.categoryByName('Supermercado').id;
+    s.setBudget(groceries, 300, null, gabriel.id);
+    s.saveIncomeSource({ name: 'Salario', person_id: gabriel.id, amount: 1200, cadence: 'monthly', start_date: '2026-12-01' });
+    s.saveRecurring({ kind: 'bill', name: 'Alquiler', person_id: gabriel.id, amount: 500, cadence: 'monthly', next_due: '2026-12-15', category_id: s.categoryByName('Servicios de la casa').id });
+    s.saveProject({ name: 'Viaje', person_id: gabriel.id, target_amount: 3000, deadline: '2027-10-01', monthly_commitment: 200 });
+    const personal = s.summary('2026-12', gabriel.id), all = s.summary('2026-12', family.id);
+    assert.equal(personal.budget, 300);
+    assert.equal(personal.scheduledRecurring, 500);
+    assert.equal(personal.projectedExpenses, 800);
+    assert.equal(personal.goalCommitment, 200);
+    assert.equal(personal.adjustedProjectedBalance, 200);
+    assert.equal(all.goalCommitment, 200);
 });
 
 test('drafts: same email twice is one draft; confirming moves a matching bill on', () => {
@@ -109,6 +129,11 @@ test('recurring: "Pagado" records the expense and moves the date', () => {
     assert.equal(s.recurring()[0].next_due, '2026-12-30');
     assert.equal(s.expenses({ month: '2026-11' })[0].amount, 15.49);
     assert.equal(s.expenses({ month: '2026-11' })[0].category_id, s.categoryByName('Suscripciones').id);
+    s.stopRecurring(r);
+    assert.equal(s.recurring().length, 0);
+    assert.equal(s.recurring(true)[0].active, 0);
+    s.resumeRecurring(r);
+    assert.equal(s.recurring().length, 1);
 });
 
 test('projects: contributions, tasks, linked spending and agenda stay consistent', () => {

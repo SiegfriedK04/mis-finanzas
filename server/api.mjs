@@ -116,7 +116,7 @@ export function createApp({ store, ai, assistant = null, devices = null, gmail, 
             if (p === '/api/categories' && m === 'POST') { return send(res, 200, { id: store.saveCategory(await readJson(req)) }); }
             r = p.match(/^\/api\/categories\/(\d+)$/);
             if (r && m === 'DELETE') { store.archiveCategory(r[1]); return send(res, 200, { ok: true }); }
-            if (p === '/api/budget' && m === 'POST') { const b = await readJson(req); store.setBudget(b.category_id, b.amount, b.month || null); return send(res, 200, { ok: true }); }
+            if (p === '/api/budget' && m === 'POST') { const b = await readJson(req); store.setBudget(b.category_id, b.amount, b.month || null, b.person_id || null); return send(res, 200, { ok: true }); }
 
             /* -- expenses -- */
             if (p === '/api/expenses' && m === 'GET') {
@@ -172,9 +172,10 @@ export function createApp({ store, ai, assistant = null, devices = null, gmail, 
             if (r && m === 'DELETE') { store.deleteItem(r[1]); return send(res, 200, { ok: true }); }
 
             /* -- bills and subscriptions -- */
-            if (p === '/api/recurring' && m === 'GET') { return send(res, 200, store.recurring()); }
+            if (p === '/api/recurring' && m === 'GET') { return send(res, 200, store.recurring(url.searchParams.get('all') === '1')); }
             if (p === '/api/recurring' && m === 'POST') { return send(res, 200, { id: store.saveRecurring(await readJson(req)) }); }
             r = p.match(/^\/api\/recurring\/(\d+)$/);
+            if (r && m === 'PATCH') { const b = await readJson(req); b.active ? store.resumeRecurring(r[1]) : store.stopRecurring(r[1]); return send(res, 200, { ok: true }); }
             if (r && m === 'DELETE') { store.stopRecurring(r[1]); return send(res, 200, { ok: true }); }
             r = p.match(/^\/api\/recurring\/(\d+)\/pay$/);
             if (r && m === 'POST') { return send(res, 200, { id: store.payRecurring(r[1], await readJson(req)) }); }

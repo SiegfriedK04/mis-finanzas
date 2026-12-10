@@ -18,7 +18,7 @@ function compactContext(store, month) {
     const tools = createMcpTools(store), current = tools.monthlySummary({ month }), before = tools.monthlySummary({ month: previousMonth(month) });
     const today = localDay(), day = Number(today.slice(8, 10)), lastDay = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
     const isCurrent = month === today.slice(0, 7), remainingDays = isCurrent ? Math.max(1, lastDay - day + 1) : null;
-    const free = Math.round((current.budget - current.total) * 100) / 100;
+    const free = current.adjusted_available;
     return {
         generated_at: today,
         month,
@@ -26,6 +26,11 @@ function compactContext(store, month) {
         previous_month: before,
         indicators: {
             available: free,
+            real_balance: current.real_balance,
+            expected_income: current.incomes_expected,
+            received_income: current.incomes_received,
+            recurring_commitments: current.scheduled_recurring,
+            goal_commitment: current.goal_commitment,
             remaining_days: remainingDays,
             daily_available: remainingDays && free > 0 ? Math.round(free / remainingDays * 100) / 100 : null,
             projected_total: isCurrent && day > 0 ? Math.round(current.total / day * lastDay * 100) / 100 : current.total,
