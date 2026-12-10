@@ -12,6 +12,8 @@ import { openStore } from './db.mjs';
 import { aiProvider } from './ai.mjs';
 import * as gmail from './gmail.mjs';
 import { createApp } from './api.mjs';
+import { createOllamaAssistant } from './ollama-assistant.mjs';
+import { createHomeAssistant } from './home-assistant.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const env = process.env;
@@ -19,6 +21,8 @@ const DATA = resolve(env.DATA_DIR || join(ROOT, 'data'));
 mkdirSync(DATA, { recursive: true });
 const store = openStore(join(DATA, 'finanzas.db'));
 const ai = aiProvider(env);
+const assistant = createOllamaAssistant({ store, env });
+const devices = createHomeAssistant({ store, secret: env.APP_SECRET });
 async function pdfText(bytes) {
     const { extractText, getDocumentProxy } = await import('unpdf');
     const pdf = await getDocumentProxy(new Uint8Array(bytes));
@@ -27,7 +31,7 @@ async function pdfText(bytes) {
 }
 const staticDir = existsSync(join(ROOT, 'dist', 'index.html')) ? join(ROOT, 'dist') : null;
 if (!staticDir) { console.warn('No está la página compilada: corre "npm run build" primero.'); }
-const app = createApp({ store, ai, gmail, pdfText, env, staticDir });
+const app = createApp({ store, ai, assistant, devices, gmail, pdfText, env, staticDir });
 
 const port = Number(env.PORT || 4300), host = env.HOST || '127.0.0.1';
 createServer((req, res) => { app.handle(req, res).catch(e => { console.error(e); try { res.writeHead(500); res.end(); } catch { /* sent */ } }); })

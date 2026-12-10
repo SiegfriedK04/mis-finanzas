@@ -15,6 +15,9 @@ Registro verificable del uso de agentes durante el proyecto. No incluye prompts 
 | 2026-12-05 | Agente Codex - UX | Personalización visual | Incorporación de tema claro predeterminado, modo oscuro y paletas configurables. | Los colores se modifican desde Ajustes y persisten localmente sin alterar datos financieros. | Compilación, 21 pruebas y revisión visual en ambos temas. |
 | 2026-12-05 | Agente Codex - Desarrollo | Compras recurrentes | Incorporación de listas reutilizables, artículos con enlaces/notas y formularios integrados. | Una compra mensual puede copiarse o reiniciarse sin perder su plantilla; los datos anteriores se migran automáticamente. | 22 pruebas, compilación y recorrido visual de creación, edición y reutilización. |
 | 2026-12-05 | Agente Codex - UX | Consistencia de interfaz | Sustitución de símbolos manuales por iconos Lucide y simplificación de los controles de tema y salida. | La navegación y las acciones tienen iconografía coherente, etiquetas accesibles y menor peso visual. | Revisión visual en tema claro y comprobación de modales propios. |
+| 2026-12-09 | Agente Codex - Desarrollo | Asistente financiero | Integración de Ollama local con indicadores calculados y un esquema de respuesta estricto. | El modelo explica presupuesto, gastos, metas y compromisos sin internet, herramientas ni permisos de escritura. | Prueba automatizada y consulta real con `qwen3:4b`. |
+| 2026-12-09 | Agente Codex - Integración | Hogar conectado | Incorporación de Home Assistant como puente para dispositivos y Alexa Devices. | El token queda cifrado, las entidades se filtran y toda acción exige confirmación. | Prueba de integración simulada y revisión visual de configuración. |
+| 2026-12-09 | Agente Codex - QA | Validación final | Revisión del asistente y la sección de dispositivos en tema claro. | Se ajustó el contrato para evitar recálculos contradictorios y se centraron los diálogos de conexión. | 24 pruebas y compilación de producción aprobadas. |
 
 ## Decisiones principales
 
@@ -23,12 +26,14 @@ Registro verificable del uso de agentes durante el proyecto. No incluye prompts 
 3. Requerir revisión humana para toda lectura generada por IA.
 4. Separar el MCP de consulta del agente extractor para no ampliar privilegios.
 5. Utilizar issues, ramas y PR desde esta etapa sin inventar retrospectivamente actividad que no ocurrió.
+6. Mantener Ollama como único proveedor del asistente financiero y Home Assistant como límite de confianza para Alexa.
 
 ## Trazabilidad en GitHub
 
 - Issues técnicos y académicos: #1, #2, #3, #6 y #8.
 - Historias de planificación financiera: #12, #13 y #14.
 - Historias de compras reutilizables e iconografía: #19 y #20.
+- Historias del asistente local y hogar conectado: #22 y #23.
 - PR #4: correcciones de calidad e integración MCP.
 - PR #5: documentación, arquitectura, modelo y trazabilidad.
 - PR #7: GitHub Actions para pruebas y compilación.
