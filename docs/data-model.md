@@ -4,6 +4,8 @@
 erDiagram
     CATEGORY ||--o{ EXPENSE : clasifica
     CATEGORY ||--o{ BUDGET_MONTH : limita
+    PERSON ||--o{ PERSONAL_BUDGET : asigna
+    CATEGORY ||--o{ PERSONAL_BUDGET : limita
     CATEGORY ||--o{ RECURRING : clasifica
     SHOP_LIST ||--o{ SHOP_ITEM : contiene
     PROJECT ||--o{ PROJECT_CONTRIBUTION : recibe
@@ -65,6 +67,12 @@ erDiagram
         integer category_id PK,FK
         real amount
     }
+    PERSONAL_BUDGET {
+        integer person_id PK,FK
+        text month PK
+        integer category_id PK,FK
+        real amount
+    }
     SHOP_LIST {
         integer id PK
         text name
@@ -87,8 +95,10 @@ erDiagram
         text name
         real amount
         text cadence
+        integer custom_days
         text next_due
         integer category_id FK
+        integer person_id FK
     }
     PROJECT {
         integer id PK
@@ -98,6 +108,8 @@ erDiagram
         text priority
         text status
         text color
+        integer person_id FK
+        real monthly_commitment
         integer archived
     }
     PROJECT_CONTRIBUTION {

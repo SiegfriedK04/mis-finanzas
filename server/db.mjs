@@ -16,15 +16,18 @@ export const KIND_CATEGORY = {
     store: 'Compras', fuel: 'Transporte y gasolina', digital: 'Entretenimiento', subscription: 'Suscripciones', bank: 'Bancos y comisiones',
     health: 'Salud', other: 'Otros',
 };
-export const CADENCES = { weekly: 7, monthly: 1, quarterly: 3, yearly: 12 };
+export const CADENCES = { daily: 1, weekly: 7, biweekly: 14, monthly: 1, quarterly: 3, semiannual: 6, yearly: 12, custom: 0 };
 
 const today = () => new Date().toLocaleDateString('en-CA');            // YYYY-MM-DD in local time
 const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !Number.isNaN(Date.parse(s));
 const round2 = (n) => Math.round(Number(n) * 100) / 100;
 // the next due date after `day` for a cadence; the 31st of a month becomes the month's last day
-export function advance(day, cadence) {
+export function advance(day, cadence, customDays = null) {
     const [y, m, d] = day.split('-').map(Number);
-    if (cadence === 'weekly') { const t = new Date(y, m - 1, d + 7); return t.toLocaleDateString('en-CA'); }
+    if (['daily', 'weekly', 'biweekly', 'custom'].includes(cadence)) {
+        const days = cadence === 'daily' ? 1 : cadence === 'weekly' ? 7 : cadence === 'biweekly' ? 14 : Math.max(1, Number(customDays) || 1);
+        return new Date(y, m - 1, d + days).toLocaleDateString('en-CA');
+    }
     const add = CADENCES[cadence] ?? 1, last = new Date(y, m - 1 + add + 1, 0).getDate();
     return new Date(y, m - 1 + add, Math.min(d, last)).toLocaleDateString('en-CA');
 }
@@ -39,6 +42,7 @@ export function openStore(file) {
             created INTEGER NOT NULL, updated INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS expense_date ON expense(date);
         CREATE TABLE IF NOT EXISTS budget_month (month TEXT NOT NULL, category_id INTEGER NOT NULL REFERENCES category(id) ON DELETE CASCADE, amount REAL, PRIMARY KEY (month, category_id));
+        CREATE TABLE IF NOT EXISTS personal_budget (person_id INTEGER NOT NULL REFERENCES person(id), month TEXT NOT NULL DEFAULT '*', category_id INTEGER NOT NULL REFERENCES category(id) ON DELETE CASCADE, amount REAL, PRIMARY KEY (person_id, month, category_id));
         CREATE TABLE IF NOT EXISTS shop_list (id INTEGER PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL, archived INTEGER DEFAULT 0, repeatable INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS shop_item (id INTEGER PRIMARY KEY, list_id INTEGER NOT NULL REFERENCES shop_list(id) ON DELETE CASCADE, name TEXT NOT NULL, qty TEXT,
             price REAL, done INTEGER DEFAULT 0, created INTEGER NOT NULL, done_at INTEGER, url TEXT, note TEXT);
@@ -69,12 +73,18 @@ export function openStore(file) {
     if (!db.prepare('PRAGMA table_info(shop_item)').all().some(c => c.name === 'url')) { db.exec('ALTER TABLE shop_item ADD COLUMN url TEXT'); }
     if (!db.prepare('PRAGMA table_info(shop_item)').all().some(c => c.name === 'note')) { db.exec('ALTER TABLE shop_item ADD COLUMN note TEXT'); }
     if (!db.prepare('PRAGMA table_info(expense)').all().some(c => c.name === 'person_id')) { db.exec('ALTER TABLE expense ADD COLUMN person_id INTEGER'); }
+    if (!db.prepare('PRAGMA table_info(recurring)').all().some(c => c.name === 'person_id')) { db.exec('ALTER TABLE recurring ADD COLUMN person_id INTEGER'); }
+    if (!db.prepare('PRAGMA table_info(recurring)').all().some(c => c.name === 'custom_days')) { db.exec('ALTER TABLE recurring ADD COLUMN custom_days INTEGER'); }
+    if (!db.prepare('PRAGMA table_info(project)').all().some(c => c.name === 'person_id')) { db.exec('ALTER TABLE project ADD COLUMN person_id INTEGER'); }
+    if (!db.prepare('PRAGMA table_info(project)').all().some(c => c.name === 'monthly_commitment')) { db.exec('ALTER TABLE project ADD COLUMN monthly_commitment REAL'); }
     const seedPerson = db.prepare('INSERT OR IGNORE INTO person (name, color, scope) VALUES (?, ?, ?)');
     seedPerson.run('Familia', '#007aff', 'household');
     seedPerson.run('Gabriel', '#34c759', 'member');
     seedPerson.run('Stephany', '#af52de', 'member');
     const householdId = () => Number(db.prepare("SELECT id FROM person WHERE scope = 'household' AND archived = 0 ORDER BY id LIMIT 1").get()?.id || 1);
     db.prepare('UPDATE expense SET person_id = ? WHERE person_id IS NULL').run(householdId());
+    db.prepare('UPDATE recurring SET person_id = ? WHERE person_id IS NULL').run(householdId());
+    db.prepare('UPDATE project SET person_id = ? WHERE person_id IS NULL').run(householdId());
     if (!db.prepare('SELECT COUNT(*) n FROM category').get().n) {
         const ins = db.prepare('INSERT INTO category (name, icon, color, sort) VALUES (?, ?, ?, ?)');
         DEFAULT_CATEGORIES.forEach(([n, i, c], k) => ins.run(n, i, c, k));
@@ -222,20 +232,26 @@ export function openStore(file) {
     const drafts = () => expenses({ status: 'draft' }).map(d => ({ ...d, duplicate: possibleDuplicate(d) }));
 
     /* ---------- budget: the month's spending against each category's budget ---------- */
-    function setBudget(category_id, amount, month = null) {
+    function setBudget(category_id, amount, month = null, person_id = null) {
         const v = amount === '' || amount == null ? null : round2(amount);
         if (v !== null && !(v >= 0)) { throw new Error('El presupuesto tiene que ser un número'); }
-        if (month) { db.prepare('INSERT INTO budget_month (month, category_id, amount) VALUES (?, ?, ?) ON CONFLICT(month, category_id) DO UPDATE SET amount = excluded.amount').run(month, Number(category_id), v); }
+        const personId = Number(person_id || householdId());
+        if (personId !== householdId()) {
+            const scope = month || '*';
+            db.prepare('INSERT INTO personal_budget (person_id, month, category_id, amount) VALUES (?, ?, ?, ?) ON CONFLICT(person_id, month, category_id) DO UPDATE SET amount=excluded.amount')
+                .run(personId, scope, Number(category_id), v);
+        } else if (month) { db.prepare('INSERT INTO budget_month (month, category_id, amount) VALUES (?, ?, ?) ON CONFLICT(month, category_id) DO UPDATE SET amount = excluded.amount').run(month, Number(category_id), v); }
         else { db.prepare('UPDATE category SET budget = ? WHERE id = ?').run(v, Number(category_id)); }
     }
     function summary(month, person_id = null) {
         const personal = person_id && Number(person_id) !== householdId(), personSql = personal ? ' AND person_id = ?' : '', personArgs = personal ? [Number(person_id)] : [];
         const spent = new Map(db.prepare(`SELECT category_id id, SUM(amount) s, COUNT(*) n FROM expense WHERE status = 'confirmed' AND substr(date, 1, 7) = ?${personSql} GROUP BY category_id`).all(month, ...personArgs).map(r => [r.id, r]));
-        const override = new Map(db.prepare('SELECT category_id id, amount FROM budget_month WHERE month = ?').all(month).map(r => [r.id, r.amount]));
+        const defaults = personal ? new Map(db.prepare("SELECT category_id id, amount FROM personal_budget WHERE person_id=? AND month='*'").all(Number(person_id)).map(r => [r.id, r.amount])) : null;
+        const override = new Map((personal ? db.prepare("SELECT category_id id, amount FROM personal_budget WHERE person_id=? AND month=?").all(Number(person_id), month) : db.prepare('SELECT category_id id, amount FROM budget_month WHERE month = ?').all(month)).map(r => [r.id, r.amount]));
         const rows = categories().map(c => {
             const s = spent.get(c.id);
-            const budget = personal ? null : (override.has(c.id) ? override.get(c.id) : c.budget);
-            return { ...c, budget, monthBudget: !personal && override.has(c.id), spent: round2(s?.s || 0), count: s?.n || 0 };
+            const budget = override.has(c.id) ? override.get(c.id) : personal ? defaults.get(c.id) : c.budget;
+            return { ...c, budget, monthBudget: override.has(c.id), spent: round2(s?.s || 0), count: s?.n || 0 };
         });
         const total = round2(rows.reduce((a, r) => a + r.spent, 0)), budget = round2(rows.reduce((a, r) => a + (r.budget || 0), 0));
         // the last 6 months, for the trend line
@@ -243,9 +259,16 @@ export function openStore(file) {
         const months = Array.from({ length: 6 }, (_, i) => new Date(y, m - 6 + i, 1).toLocaleDateString('en-CA').slice(0, 7));
         const byMonth = new Map(db.prepare(`SELECT substr(date, 1, 7) m, SUM(amount) s FROM expense WHERE status = 'confirmed' AND substr(date, 1, 7) >= ?${personSql} GROUP BY m`).all(months[0], ...personArgs).map(r => [r.m, r.s]));
         const expected = expectedIncome(month, person_id), received = round2(incomes({ month, person_id }).reduce((a, i) => a + i.amount, 0));
-        const unplanned = round2(rows.reduce((a, r) => a + Math.max(0, r.spent - (r.budget || 0)), 0));
-        return { month, total, budget, budgetScope: personal ? 'personal-unassigned' : 'household', incomesExpected: expected, incomesReceived: received, projectedBalance: round2(expected - budget),
-            realBalance: round2(received - total), adjustedProjectedBalance: round2(expected - budget - unplanned), unplanned,
+        const scheduled = scheduledRecurring(month, person_id), scheduledByCategory = new Map();
+        scheduled.forEach(r => scheduledByCategory.set(r.category_id, (scheduledByCategory.get(r.category_id) || 0) + (r.amount || 0)));
+        const projectedExpenses = round2(rows.reduce((a, r) => a + Math.max(r.budget || 0, r.spent + (scheduledByCategory.get(r.id) || 0)), 0));
+        const unplanned = round2(Math.max(0, projectedExpenses - budget));
+        const applicableProjects = projects().filter(p => p.status === 'active' && (!personal || p.person_id === Number(person_id)));
+        const goalCommitment = round2(applicableProjects.reduce((a, p) => a + (p.monthly_commitment ?? p.monthly_needed), 0));
+        const goalSaved = round2(db.prepare(`SELECT coalesce(sum(c.amount),0) total FROM project_contribution c JOIN project p ON p.id=c.project_id WHERE substr(c.date,1,7)=? AND p.archived=0${personal ? ' AND p.person_id=?' : ''}`).get(month, ...personArgs).total);
+        return { month, total, budget, budgetScope: personal ? 'personal' : 'household', incomesExpected: expected, incomesReceived: received,
+            projectedExpenses, scheduledRecurring: round2(scheduled.reduce((a, r) => a + (r.amount || 0), 0)), goalCommitment, goalSaved,
+            projectedBalance: round2(expected - budget), realBalance: round2(received - total - goalSaved), adjustedProjectedBalance: round2(expected - projectedExpenses - goalCommitment), unplanned,
             categories: rows, trend: months.map(mm => ({ month: mm, total: round2(byMonth.get(mm) || 0) })) };
     }
 
@@ -320,22 +343,38 @@ export function openStore(file) {
     function cleanRecurring(r) {
         const name = String(r.name || '').trim().slice(0, 80);
         if (!name) { throw new Error('Ponle un nombre'); }
-        if (!CADENCES[r.cadence]) { throw new Error('Elige cada cuánto se paga'); }
+        if (!(r.cadence in CADENCES)) { throw new Error('Elige cada cuánto se paga'); }
         if (!isDay(r.next_due)) { throw new Error('Elige la próxima fecha de pago'); }
         const amount = r.amount === '' || r.amount == null ? null : round2(r.amount);
-        return { kind: r.kind === 'subscription' ? 'subscription' : 'bill', name, amount: Number.isFinite(amount) ? amount : null, cadence: r.cadence, next_due: r.next_due,
+        const custom_days = r.cadence === 'custom' ? Number(r.custom_days) : null;
+        if (r.cadence === 'custom' && (!Number.isInteger(custom_days) || custom_days < 1 || custom_days > 365)) { throw new Error('La frecuencia personalizada debe ser de 1 a 365 días'); }
+        return { kind: r.kind === 'subscription' ? 'subscription' : 'bill', name, amount: Number.isFinite(amount) ? amount : null, cadence: r.cadence, custom_days, next_due: r.next_due,
+            person_id: Number(r.person_id || householdId()),
             category_id: r.category_id ? Number(r.category_id) : categoryByName(r.kind === 'subscription' ? 'Suscripciones' : 'Servicios de la casa')?.id ?? otherId(),
             match: String(r.match || '').trim().slice(0, 80) || null, note: String(r.note || '').trim().slice(0, 300) || null };
     }
-    const recurring = () => db.prepare('SELECT * FROM recurring WHERE active = 1 ORDER BY next_due, name').all();
+    const recurring = (includeInactive = false) => db.prepare(`SELECT r.*, p.name person_name, p.color person_color FROM recurring r JOIN person p ON p.id=r.person_id ${includeInactive ? '' : 'WHERE r.active = 1'} ORDER BY r.active DESC, r.next_due, r.name`).all();
+    function scheduledRecurring(month, person_id = null) {
+        const start = `${month}-01`, [y, m] = month.split('-').map(Number), end = new Date(y, m, 0).toLocaleDateString('en-CA');
+        const personal = person_id && Number(person_id) !== householdId();
+        const result = [];
+        for (const r of recurring().filter(x => !personal || x.person_id === Number(person_id))) {
+            if (!(r.amount > 0)) { continue; }
+            let due = r.next_due, guard = 0;
+            while (due < start && guard++ < 400) { due = advance(due, r.cadence, r.custom_days); }
+            while (due <= end && guard++ < 400) { result.push({ ...r, due }); due = advance(due, r.cadence, r.custom_days); }
+        }
+        return result;
+    }
     function saveRecurring(r) {
         const x = cleanRecurring(r);
-        if (r.id) { db.prepare('UPDATE recurring SET kind = ?, name = ?, amount = ?, cadence = ?, next_due = ?, category_id = ?, match = ?, note = ? WHERE id = ?')
-            .run(x.kind, x.name, x.amount, x.cadence, x.next_due, x.category_id, x.match, x.note, Number(r.id)); return Number(r.id); }
-        return Number(db.prepare('INSERT INTO recurring (kind, name, amount, cadence, next_due, category_id, match, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-            .run(x.kind, x.name, x.amount, x.cadence, x.next_due, x.category_id, x.match, x.note).lastInsertRowid);
+        if (r.id) { db.prepare('UPDATE recurring SET kind = ?, name = ?, amount = ?, cadence = ?, custom_days=?, next_due = ?, category_id = ?, person_id=?, match = ?, note = ? WHERE id = ?')
+            .run(x.kind, x.name, x.amount, x.cadence, x.custom_days, x.next_due, x.category_id, x.person_id, x.match, x.note, Number(r.id)); return Number(r.id); }
+        return Number(db.prepare('INSERT INTO recurring (kind, name, amount, cadence, custom_days, next_due, category_id, person_id, match, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(x.kind, x.name, x.amount, x.cadence, x.custom_days, x.next_due, x.category_id, x.person_id, x.match, x.note).lastInsertRowid);
     }
     const stopRecurring = (id) => db.prepare('UPDATE recurring SET active = 0 WHERE id = ?').run(Number(id));
+    const resumeRecurring = (id) => db.prepare('UPDATE recurring SET active = 1 WHERE id = ?').run(Number(id));
     // "Pagado": the expense (amount = what was paid, the usual one by default) and the next due date
     function payRecurring(id, { amount, date } = {}) {
         const r = db.prepare('SELECT * FROM recurring WHERE id = ?').get(Number(id));
@@ -343,8 +382,8 @@ export function openStore(file) {
         const paid = amount != null && amount !== '' ? round2(amount) : r.amount;
         if (!(paid > 0)) { throw new Error('Escribe cuánto pagaste'); }
         return tx(() => {
-            const eid = addExpense({ date: isDay(date) ? date : today(), amount: paid, vendor: r.name, category_id: r.category_id, source: 'recurring', note: r.kind === 'subscription' ? 'Suscripción' : 'Pago recurrente' });
-            db.prepare('UPDATE recurring SET next_due = ?, last_paid = ? WHERE id = ?').run(advance(r.next_due, r.cadence), isDay(date) ? date : today(), r.id);
+            const eid = addExpense({ date: isDay(date) ? date : today(), amount: paid, vendor: r.name, category_id: r.category_id, person_id: r.person_id, source: 'recurring', note: r.kind === 'subscription' ? 'Suscripción' : 'Pago recurrente' });
+            db.prepare('UPDATE recurring SET next_due = ?, last_paid = ? WHERE id = ?').run(advance(r.next_due, r.cadence, r.custom_days), isDay(date) ? date : today(), r.id);
             return eid;
         });
     }
@@ -356,7 +395,7 @@ export function openStore(file) {
             if (!key || !hay.includes(key)) { continue; }
             if (r.amount && e.amount && Math.abs(e.amount - r.amount) > Math.max(1, r.amount * 0.35)) { continue; }
             if (r.last_paid && r.last_paid >= e.date) { continue; }
-            db.prepare('UPDATE recurring SET next_due = ?, last_paid = ? WHERE id = ?').run(e.date >= r.next_due ? advance(e.date, r.cadence) : advance(r.next_due, r.cadence), e.date, r.id);
+            db.prepare('UPDATE recurring SET next_due = ?, last_paid = ? WHERE id = ?').run(e.date >= r.next_due ? advance(e.date, r.cadence, r.custom_days) : advance(r.next_due, r.cadence, r.custom_days), e.date, r.id);
             return r.id;
         }
         return null;
@@ -399,17 +438,20 @@ export function openStore(file) {
         const priority = ['low', 'medium', 'high'].includes(p.priority) ? p.priority : 'medium';
         const status = ['active', 'paused', 'completed'].includes(p.status) ? p.status : 'active';
         const color = /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : '#5b8cff';
-        return { name, description: String(p.description || '').trim().slice(0, 800) || null, target_amount, deadline, priority, status, color };
+        const monthly_commitment = p.monthly_commitment === '' || p.monthly_commitment == null ? null : round2(p.monthly_commitment);
+        if (monthly_commitment !== null && !(monthly_commitment >= 0)) { throw new Error('La reserva mensual no es válida'); }
+        return { name, description: String(p.description || '').trim().slice(0, 800) || null, target_amount, deadline, priority, status, color,
+            person_id: Number(p.person_id || householdId()), monthly_commitment };
     }
     function saveProject(p) {
         const x = cleanProject(p), t = now();
         if (p.id) {
-            db.prepare('UPDATE project SET name=?, description=?, target_amount=?, deadline=?, priority=?, status=?, color=?, updated=? WHERE id=? AND archived=0')
-                .run(x.name, x.description, x.target_amount, x.deadline, x.priority, x.status, x.color, t, Number(p.id));
+            db.prepare('UPDATE project SET name=?, description=?, target_amount=?, deadline=?, priority=?, status=?, color=?, person_id=?, monthly_commitment=?, updated=? WHERE id=? AND archived=0')
+                .run(x.name, x.description, x.target_amount, x.deadline, x.priority, x.status, x.color, x.person_id, x.monthly_commitment, t, Number(p.id));
             return Number(p.id);
         }
-        return Number(db.prepare('INSERT INTO project (name, description, target_amount, deadline, priority, status, color, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            .run(x.name, x.description, x.target_amount, x.deadline, x.priority, x.status, x.color, t, t).lastInsertRowid);
+        return Number(db.prepare('INSERT INTO project (name, description, target_amount, deadline, priority, status, color, person_id, monthly_commitment, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(x.name, x.description, x.target_amount, x.deadline, x.priority, x.status, x.color, x.person_id, x.monthly_commitment, t, t).lastInsertRowid);
     }
     const archiveProject = (id) => db.prepare('UPDATE project SET archived=1, updated=? WHERE id=?').run(now(), Number(id));
     function addContribution(project_id, c) {
@@ -511,6 +553,6 @@ export function openStore(file) {
     return { db, getSetting, setSetting, categories, categoryByName, saveCategory, archiveCategory, people, savePerson, archivePerson, incomeSources, saveIncomeSource, stopIncomeSource,
         addIncome, incomes, deleteIncome, expectedIncome, addExpense, getExpense, updateExpense, deleteExpense, expenses, drafts,
         possibleDuplicate, setBudget, summary, lists, addList, updateList, renameList, deleteList, addItem, updateItem, deleteItem, clearDone, resetList, duplicateList, checkout, recurring, saveRecurring,
-        stopRecurring, payRecurring, markRecurringPaid, projects, getProject, saveProject, archiveProject, addContribution, deleteContribution, saveTask, deleteTask,
+        stopRecurring, resumeRecurring, payRecurring, markRecurringPaid, projects, getProject, saveProject, archiveProject, addContribution, deleteContribution, saveTask, deleteTask,
         saveCalendarEvent, updateAgendaEntry, deleteCalendarEvent, agenda, alerts, seen, markSeen };
 }

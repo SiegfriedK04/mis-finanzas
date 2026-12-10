@@ -8,6 +8,14 @@
 - El resumen ahora calcula por separado ingreso esperado, ingreso recibido, gasto real, presupuesto, saldo real, saldo proyectado y disponible ajustado.
 - Se incorporaron pruebas de dominio y API para comprobar los cálculos y la persistencia.
 
+## 2026-12-10 — Presupuesto personal y compromisos
+
+- Se conservaron los presupuestos familiares existentes y se añadió una tabla independiente para límites personales.
+- Los pagos fijos incorporaron responsable, frecuencias ampliadas, pausa y reanudación.
+- La proyección mensual ahora reserva pagos pendientes sin duplicar montos ya cubiertos por el presupuesto.
+- Las metas permiten definir una reserva mensual; los aportes reales se descuentan del saldo actual.
+- El contexto de Ollama recibió los nuevos indicadores calculados por la aplicación.
+
 Registro verificable del uso de agentes durante el proyecto. No incluye prompts privados, credenciales ni datos financieros.
 
 | Fecha | Responsable | Fase | Actividad | Resultado / decisión | Verificación |

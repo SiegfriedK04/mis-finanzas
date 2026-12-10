@@ -3,8 +3,8 @@
     import { money, today, day, daysUntil } from '../lib/fmt.js';
     import Head from '../components/Head.svelte';
 
-    let rows = $state(null), selected = $state(null), form = $state(null), contribution = $state(null), task = $state(null);
-    const blankProject = () => ({ name: '', description: '', target_amount: '', deadline: '', priority: 'medium', status: 'active', color: '#5b8cff' });
+    let rows = $state(null), people = $state([]), selected = $state(null), form = $state(null), contribution = $state(null), task = $state(null);
+    const blankProject = () => ({ name: '', description: '', target_amount: '', monthly_commitment: '', person_id: people.find(p => p.scope === 'household')?.id || '', deadline: '', priority: 'medium', status: 'active', color: '#5b8cff' });
     const blankTask = () => ({ title: '', description: '', due_date: '', reminder_days: 1, priority: 'medium', status: 'pending', estimated_cost: '' });
     const labels = { low: 'Baja', medium: 'Media', high: 'Alta', active: 'Activo', paused: 'En pausa', completed: 'Completado', pending: 'Pendiente', doing: 'En curso', done: 'Terminada' };
 
@@ -14,12 +14,12 @@
             if (keep && selected) { selected = await api(`/api/projects/${selected.id}`); }
         } catch (e) { toast(e.message, true); }
     }
-    $effect(() => { ui.refresh; load(); });
+    $effect(() => { ui.refresh; load(); api('/api/people').then(v => people = v).catch(() => {}); });
     async function open(p) { selected = await api(`/api/projects/${p.id}`); }
     async function saveProject(e) {
         e.preventDefault();
         try {
-            const body = { ...form, target_amount: Number(form.target_amount) };
+            const body = { ...form, target_amount: Number(form.target_amount), monthly_commitment: form.monthly_commitment === '' ? null : Number(form.monthly_commitment), person_id: Number(form.person_id) };
             if (form.id) { await patch(`/api/projects/${form.id}`, body); } else { await post('/api/projects', body); }
             toast('Proyecto guardado'); form = null; await load(); changed();
         } catch (e2) { toast(e2.message, true); }
@@ -61,7 +61,7 @@
             {#if p.description}<p>{p.description}</p>{/if}
             <div class="numbers"><div><small class="muted">Ahorro</small><b>{money(p.saved)}</b></div><div><small class="muted">Meta</small><b>{money(p.target_amount)}</b></div><div><small class="muted">Gasto vinculado</small><b>{money(p.spent)}</b></div></div>
             <div class="bar"><i style={`width:${p.progress}%`}></i></div>
-            <div class="row small"><b>{p.progress}% completado</b><span class="grow"></span>{#if p.monthly_needed > 0}<span class="muted">Reserva sugerida: {money(p.monthly_needed)}/mes</span>{/if}</div>
+            <div class="row small"><b>{p.progress}% completado</b><span class="grow"></span>{#if (p.monthly_commitment ?? p.monthly_needed) > 0}<span class="muted">Reserva mensual: {money(p.monthly_commitment ?? p.monthly_needed)}</span>{/if}</div>
             <div class="row tasks"><span>{p.task_done}/{p.task_count} tareas</span>{#if p.task_overdue}<span class="chip crit">{p.task_overdue} vencida{p.task_overdue === 1 ? '' : 's'}</span>{/if}<span class="grow"></span><button class="btn sm" onclick={() => open(p)}>Abrir</button></div>
         </article>
     {/each}
@@ -95,7 +95,7 @@
 {/if}
 
 {#if form}
-    <dialog open><form class="form" onsubmit={saveProject}><h2>{form.id ? 'Editar proyecto' : 'Nuevo proyecto'}</h2><label class="field">Nombre<input bind:value={form.name} required maxlength="100" placeholder="Viaje familiar, renovar la cocina…" /></label><label class="field">Descripción<textarea bind:value={form.description} rows="3" maxlength="800"></textarea></label><div class="fields"><label class="field">Meta ($)<input type="number" min="0.01" step="0.01" bind:value={form.target_amount} required /></label><label class="field">Fecha límite<input type="date" bind:value={form.deadline} /></label></div><div class="fields"><label class="field">Prioridad<select bind:value={form.priority}><option value="low">Baja</option><option value="medium">Media</option><option value="high">Alta</option></select></label><label class="field">Estado<select bind:value={form.status}><option value="active">Activo</option><option value="paused">En pausa</option><option value="completed">Completado</option></select></label><label class="field">Color<input type="color" bind:value={form.color} /></label></div><footer class="row"><span class="grow"></span><button type="button" class="btn ghost" onclick={() => { form = null; }}>Cancelar</button><button class="btn primary">Guardar</button></footer></form></dialog>
+    <dialog open><form class="form" onsubmit={saveProject}><h2>{form.id ? 'Editar proyecto' : 'Nuevo proyecto'}</h2><label class="field">Nombre<input bind:value={form.name} required maxlength="100" placeholder="Viaje familiar, renovar la cocina…" /></label><label class="field">Descripción<textarea bind:value={form.description} rows="3" maxlength="800"></textarea></label><div class="fields"><label class="field">Meta ($)<input type="number" min="0.01" step="0.01" bind:value={form.target_amount} required /></label><label class="field">Reserva mensual ($)<input type="number" min="0" step="0.01" bind:value={form.monthly_commitment} placeholder="Automática según la fecha" /></label><label class="field">Fecha límite<input type="date" bind:value={form.deadline} /></label></div><div class="fields"><label class="field">Responsable<select bind:value={form.person_id}>{#each people as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select></label><label class="field">Prioridad<select bind:value={form.priority}><option value="low">Baja</option><option value="medium">Media</option><option value="high">Alta</option></select></label><label class="field">Estado<select bind:value={form.status}><option value="active">Activo</option><option value="paused">En pausa</option><option value="completed">Completado</option></select></label><label class="field">Color<input type="color" bind:value={form.color} /></label></div><footer class="row"><span class="grow"></span><button type="button" class="btn ghost" onclick={() => { form = null; }}>Cancelar</button><button class="btn primary">Guardar</button></footer></form></dialog>
 {/if}
 {#if contribution}
     <dialog open><form class="form" onsubmit={addContribution}><h2>Registrar aporte</h2><div class="fields"><label class="field">Monto ($)<input type="number" min="0.01" step="0.01" bind:value={contribution.amount} required /></label><label class="field">Fecha<input type="date" bind:value={contribution.date} max={today()} required /></label></div><label class="field">Nota<input bind:value={contribution.note} maxlength="300" placeholder="Ahorro de diciembre" /></label><footer class="row"><span class="grow"></span><button type="button" class="btn ghost" onclick={() => { contribution = null; }}>Cancelar</button><button class="btn primary">Registrar</button></footer></form></dialog>

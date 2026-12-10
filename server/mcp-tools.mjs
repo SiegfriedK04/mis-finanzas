@@ -23,6 +23,11 @@ export function createMcpTools(store) {
                 projected_balance: summary.projectedBalance,
                 real_balance: summary.realBalance,
                 unplanned_spending: summary.unplanned,
+                projected_expenses: summary.projectedExpenses,
+                scheduled_recurring: summary.scheduledRecurring,
+                goal_commitment: summary.goalCommitment,
+                goal_saved: summary.goalSaved,
+                adjusted_available: summary.adjustedProjectedBalance,
                 categories: summary.categories.map(({ name, budget, spent, count }) => ({ name, budget, spent, count })),
                 trend: summary.trend,
             };
