@@ -44,3 +44,19 @@
 4. La contraseña de aplicación de Gmail se cifra con AES-256-GCM.
 5. `.env`, `data/` y los recibos personales no se suben a GitHub.
 6. El servidor MCP es local, de solo lectura y no expone credenciales.
+
+## Asistente Ollama
+
+1. Ollama se ejecuta exclusivamente en la computadora local y no acepta una URL remota.
+2. La aplicación calcula los indicadores antes de construir el contexto del modelo.
+3. El modelo recibe resúmenes agregados, no credenciales de Gmail, contraseñas ni tokens.
+4. La salida debe satisfacer el esquema JSON definido por el servidor.
+5. El asistente es de solo lectura y no puede ejecutar acciones ni modificar registros.
+
+## Hogar y dispositivos
+
+1. Home Assistant es el único punto de integración con los dispositivos y Alexa.
+2. El token se cifra con AES-256-GCM y nunca se incluye en respuestas HTTP.
+3. Solo se exponen entidades de dominios permitidos y acciones predefinidas.
+4. El usuario debe confirmar cada cambio antes de que el servidor invoque el servicio correspondiente.
+5. Los comandos Alexa se limitan a 180 caracteres y se envían al dispositivo seleccionado.

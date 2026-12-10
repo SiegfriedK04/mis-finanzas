@@ -19,6 +19,9 @@
 - Listas de compra reutilizables y recurrentes, con enlaces y notas por artículo.
 - Formularios propios para crear, editar, copiar y eliminar listas sin diálogos nativos del navegador.
 - Iconografía unificada con Lucide y controles discretos para tema y cierre de sesión.
+- Asistente financiero local con Ollama, contexto calculado y respuestas estructuradas de solo lectura.
+- Sección Hogar y dispositivos integrada con Home Assistant y el puente oficial Alexa Devices.
+- Confirmación obligatoria para acciones físicas y cifrado del token de Home Assistant.
 
 ### Corregido
 
