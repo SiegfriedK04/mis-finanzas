@@ -66,6 +66,21 @@ test('projects API creates a goal, contribution, task and calendar events', asyn
     } finally { t.close(); }
 });
 
+test('income API registers people, sources, received money and monthly balance', async () => {
+    const t = await boot();
+    try {
+        await t.call('/api/auth/setup', { method: 'POST', body: { user: 'h', password: 'una-clave-larga' } });
+        const people = (await t.call('/api/people')).body, gabriel = people.find(p => p.name === 'Gabriel');
+        const source = await t.call('/api/income-sources', { method: 'POST', body: { name: 'Salario', person_id: gabriel.id, amount: 1200, cadence: 'monthly', start_date: '2026-12-01' } });
+        assert.equal(source.status, 200);
+        assert.equal((await t.call('/api/incomes', { method: 'POST', body: { source_id: source.body.id, date: '2026-12-02' } })).status, 200);
+        const balance = (await t.call('/api/summary?month=2026-12')).body;
+        assert.equal(balance.incomesExpected, 1200);
+        assert.equal(balance.incomesReceived, 1200);
+        assert.equal((await t.call('/api/incomes?month=2026-12')).body.length, 1);
+    } finally { t.close(); }
+});
+
 test('shopping lists delete with JSON protection and agenda events support the full flow', async () => {
     const t = await boot();
     try {

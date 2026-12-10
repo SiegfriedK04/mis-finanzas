@@ -92,6 +92,14 @@
 - Todas las solicitudes de eliminación conservan la validación JSON y de origen de la API.
 - Las categorías se representan mediante iconos Lucide derivados de su nombre, sin emojis en formularios o listados.
 
+## AC-14 - Ingresos y vista familiar
+
+- Una fuente de ingreso requiere nombre, monto, persona, frecuencia y fecha inicial.
+- Un ingreso esperado no altera el saldo real hasta que se registra como recibido.
+- Familia consolida todos los integrantes; Gabriel y Stephany filtran sus propios ingresos y gastos.
+- Los gastos existentes se conservan y se asignan a Familia durante la migración.
+- El resumen distingue saldo real, saldo proyectado y gastos fuera del presupuesto.
+
 ## Criterio de salida
 
 Un cambio puede integrarse cuando `npm test` y `npm run build` terminan correctamente y el PR explica el impacto y las verificaciones realizadas.

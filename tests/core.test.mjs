@@ -35,6 +35,25 @@ test('expenses: manual add, month summary against budgets, trend', () => {
     assert.throws(() => s.addExpense({ date: '2026-11-03', vendor: 'x' }), /monto/);
 });
 
+test('household income: people, expected income and real/projected balances stay separate', () => {
+    const s = fresh(), people = s.people();
+    const family = people.find(p => p.scope === 'household'), gabriel = people.find(p => p.name === 'Gabriel');
+    assert.ok(family && gabriel);
+    const groceries = s.categoryByName('Supermercado').id;
+    s.setBudget(groceries, 700);
+    const source = s.saveIncomeSource({ name: 'Salario', person_id: gabriel.id, amount: 1200, cadence: 'monthly', start_date: '2026-12-01' });
+    s.addIncome({ source_id: source, date: '2026-12-02' });
+    s.addExpense({ date: '2026-12-03', amount: 10, vendor: 'Compra puntual', person_id: gabriel.id });
+    const all = s.summary('2026-12', family.id), personal = s.summary('2026-12', gabriel.id);
+    assert.equal(all.incomesExpected, 1200);
+    assert.equal(all.incomesReceived, 1200);
+    assert.equal(all.projectedBalance, 500);
+    assert.equal(all.realBalance, 1190);
+    assert.equal(all.adjustedProjectedBalance, 490);
+    assert.equal(personal.total, 10);
+    assert.equal(s.incomes({ month: '2026-12', person_id: gabriel.id }).length, 1);
+});
+
 test('drafts: same email twice is one draft; confirming moves a matching bill on', () => {
     const s = fresh();
     s.saveRecurring({ kind: 'bill', name: 'Naturgy', amount: 60, cadence: 'monthly', next_due: '2026-11-20' });

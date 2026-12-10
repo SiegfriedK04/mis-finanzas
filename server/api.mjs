@@ -95,18 +95,33 @@ export function createApp({ store, ai, assistant = null, devices = null, gmail, 
             if (p === '/api/summary' && m === 'GET') {
                 const month = /^\d{4}-\d{2}$/.test(url.searchParams.get('month') || '') ? url.searchParams.get('month') : thisMonth();
                 const soon = new Date(Date.now() + 14 * 86400e3).toLocaleDateString('en-CA');
-                return send(res, 200, { ...store.summary(month), drafts: store.drafts().length, upcoming: store.recurring().filter(r => r.next_due <= soon),
+                return send(res, 200, { ...store.summary(month, url.searchParams.get('person') || null), drafts: store.drafts().length, upcoming: store.recurring().filter(r => r.next_due <= soon),
                     projects: store.projects().slice(0, 4), alerts: store.alerts(), sync: store.getSetting('gmail:lastResult') });
             }
+            if (p === '/api/people' && m === 'GET') { return send(res, 200, store.people()); }
+            if (p === '/api/people' && m === 'POST') { return send(res, 200, { id: store.savePerson(await readJson(req)) }); }
+            let r = p.match(/^\/api\/people\/(\d+)$/);
+            if (r && m === 'PATCH') { return send(res, 200, { id: store.savePerson({ ...(await readJson(req)), id: Number(r[1]) }) }); }
+            if (r && m === 'DELETE') { store.archivePerson(r[1]); return send(res, 200, { ok: true }); }
+            if (p === '/api/income-sources' && m === 'GET') { return send(res, 200, store.incomeSources()); }
+            if (p === '/api/income-sources' && m === 'POST') { return send(res, 200, { id: store.saveIncomeSource(await readJson(req)) }); }
+            r = p.match(/^\/api\/income-sources\/(\d+)$/);
+            if (r && m === 'PATCH') { return send(res, 200, { id: store.saveIncomeSource({ ...(await readJson(req)), id: Number(r[1]) }) }); }
+            if (r && m === 'DELETE') { store.stopIncomeSource(r[1]); return send(res, 200, { ok: true }); }
+            if (p === '/api/incomes' && m === 'GET') { return send(res, 200, store.incomes({ month: url.searchParams.get('month') || null, person_id: url.searchParams.get('person') || null })); }
+            if (p === '/api/incomes' && m === 'POST') { return send(res, 200, { id: store.addIncome(await readJson(req)) }); }
+            r = p.match(/^\/api\/incomes\/(\d+)$/);
+            if (r && m === 'DELETE') { store.deleteIncome(r[1]); return send(res, 200, { ok: true }); }
             if (p === '/api/categories' && m === 'GET') { return send(res, 200, store.categories()); }
             if (p === '/api/categories' && m === 'POST') { return send(res, 200, { id: store.saveCategory(await readJson(req)) }); }
-            let r = p.match(/^\/api\/categories\/(\d+)$/);
+            r = p.match(/^\/api\/categories\/(\d+)$/);
             if (r && m === 'DELETE') { store.archiveCategory(r[1]); return send(res, 200, { ok: true }); }
             if (p === '/api/budget' && m === 'POST') { const b = await readJson(req); store.setBudget(b.category_id, b.amount, b.month || null); return send(res, 200, { ok: true }); }
 
             /* -- expenses -- */
             if (p === '/api/expenses' && m === 'GET') {
-                return send(res, 200, store.expenses({ month: url.searchParams.get('month') || null, category_id: url.searchParams.get('category') || null, q: (url.searchParams.get('q') || '').slice(0, 60) }));
+                return send(res, 200, store.expenses({ month: url.searchParams.get('month') || null, category_id: url.searchParams.get('category') || null,
+                    person_id: url.searchParams.get('person') || null, q: (url.searchParams.get('q') || '').slice(0, 60) }));
             }
             if (p === '/api/expenses' && m === 'POST') { const id = store.addExpense({ ...(await readJson(req)), source: 'manual', status: 'confirmed', source_key: null }); return send(res, 200, store.getExpense(id)); }
             if (p === '/api/drafts' && m === 'GET') { return send(res, 200, store.drafts()); }

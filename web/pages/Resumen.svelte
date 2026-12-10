@@ -8,9 +8,9 @@
     import ExpenseForm from '../components/ExpenseForm.svelte';
     import CategoryIcon from '../components/CategoryIcon.svelte';
 
-    let month = $state(thisMonth()), s = $state(null), err = $state(''), adding = $state(false), cats = $state([]), projects = $state([]);
-    $effect(() => { ui.refresh; const m = month; api(`/api/summary?month=${m}`).then(v => { s = v; err = ''; }).catch(e => { err = e.message; }); });
-    $effect(() => { api('/api/categories').then(v => { cats = v; }).catch(() => {}); api('/api/projects').then(v => { projects = v; }).catch(() => {}); });
+    let month = $state(thisMonth()), s = $state(null), err = $state(''), adding = $state(false), cats = $state([]), projects = $state([]), people = $state([]), person = $state('');
+    $effect(() => { ui.refresh; const m = month, p = person; api(`/api/summary?month=${m}${p ? `&person=${p}` : ''}`).then(v => { s = v; err = ''; }).catch(e => { err = e.message; }); });
+    $effect(() => { api('/api/categories').then(v => { cats = v; }).catch(() => {}); api('/api/projects').then(v => { projects = v; }).catch(() => {}); api('/api/people').then(v => { people = v; if (!person) { person = String(v.find(p => p.scope === 'household')?.id || ''); } }).catch(() => {}); });
     const pct = (a, b) => b ? Math.min(100, Math.round(a / b * 100)) : 0;
     const tone = (a, b) => !b ? '' : a > b ? 'crit' : a > b * 0.8 ? 'warn' : '';
     // how far through the month we are: spending ahead of that pace is worth a look
@@ -20,14 +20,33 @@
 </script>
 
 <Head title="Resumen" eyebrow={s ? `${monthName(month)} · ${money(s.total)} gastado${s.budget ? ` de ${money(s.budget)}` : ''}` : ''}>
+    <div class="seg" aria-label="Vista familiar">{#each people as p (p.id)}<button class:on={person === String(p.id)} onclick={() => { person = String(p.id); }}>{p.name}</button>{/each}</div>
     <MonthPicker bind:value={month} />
     <button class="btn primary" onclick={() => { adding = true; }}>+ Gasto</button>
 </Head>
-{#if adding}<ExpenseForm categories={cats} {projects} onclose={() => { adding = false; }} />{/if}
+{#if adding}<ExpenseForm categories={cats} {projects} {people} onclose={() => { adding = false; }} />{/if}
 {#if err}<p class="errline">{err}</p>{/if}
 
 {#if s}
     <div class="kpis">
+        <a class="panel kpi" href="#ingresos">
+            <span class="eyebrow">Ingresos recibidos</span><b class="num">{money(s.incomesReceived)}</b>
+            <small class="muted">De {money(s.incomesExpected)} esperados este mes</small>
+        </a>
+        <div class="panel kpi">
+            <span class="eyebrow">Saldo real</span><b class="num" class:negative={s.realBalance < 0}>{money(s.realBalance)}</b>
+            <small class="muted">Ingresos recibidos menos gastos registrados</small>
+        </div>
+        {#if s.budgetScope === 'household'}
+            <div class="panel kpi">
+                <span class="eyebrow">Saldo proyectado</span><b class="num" class:negative={s.projectedBalance < 0}>{money(s.projectedBalance)}</b>
+                <small class="muted">Ingresos esperados menos presupuesto familiar</small>
+            </div>
+            <div class="panel kpi">
+                <span class="eyebrow">Disponible ajustado</span><b class="num" class:negative={s.adjustedProjectedBalance < 0}>{money(s.adjustedProjectedBalance)}</b>
+                <small class="muted">Proyección menos {money(s.unplanned)} fuera del presupuesto</small>
+            </div>
+        {/if}
         <div class="panel kpi">
             <span class="eyebrow">Gastado</span><b class="num">{money(s.total)}</b>
             {#if s.budget}
@@ -105,6 +124,7 @@
     a.kpi:hover { border-color: var(--line-3); }
     .kpi b { font-size: 30px; font-weight: 500; letter-spacing: -.02em; }
     .kpi b.sm { font-size: 22px; }
+    .kpi b.negative { color: var(--crit-ink); }
     .cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
     .side { display: flex; flex-direction: column; gap: var(--gap); }
     @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }

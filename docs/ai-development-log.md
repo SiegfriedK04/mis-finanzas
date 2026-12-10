@@ -1,5 +1,13 @@
 # AI Development Log
 
+## 2026-12-10 — Personas, ingresos y balance familiar
+
+- Se extendió SQLite mediante migraciones aditivas; ningún gasto, presupuesto o proyecto anterior fue reemplazado.
+- Los registros existentes se asignan a Familia y la vista consolidada incluye también los movimientos personales.
+- Se agregaron fuentes de ingreso, entradas recibidas, perfiles del hogar y filtros por persona.
+- El resumen ahora calcula por separado ingreso esperado, ingreso recibido, gasto real, presupuesto, saldo real, saldo proyectado y disponible ajustado.
+- Se incorporaron pruebas de dominio y API para comprobar los cálculos y la persistencia.
+
 Registro verificable del uso de agentes durante el proyecto. No incluye prompts privados, credenciales ni datos financieros.
 
 | Fecha | Responsable | Fase | Actividad | Resultado / decisión | Verificación |

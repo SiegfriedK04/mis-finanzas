@@ -2,7 +2,7 @@
     import { onMount } from 'svelte';
     import { api, post, session, ui, toast } from './lib/api.svelte.js';
     import { appearance, applyAppearance } from './lib/appearance.svelte.js';
-    import { LayoutDashboard, ReceiptText, ChartPie, ShoppingCart, CalendarClock, FolderKanban, CalendarDays, Settings, Sun, Moon, LogOut, UserRound, Bot, HousePlug } from '@lucide/svelte';
+    import { LayoutDashboard, ReceiptText, ChartPie, ShoppingCart, CalendarClock, FolderKanban, CalendarDays, Settings, Sun, Moon, LogOut, UserRound, Bot, HousePlug, WalletCards } from '@lucide/svelte';
     import Resumen from './pages/Resumen.svelte';
     import Gastos from './pages/Gastos.svelte';
     import Presupuesto from './pages/Presupuesto.svelte';
@@ -13,15 +13,16 @@
     import Ajustes from './pages/Ajustes.svelte';
     import Asistente from './pages/Asistente.svelte';
     import Dispositivos from './pages/Dispositivos.svelte';
+    import Ingresos from './pages/Ingresos.svelte';
 
     const PAGES = [
-        { id: 'resumen', label: 'Resumen', icon: LayoutDashboard }, { id: 'gastos', label: 'Gastos', icon: ReceiptText },
+        { id: 'resumen', label: 'Resumen', icon: LayoutDashboard }, { id: 'ingresos', label: 'Ingresos', icon: WalletCards }, { id: 'gastos', label: 'Gastos', icon: ReceiptText },
         { id: 'presupuesto', label: 'Presupuesto', icon: ChartPie }, { id: 'compras', label: 'Listas de compra', icon: ShoppingCart },
         { id: 'pagos', label: 'Pagos fijos', icon: CalendarClock }, { id: 'proyectos', label: 'Proyectos y metas', icon: FolderKanban },
         { id: 'agenda', label: 'Agenda', icon: CalendarDays }, { id: 'asistente', label: 'Asistente', icon: Bot },
         { id: 'dispositivos', label: 'Hogar y dispositivos', icon: HousePlug }, { id: 'ajustes', label: 'Ajustes', icon: Settings },
     ];
-    const COMPONENT = { resumen: Resumen, gastos: Gastos, presupuesto: Presupuesto, compras: Compras, pagos: Pagos, proyectos: Proyectos, agenda: Agenda, asistente: Asistente, dispositivos: Dispositivos, ajustes: Ajustes };
+    const COMPONENT = { resumen: Resumen, ingresos: Ingresos, gastos: Gastos, presupuesto: Presupuesto, compras: Compras, pagos: Pagos, proyectos: Proyectos, agenda: Agenda, asistente: Asistente, dispositivos: Dispositivos, ajustes: Ajustes };
     const fromHash = () => { const h = location.hash.slice(1).split('?')[0]; return COMPONENT[h] ? h : 'resumen'; };
     ui.tab = fromHash();
     $effect(() => { if (location.hash.slice(1).split('?')[0] !== ui.tab) { history.replaceState(null, '', `#${ui.tab}`); } });
