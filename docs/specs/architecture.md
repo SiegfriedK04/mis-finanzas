@@ -18,6 +18,9 @@ Mis Finanzas es una aplicación monolítica local con interfaz web. Svelte gener
 | Agente extractor Codex | Convierte formatos desconocidos en JSON estructurado. |
 | Revisión humana | Confirma o descarta resultados de IA. |
 | MCP local | Consultas financieras de solo lectura mediante `stdio`. |
+| Asistente Ollama | Explica indicadores calculados mediante un modelo local, sin herramientas ni internet. |
+| Home Assistant | Puente local para consultar y controlar entidades domésticas. |
+| Alexa Devices | Permite enviar comandos de texto a equipos Alexa desde Home Assistant. |
 
 ## Flujo de un recibo
 
@@ -35,6 +38,9 @@ Mis Finanzas es una aplicación monolítica local con interfaz web. Svelte gener
 - **Reglas antes de IA:** reduce costo y aumenta exactitud en formatos conocidos.
 - **Human-in-the-loop:** evita que una interpretación incorrecta altere el presupuesto.
 - **MCP separado:** permite consultas de IA sin ampliar los privilegios del extractor de recibos.
+- **Ollama explicativo:** el servidor arma un contexto mínimo y calculado; el modelo no recibe credenciales ni rutas de escritura.
+- **Home Assistant como puente:** evita acoplar la aplicación a la cuenta de Amazon y conserva MFA y credenciales fuera del sistema.
+- **Confirmación humana:** toda acción física, incluido un comando Alexa, se presenta antes de enviarse.
 
 ## Despliegue
 

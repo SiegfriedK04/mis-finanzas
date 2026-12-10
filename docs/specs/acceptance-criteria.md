@@ -68,6 +68,22 @@
 - Al pagar una lista recurrente, sus artículos permanecen y quedan preparados para el siguiente ciclo.
 - La navegación, el tema y el cierre de sesión utilizan iconos Lucide con etiquetas accesibles.
 
+## AC-11 - Asistente financiero local
+
+- Ollama solo puede configurarse mediante una dirección de loopback.
+- Los montos, proyecciones y presupuesto diario son calculados por la aplicación antes de consultar el modelo.
+- La respuesta utiliza un esquema JSON estricto y muestra conclusión, evidencia, recomendaciones y una salvedad opcional.
+- El asistente no dispone de herramientas, internet ni rutas para modificar datos.
+- Si Ollama no está disponible, las demás funciones siguen operativas y la interfaz muestra cómo corregirlo.
+
+## AC-12 - Dispositivos domésticos
+
+- Home Assistant se conecta mediante un token cifrado que nunca se devuelve al navegador.
+- HTTP solo se permite en direcciones locales; una dirección externa requiere HTTPS.
+- La interfaz filtra las entidades a dominios domésticos conocidos y solo ofrece acciones permitidas.
+- Toda acción directa o comando Alexa requiere una confirmación visible.
+- Las credenciales y el código MFA de Amazon se gestionan únicamente dentro de Home Assistant.
+
 ## Criterio de salida
 
 Un cambio puede integrarse cuando `npm test` y `npm run build` terminan correctamente y el PR explica el impacto y las verificaciones realizadas.

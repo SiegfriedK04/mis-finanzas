@@ -10,7 +10,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
     '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const thisMonth = () => new Date().toLocaleDateString('en-CA').slice(0, 7);
 
-export function createApp({ store, ai, gmail, pdfText, env = {}, staticDir = null, log = console }) {
+export function createApp({ store, ai, assistant = null, devices = null, gmail, pdfText, env = {}, staticDir = null, log = console }) {
     const secure = env.COOKIE_SECURE === '1' || env.COOKIE_SECURE === 'true';
     // the address people open it at when a proxy in front rewrites Host: "https://finanzas.example"
     const allowed = String(env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim().replace(/\/$/, '')).filter(Boolean);
@@ -184,6 +184,19 @@ export function createApp({ store, ai, gmail, pdfText, env = {}, staticDir = nul
                 const from = url.searchParams.get('from') || '0000-01-01', to = url.searchParams.get('to') || '9999-12-31';
                 return send(res, 200, { events: store.agenda({ from, to }), alerts: store.alerts() });
             }
+
+            /* -- local financial assistant -- */
+            if (p === '/api/assistant/status' && m === 'GET') { return send(res, 200, assistant ? await assistant.status() : { ok: false, detail: 'Asistente no disponible' }); }
+            if (p === '/api/assistant/model' && m === 'POST') { if (!assistant) { throw new Error('Asistente no disponible'); } return send(res, 200, await assistant.configure((await readJson(req)).model)); }
+            if (p === '/api/assistant/ask' && m === 'POST') { if (!assistant) { throw new Error('Asistente no disponible'); } return send(res, 200, await assistant.ask(await readJson(req))); }
+
+            /* -- Home Assistant and Alexa bridge -- */
+            if (p === '/api/devices/status' && m === 'GET') { return send(res, 200, devices ? await devices.status() : { ok: false, connected: false, detail: 'Integración no disponible' }); }
+            if (p === '/api/devices' && m === 'GET') { if (!devices) { throw new Error('Integración de dispositivos no disponible'); } return send(res, 200, await devices.entities()); }
+            if (p === '/api/devices/connect' && m === 'POST') { if (!devices) { throw new Error('Integración de dispositivos no disponible'); } return send(res, 200, await devices.connect(await readJson(req))); }
+            if (p === '/api/devices' && m === 'DELETE') { if (!devices) { throw new Error('Integración de dispositivos no disponible'); } devices.disconnect(); return send(res, 200, { ok: true }); }
+            if (p === '/api/devices/action' && m === 'POST') { if (!devices) { throw new Error('Integración de dispositivos no disponible'); } return send(res, 200, await devices.act(await readJson(req))); }
+            if (p === '/api/devices/alexa' && m === 'POST') { if (!devices) { throw new Error('Integración de dispositivos no disponible'); } return send(res, 200, await devices.alexa(await readJson(req))); }
 
             /* -- settings, Gmail, AI -- */
             if (p === '/api/settings' && m === 'GET') {
