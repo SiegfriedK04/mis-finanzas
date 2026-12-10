@@ -7,7 +7,7 @@
     import MonthPicker from '../components/MonthPicker.svelte';
     import CategoryIcon from '../components/CategoryIcon.svelte';
 
-    let month = $state(thisMonth()), s = $state(null), edits = $state({}), people = $state([]), person = $state(''), newCat = $state({ name: '', color: '#5b8cff', budget: '' });
+    let month = $state(thisMonth()), s = $state(null), edits = $state({}), people = $state([]), person = $state(''), confirming = $state(null), newCat = $state({ name: '', color: '#5b8cff', budget: '' });
     $effect(() => { ui.refresh; const p = person; api(`/api/summary?month=${month}${p ? `&person=${p}` : ''}`).then(v => { s = v; edits = {}; }).catch(e => toast(e.message, true)); });
     $effect(() => { api('/api/people').then(v => { people = v; if (!person) person = String(v.find(p => p.scope === 'household')?.id || ''); }).catch(() => {}); });
     const pct = (a, b) => b ? Math.min(100, Math.round(a / b * 100)) : 0;
@@ -29,19 +29,37 @@
         catch (err) { toast(err.message, true); }
     }
     async function archive(c) {
-        if (!window.confirm(`¿Quitar "${c.name}"? Sus gastos anteriores se quedan con esa categoría.`)) { return; }
         try { await del(`/api/categories/${c.id}`); changed(); } catch (e) { toast(e.message, true); }
+        confirming = null;
     }
 </script>
 
-<Head title="Presupuesto" eyebrow={s ? `${monthName(month)} · ${money(s.total)} de ${money(s.budget)} presupuestado` : ''}>
+<Head title="Presupuesto mensual" eyebrow="Plan del mes construido con ingresos, pagos fijos, gastos reales y reservas">
     <div class="seg">{#each people as p (p.id)}<button class:on={person === String(p.id)} onclick={() => person = String(p.id)}>{p.name}</button>{/each}</div>
     <MonthPicker bind:value={month} />
 </Head>
 
 {#if s}
+    <div class="kpis">
+        <div class="panel kpi"><span class="eyebrow">INGRESOS PREVISTOS</span><b>{money(s.incomesExpected)}</b><small class="muted">Depósitos habituales del período</small></div>
+        <div class="panel kpi"><span class="eyebrow">PAGOS FIJOS PENDIENTES</span><b>{money(s.scheduledRecurring)}</b><small class="muted">Compromisos aún no pagados</small></div>
+        <div class="panel kpi"><span class="eyebrow">GASTADO REALMENTE</span><b>{money(s.total)}</b><small class="muted">Fijos pagados y gastos adicionales</small></div>
+        <div class="panel kpi emphasis"><span class="eyebrow">DISPONIBLE PROYECTADO</span><b>{money(s.adjustedProjectedBalance)}</b><small class="muted">Después del plan variable y las metas</small></div>
+    </div>
+    <section class="panel equation">
+        <div><small>Ingresos previstos</small><b>{money(s.incomesExpected)}</b></div><span>−</span>
+        <div><small>Pagos fijos</small><b>{money(s.fixedPaid+s.scheduledRecurring)}</b></div><span>−</span>
+        <div><small>Plan variable</small><b>{money(Math.max(s.plannedVariable,s.variableSpent))}</b></div><span>−</span>
+        <div><small>Metas</small><b>{money(s.goalCommitment)}</b></div><span>=</span>
+        <div class="result"><small>Disponible</small><b>{money(s.adjustedProjectedBalance)}</b></div>
+    </section>
+    {#if s.scheduledPayments?.length}
+        <section class="panel commitments"><header><h2 class="grow">Compromisos del mes</h2><span class="muted small">Se incorporan automáticamente desde Pagos fijos.</span></header><ul class="list">
+            {#each s.scheduledPayments as payment (payment.id+payment.due)}<li><div class="grow"><b>{payment.name}</b><small class="muted">{payment.person_name} · vence {payment.due}</small></div><b class="num">{money(payment.amount)}</b></li>{/each}
+        </ul></section>
+    {/if}
     <section class="panel">
-        <header><h2 class="grow">Por categoría</h2><span class="muted small">Límites para {people.find(p => String(p.id) === person)?.name || 'Familia'}: todos los meses o solo {monthName(month)}.</span></header>
+        <header><h2 class="grow">Plan para gastos variables</h2><span class="muted small">Reserva por categoría para {people.find(p => String(p.id) === person)?.name || 'Familia'}; los pagos fijos ya se agregan aparte.</span></header>
         <ul class="list">
             {#each s.categories as c (c.id)}
                 <li class="bud">
@@ -55,7 +73,7 @@
                         <button class="btn sm primary" onclick={() => saveBudget(c, false)}>Todos los meses</button>
                         <button class="btn sm" onclick={() => saveBudget(c, true)}>Solo {monthName(month).split(' ')[0]}</button>
                     {:else}
-                        <button class="btn sm ghost" title="Quitar categoría" onclick={() => archive(c)}>Quitar</button>
+                        <button class="btn sm ghost" title="Quitar categoría" onclick={() => confirming=c}>Quitar</button>
                     {/if}
                 </li>
             {/each}
@@ -72,7 +90,15 @@
     </form>
 {/if}
 
+{#if confirming}
+    <dialog open><div class="confirm"><h2>Quitar categoría</h2><p>¿Deseas quitar <b>{confirming.name}</b>? Los gastos anteriores conservarán esta categoría.</p><div class="row"><span class="grow"></span><button class="btn ghost" onclick={()=>confirming=null}>Cancelar</button><button class="btn primary" onclick={()=>archive(confirming)}>Quitar</button></div></div></dialog>
+{/if}
+
 <style>
+    .kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--gap); margin-bottom:var(--gap); }
+    .kpi { display:flex; flex-direction:column; gap:5px; } .kpi b { font-size:25px; } .kpi.emphasis { background:color-mix(in srgb,var(--accent) 10%,var(--surface)); }
+    .equation { display:flex; align-items:center; justify-content:center; gap:20px; margin-bottom:var(--gap); } .equation div { display:flex; flex-direction:column; gap:4px; } .equation span { color:var(--ink-3); font-size:21px; } .equation .result b { color:var(--accent); font-size:21px; }
+    .commitments { margin-bottom:var(--gap); }
     .info { display: flex; flex-direction: column; gap: 6px; }
     .info b { font-weight: 500; }
     .amt { width: 130px !important; }
@@ -80,4 +106,7 @@
     .color input { width:100%; height:100%; padding:0; border:0; background:transparent; cursor:pointer; }
     .newcat { margin-top: var(--gap); }
     .bud { flex-wrap: wrap; }
+    dialog[open] { position:fixed; inset:0; margin:auto; z-index:40; box-shadow:0 0 0 100vmax rgba(0,0,0,.45); } .confirm { min-width:min(430px,82vw); display:flex; flex-direction:column; gap:14px; }
+    @media(max-width:1000px){.kpis{grid-template-columns:repeat(2,1fr)}.equation{align-items:flex-start;flex-wrap:wrap;justify-content:flex-start}}
+    @media(max-width:600px){.kpis{grid-template-columns:1fr}}
 </style>

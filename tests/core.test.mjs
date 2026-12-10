@@ -58,6 +58,20 @@ test('household income: people, expected income and real/projected balances stay
     assert.equal(s.incomes({ month: '2026-12', person_id: gabriel.id }).length, 1);
 });
 
+test('biweekly income is registered once and appears every 14 days in the agenda', () => {
+    const s = openStore(':memory:');
+    const gabriel = s.people().find(p => p.name === 'Gabriel');
+    const source = s.saveIncomeSource({ name: 'Salario', person_id: gabriel.id, amount: 600, cadence: 'biweekly', start_date: '2026-12-03' });
+    s.syncDueIncomes('2026-12-20', source);
+    const entries = s.incomes({ month: '2026-12', person_id: gabriel.id }).filter(x => x.source_id === source);
+    assert.deepEqual(entries.map(x => x.date).sort(), ['2026-12-03', '2026-12-17']);
+    s.syncDueIncomes('2026-12-20', source);
+    assert.equal(s.incomes({ month: '2026-12', person_id: gabriel.id }).filter(x => x.source_id === source).length, 2);
+    const scheduled = s.agenda({ from: '2026-12-01', to: '2027-01-05' }).filter(x => x.type === 'income');
+    assert.deepEqual(scheduled.map(x => x.date), ['2026-12-03', '2026-12-17', '2026-12-31']);
+    assert.ok(scheduled.every(x => x.amount === 600));
+});
+
 test('personal budgets, pending recurring expenses and goal savings adjust availability', () => {
     const s = fresh(), family = s.people().find(p => p.scope === 'household'), gabriel = s.people().find(p => p.name === 'Gabriel');
     const groceries = s.categoryByName('Supermercado').id;

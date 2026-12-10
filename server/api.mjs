@@ -121,6 +121,7 @@ export function createApp({ store, ai, assistant = null, devices = null, gmail, 
             /* -- expenses -- */
             if (p === '/api/expenses' && m === 'GET') {
                 return send(res, 200, store.expenses({ month: url.searchParams.get('month') || null, category_id: url.searchParams.get('category') || null,
+                    from: url.searchParams.get('from') || null, to: url.searchParams.get('to') || null,
                     person_id: url.searchParams.get('person') || null, q: (url.searchParams.get('q') || '').slice(0, 60) }));
             }
             if (p === '/api/expenses' && m === 'POST') { const id = store.addExpense({ ...(await readJson(req)), source: 'manual', status: 'confirmed', source_key: null }); return send(res, 200, store.getExpense(id)); }

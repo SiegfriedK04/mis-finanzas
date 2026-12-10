@@ -4,6 +4,9 @@
 
 ### Agregado
 
+- Ingresos habituales bisemanales configurables una sola vez, con depósitos automáticos cada 14 días y fechas visibles en la agenda.
+- Consulta de gastos por semana, mes o año, separando pagos fijos realizados, compromisos pendientes y gastos adicionales.
+- Presupuesto mensual integrado con ingresos, pagos fijos, planificación variable, gastos reales y reservas de metas.
 - Perfiles del hogar con vistas separadas para Gabriel, Stephany y Familia.
 - Fuentes de ingreso recurrentes con frecuencia semanal, quincenal, mensual, trimestral, semestral o anual.
 - Registro de ingresos recibidos e ingresos puntuales por persona.
@@ -32,6 +35,8 @@
 
 ### Corregido
 
+- Eliminación de categorías mediante un diálogo propio de la aplicación en lugar de la confirmación nativa del navegador.
+- Pagos fijos visibles inmediatamente como dinero comprometido en Gastos y Presupuesto.
 - Ejecución de pruebas en Windows y versiones actuales de Node.js.
 - Advertencias de reactividad en el formulario de gastos.
 - Eliminación de listas y otros registros rechazada incorrectamente por la protección de origen.
