@@ -55,3 +55,12 @@ test('Home Assistant keeps its token sealed, lists devices and requires confirma
     assert.ok(calls.some(call => call.url.endsWith('/api/services/light/turn_on')));
     assert.ok(calls.some(call => call.url.endsWith('/api/services/alexa_devices/send_text_command')));
 });
+
+test('Home Assistant accepts only local or private Tailscale addresses', async () => {
+    const store = openStore(':memory:'), fetchImpl = async () => reply({ message: 'API running.' });
+    const hub = createHomeAssistant({ store, secret: 'test-secret', fetchImpl });
+    await assert.rejects(hub.connect({ url: 'https://home.example.com', token: 'token-de-larga-duracion-123456' }), /red local o Tailscale/);
+    await assert.rejects(hub.connect({ url: 'http://admin:secret@homeassistant.local:8123', token: 'token-de-larga-duracion-123456' }), /usuario ni contraseña/);
+    await hub.connect({ url: 'https://homeassistant.tail-demo.ts.net', token: 'token-de-larga-duracion-123456' });
+    assert.equal(hub.publicConfig().url, 'https://homeassistant.tail-demo.ts.net');
+});

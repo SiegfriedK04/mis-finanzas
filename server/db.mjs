@@ -52,6 +52,9 @@ export function openStore(file) {
             title TEXT NOT NULL, description TEXT, due_date TEXT, reminder_days INTEGER NOT NULL DEFAULT 0, priority TEXT NOT NULL DEFAULT 'medium',
             status TEXT NOT NULL DEFAULT 'pending', estimated_cost REAL, sort INTEGER DEFAULT 0, completed_at INTEGER, created INTEGER NOT NULL, updated INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS project_task_due ON project_task(due_date, status);
+        CREATE TABLE IF NOT EXISTS calendar_event (id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT, date TEXT NOT NULL, time TEXT,
+            color TEXT NOT NULL DEFAULT '#007aff', created INTEGER NOT NULL, updated INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS calendar_event_date ON calendar_event(date, time);
         CREATE TABLE IF NOT EXISTS mail_seen (msg_id TEXT PRIMARY KEY, ts INTEGER NOT NULL, result TEXT);
         CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT);`);
     // Existing installations gain the optional project link without replacing their database.
@@ -357,15 +360,51 @@ export function openStore(file) {
             .run(Number(t.project_id), x.title, x.description, x.due_date, x.reminder_days, x.priority, x.status, x.estimated_cost, sort, x.status === 'done' ? stamp : null, stamp, stamp).lastInsertRowid);
     }
     const deleteTask = (id) => db.prepare('DELETE FROM project_task WHERE id=?').run(Number(id));
+    function cleanCalendarEntry(e) {
+        const title = String(e.title || '').trim().slice(0, 140);
+        if (!title) { throw new Error('Escribe un título para el evento'); }
+        if (!isDay(e.date)) { throw new Error('Elige una fecha válida'); }
+        const time = e.time && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(e.time)) ? String(e.time) : null;
+        if (e.time && !time) { throw new Error('Elige una hora válida'); }
+        const color = /^#[0-9a-f]{6}$/i.test(e.color || '') ? e.color : '#007aff';
+        return { title, description: String(e.description || '').trim().slice(0, 600) || null, date: e.date, time, color };
+    }
+    function saveCalendarEvent(e) {
+        const x = cleanCalendarEntry(e), stamp = now();
+        if (e.id) {
+            const found = db.prepare('UPDATE calendar_event SET title=?,description=?,date=?,time=?,color=?,updated=? WHERE id=?')
+                .run(x.title, x.description, x.date, x.time, x.color, stamp, Number(e.id));
+            if (!found.changes) { throw new Error('Ese evento ya no existe'); }
+            return Number(e.id);
+        }
+        return Number(db.prepare('INSERT INTO calendar_event (title,description,date,time,color,created,updated) VALUES (?,?,?,?,?,?,?)')
+            .run(x.title, x.description, x.date, x.time, x.color, stamp, stamp).lastInsertRowid);
+    }
+    function updateAgendaEntry(type, id, e) {
+        if (type === 'event') { return saveCalendarEvent({ ...e, id: Number(id) }); }
+        const title = String(e.title || '').trim().slice(0, 140), description = String(e.description || '').trim().slice(0, 600) || null;
+        if (!title) { throw new Error('Escribe un título para el evento'); }
+        if (!isDay(e.date)) { throw new Error('Elige una fecha válida'); }
+        const table = { task: ['project_task', 'due_date'], project: ['project', 'deadline'], payment: ['recurring', 'next_due'] }[type];
+        if (!table) { throw new Error('Ese tipo de evento no se puede editar'); }
+        const nameColumn = type === 'task' ? 'title' : 'name', descriptionColumn = type === 'payment' ? 'note' : 'description';
+        const result = db.prepare(`UPDATE ${table[0]} SET ${nameColumn}=?, ${descriptionColumn}=?, ${table[1]}=?${type === 'task' || type === 'project' ? ', updated=?' : ''} WHERE id=?`)
+            .run(...(type === 'task' || type === 'project' ? [title, description, e.date, now(), Number(id)] : [title, description, e.date, Number(id)]));
+        if (!result.changes) { throw new Error('Ese evento ya no existe'); }
+        return Number(id);
+    }
+    const deleteCalendarEvent = (id) => db.prepare('DELETE FROM calendar_event WHERE id=?').run(Number(id));
     function agenda({ from = '0000-01-01', to = '9999-12-31' } = {}) {
-        const tasks = db.prepare(`SELECT t.id, t.project_id, t.title, t.due_date date, t.reminder_days, t.priority, t.status, p.name project_name, p.color
+        const tasks = db.prepare(`SELECT t.id, t.project_id, t.title, t.description, t.due_date date, t.reminder_days, t.priority, t.status, p.name project_name, p.color
             FROM project_task t JOIN project p ON p.id=t.project_id WHERE p.archived=0 AND t.status!='done' AND t.due_date BETWEEN ? AND ?`).all(from, to)
-            .map(x => ({ ...x, type: 'task' }));
-        const deadlines = db.prepare(`SELECT id, name title, deadline date, priority, status, color FROM project WHERE archived=0 AND status!='completed' AND deadline BETWEEN ? AND ?`).all(from, to)
-            .map(x => ({ ...x, type: 'project' }));
-        const payments = db.prepare(`SELECT id, name title, next_due date, kind, amount FROM recurring WHERE active=1 AND next_due BETWEEN ? AND ?`).all(from, to)
-            .map(x => ({ ...x, type: 'payment', priority: 'medium', color: '#a78bfa' }));
-        return [...tasks, ...deadlines, ...payments].sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+            .map(x => ({ ...x, time: null, type: 'task' }));
+        const deadlines = db.prepare(`SELECT id, name title, description, deadline date, priority, status, color FROM project WHERE archived=0 AND status!='completed' AND deadline BETWEEN ? AND ?`).all(from, to)
+            .map(x => ({ ...x, time: null, type: 'project' }));
+        const payments = db.prepare(`SELECT id, name title, note description, next_due date, kind, amount FROM recurring WHERE active=1 AND next_due BETWEEN ? AND ?`).all(from, to)
+            .map(x => ({ ...x, time: null, type: 'payment', priority: 'medium', color: '#a78bfa' }));
+        const personal = db.prepare('SELECT id,title,description,date,time,color FROM calendar_event WHERE date BETWEEN ? AND ?').all(from, to)
+            .map(x => ({ ...x, type: 'event', priority: 'medium' }));
+        return [...tasks, ...deadlines, ...payments, ...personal].sort((a, b) => a.date.localeCompare(b.date) || String(a.time || '99:99').localeCompare(String(b.time || '99:99')) || a.title.localeCompare(b.title));
     }
     function alerts() {
         const start = today(), next = new Date(Date.now() + 7 * 86400e3).toLocaleDateString('en-CA');
@@ -384,5 +423,5 @@ export function openStore(file) {
     return { db, getSetting, setSetting, categories, categoryByName, saveCategory, archiveCategory, addExpense, getExpense, updateExpense, deleteExpense, expenses, drafts,
         possibleDuplicate, setBudget, summary, lists, addList, updateList, renameList, deleteList, addItem, updateItem, deleteItem, clearDone, resetList, duplicateList, checkout, recurring, saveRecurring,
         stopRecurring, payRecurring, markRecurringPaid, projects, getProject, saveProject, archiveProject, addContribution, deleteContribution, saveTask, deleteTask,
-        agenda, alerts, seen, markSeen };
+        saveCalendarEvent, updateAgendaEntry, deleteCalendarEvent, agenda, alerts, seen, markSeen };
 }

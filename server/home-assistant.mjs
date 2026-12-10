@@ -9,9 +9,12 @@ const ACTIONS = {
 function safeUrl(value) {
     const url = new URL(String(value || '').trim());
     if (!['http:', 'https:'].includes(url.protocol)) { throw new Error('La dirección de Home Assistant debe usar http o https'); }
+    if (url.username || url.password) { throw new Error('La dirección de Home Assistant no debe incluir usuario ni contraseña'); }
     const host = url.hostname.toLowerCase(), local = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.local') ||
         /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
-    if (url.protocol === 'http:' && !local) { throw new Error('Fuera de la red local, Home Assistant debe usar https'); }
+    const tailnetIp = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host), tailnetDns = host.endsWith('.ts.net');
+    if (!local && !tailnetIp && !tailnetDns) { throw new Error('Solo se permite conectar Home Assistant por la red local o Tailscale'); }
+    if (tailnetDns && url.protocol !== 'https:') { throw new Error('La dirección de Tailscale Serve debe usar https'); }
     return url.href.replace(/\/$/, '');
 }
 
