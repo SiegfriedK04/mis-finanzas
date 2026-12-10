@@ -8,7 +8,7 @@ Estado comprobado el 9 de diciembre de 2026. La presentación se prepara por sep
 | Issues | Cumple | Issues técnicos y funcionales, incluidas HU-09 a HU-16 y mejora UX-14, con criterios y cierre verificable. |
 | Commits identificables | Cumple | Commit inicial de Gabriel y commits con prefijos `Agente: QA`, `Agente: Análisis` y `Agente: Arquitectura`. |
 | Pull requests y revisión | Cumple | PR #4, #5, #7 y #15, todos verificados antes del merge. |
-| Pruebas automatizadas | Cumple | 24 pruebas y workflow `.github/workflows/ci.yml`. |
+| Pruebas automatizadas | Cumple | 27 pruebas y workflow `.github/workflows/ci.yml`. |
 | Pruebas unitarias | Cumple | `tests/core.test.mjs`, `tests/mcp.test.mjs`. |
 | Pruebas de integración | Cumple | `tests/api.test.mjs`, `tests/mcp-server.test.mjs`. |
 | Historial de cambios | Cumple | `CHANGELOG.md`. |
