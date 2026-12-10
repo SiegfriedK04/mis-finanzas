@@ -16,4 +16,6 @@ export async function api(path, { method = 'GET', body } = {}) {
 }
 export const post = (path, body = {}) => api(path, { method: 'POST', body });
 export const patch = (path, body = {}) => api(path, { method: 'PATCH', body });
-export const del = (path) => api(path, { method: 'DELETE' });
+// The server protects every write by requiring JSON. DELETE has no data, but still sends an empty object so it is
+// recognized as an action originating from this application.
+export const del = (path) => api(path, { method: 'DELETE', body: {} });
