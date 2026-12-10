@@ -9,6 +9,10 @@ erDiagram
     PROJECT ||--o{ PROJECT_CONTRIBUTION : recibe
     PROJECT ||--o{ PROJECT_TASK : organiza
     PROJECT ||--o{ EXPENSE : vincula
+    PERSON ||--o{ EXPENSE : realiza
+    PERSON ||--o{ INCOME_SOURCE : recibe
+    PERSON ||--o{ INCOME_ENTRY : registra
+    INCOME_SOURCE ||--o{ INCOME_ENTRY : origina
 
     CATEGORY {
         integer id PK
@@ -25,10 +29,36 @@ erDiagram
         text vendor
         integer category_id FK
         integer project_id
+        integer person_id
         text source
         text status
         text source_key UK
         text data
+    }
+    PERSON {
+        integer id PK
+        text name UK
+        text color
+        text scope
+        integer archived
+    }
+    INCOME_SOURCE {
+        integer id PK
+        integer person_id FK
+        text name
+        real amount
+        text cadence
+        text start_date
+        integer active
+    }
+    INCOME_ENTRY {
+        integer id PK
+        integer source_id FK
+        integer person_id FK
+        text name
+        real amount
+        text date
+        text note
     }
     BUDGET_MONTH {
         text month PK
@@ -121,3 +151,6 @@ erDiagram
 - `setting[ollama:model]` conserva únicamente el nombre del modelo local seleccionado.
 - `setting[homeAssistant]` guarda la dirección, el identificador Alexa y el token cifrado; la API nunca expone el secreto.
 - `calendar_event` almacena únicamente compromisos creados directamente en la agenda; tareas, metas y pagos continúan en sus tablas originales.
+- `person.scope=household` identifica la vista Familia, que consolida a todos los integrantes.
+- Las fuentes representan lo esperado; `income_entry` conserva exclusivamente dinero recibido.
+- El balance separa ingreso esperado/recibido, gasto presupuestado/real y saldo proyectado/actual.

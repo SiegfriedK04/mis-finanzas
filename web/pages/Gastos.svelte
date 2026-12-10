@@ -9,14 +9,14 @@
     import CategoryIcon from '../components/CategoryIcon.svelte';
 
     let month = $state(thisMonth()), category = $state(''), q = $state('');
-    let rows = $state(null), drafts = $state([]), cats = $state([]), projects = $state([]), editing = $state(null), adding = $state(false), busy = $state(''), photoInput;
+    let rows = $state(null), drafts = $state([]), cats = $state([]), projects = $state([]), people = $state([]), person = $state(''), editing = $state(null), adding = $state(false), busy = $state(''), photoInput;
     $effect(() => {
         ui.refresh;
-        const params = new URLSearchParams({ month, ...(category ? { category } : {}), ...(q.trim() ? { q: q.trim() } : {}) });
+        const params = new URLSearchParams({ month, ...(category ? { category } : {}), ...(person ? { person } : {}), ...(q.trim() ? { q: q.trim() } : {}) });
         api(`/api/expenses?${params}`).then(v => { rows = v; }).catch(e => toast(e.message, true));
         api('/api/drafts').then(v => { drafts = v; }).catch(() => {});
     });
-    $effect(() => { ui.refresh; api('/api/categories').then(v => { cats = v; }).catch(() => {}); api('/api/projects').then(v => { projects = v; }).catch(() => {}); });
+    $effect(() => { ui.refresh; api('/api/categories').then(v => { cats = v; }).catch(() => {}); api('/api/projects').then(v => { projects = v; }).catch(() => {}); api('/api/people').then(v => { people = v; if (!person) { person = String(v.find(p => p.scope === 'household')?.id || ''); } }).catch(() => {}); });
     const catOf = (id) => cats.find(c => c.id === id);
     const projectOf = (id) => projects.find(p => p.id === id);
     const total = $derived((rows || []).reduce((a, r) => a + (r.amount || 0), 0));
@@ -52,8 +52,8 @@
     <input type="file" accept="image/*" hidden bind:this={photoInput} onchange={photo} />
     <button class="btn primary" onclick={() => { adding = true; }}>+ Gasto</button>
 </Head>
-{#if adding}<ExpenseForm categories={cats} {projects} onclose={() => { adding = false; }} />{/if}
-{#if editing}<ExpenseForm expense={editing} categories={cats} {projects} onclose={() => { editing = null; }} />{/if}
+{#if adding}<ExpenseForm categories={cats} {projects} {people} onclose={() => { adding = false; }} />{/if}
+{#if editing}<ExpenseForm expense={editing} categories={cats} {projects} {people} onclose={() => { editing = null; }} />{/if}
 
 {#if drafts.length}
     <section class="panel drafts">
@@ -83,6 +83,7 @@
     <header>
         <MonthPicker bind:value={month} />
         <span class="grow"></span>
+        <select class="flt" bind:value={person} aria-label="Persona">{#each people as p (p.id)}<option value={String(p.id)}>{p.name}</option>{/each}</select>
         <select class="flt" bind:value={category} aria-label="Categoría"><option value="">Todas las categorías</option>{#each cats as c (c.id)}<option value={String(c.id)}>{c.name}</option>{/each}</select>
         <input class="flt" type="search" placeholder="Buscar comercio o nota" bind:value={q} />
         <a class="btn ghost sm" href="/api/export.csv?month={month}" download>Exportar CSV</a>

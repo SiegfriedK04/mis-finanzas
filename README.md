@@ -2,14 +2,16 @@
 
 [![Pruebas y compilación](https://github.com/SiegfriedK04/mis-finanzas/actions/workflows/ci.yml/badge.svg)](https://github.com/SiegfriedK04/mis-finanzas/actions/workflows/ci.yml)
 
-Presupuesto, gastos, pagos fijos, listas de compra y proyectos familiares, en español y en dólares (Panamá). Los recibos que te llegan a
+Ingresos, presupuesto, gastos, pagos fijos, listas de compra y proyectos familiares, en español y en dólares (Panamá). Los recibos que te llegan a
 Gmail se convierten solos en gastos para revisar; lo demás lo anotas a mano en segundos.
 
 ## Qué hace
 
-- **Resumen**: cuánto llevas gastado en el mes contra tu presupuesto, lo que falta revisar, lo que vence en las
-  próximas 2 semanas y los últimos 6 meses.
-- **Gastos**: anótalos a mano (monto, dónde, categoría, cómo pagaste), con una **foto del recibo**, o deja que lleguen
+- **Resumen familiar**: separa ingresos esperados y recibidos, gastos presupuestados y reales, saldo actual y saldo
+  proyectado. Permite alternar entre Gabriel, Stephany y la vista consolidada Familia.
+- **Ingresos**: registra varias fuentes por persona y frecuencia, además de bonos, reembolsos u otros ingresos
+  puntuales. La aplicación conserva por separado lo esperado y lo que realmente entró.
+- **Gastos**: anótalos a mano (monto, dónde, categoría, persona, cómo pagaste), con una **foto del recibo**, o deja que lleguen
   de **Gmail**. Lo que llega solo queda **Por revisar** hasta que lo confirmas: nada cuenta dos veces ni mal. Se puede
   buscar, filtrar y **exportar a CSV** (Excel).
 - **Presupuesto**: un tope por categoría para todos los meses, o distinto solo para un mes. Crea tus categorías.

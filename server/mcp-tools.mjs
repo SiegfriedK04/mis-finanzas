@@ -18,6 +18,11 @@ export function createMcpTools(store) {
                 total: summary.total,
                 budget: summary.budget,
                 remaining: Math.round((summary.budget - summary.total) * 100) / 100,
+                incomes_expected: summary.incomesExpected,
+                incomes_received: summary.incomesReceived,
+                projected_balance: summary.projectedBalance,
+                real_balance: summary.realBalance,
+                unplanned_spending: summary.unplanned,
                 categories: summary.categories.map(({ name, budget, spent, count }) => ({ name, budget, spent, count })),
                 trend: summary.trend,
             };
