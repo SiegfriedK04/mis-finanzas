@@ -1,5 +1,15 @@
 # AI Development Log
 
+## 2026-12-10 — Flujo financiero unificado
+
+- Los salarios habituales se configuran una vez por integrante con monto por depósito y primera fecha; el calendario calcula las siguientes fechas cada 14 días.
+- Al llegar una fecha programada, el depósito se registra una sola vez y permanece en el historial de ingresos.
+- Gastos permite revisar movimientos semanales, mensuales o anuales y distingue pagos fijos realizados de gastos adicionales.
+- Los pagos pendientes se muestran como compromisos sin contarlos como gastos reales antes de ser pagados.
+- Presupuesto reúne ingresos, compromisos, planificación variable, movimientos reales y metas en un cálculo mensual común.
+- La eliminación de categorías utiliza un diálogo interno y conserva el historial asociado.
+- La verificación final aprobó 31 pruebas y la compilación de producción.
+
 ## 2026-12-10 — Personas, ingresos y balance familiar
 
 - Se extendió SQLite mediante migraciones aditivas; ningún gasto, presupuesto o proyecto anterior fue reemplazado.
