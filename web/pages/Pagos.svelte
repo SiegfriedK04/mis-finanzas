@@ -64,7 +64,7 @@
                 <label class="field">Cada cuánto<select bind:value={form.cadence}>{#each Object.entries(CADENCE) as [k, v] (k)}<option value={k}>{v}</option>{/each}</select></label>
                 <label class="field">Próximo pago<input type="date" bind:value={form.next_due} required /></label>
             </div>
-            <label class="field">Categoría<select bind:value={form.category_id}><option value="">{form.kind === 'subscription' ? 'Suscripciones' : 'Servicios de la casa'}</option>{#each cats as c (c.id)}<option value={c.id}>{c.icon} {c.name}</option>{/each}</select></label>
+            <label class="field">Categoría<select bind:value={form.category_id}><option value="">{form.kind === 'subscription' ? 'Suscripciones' : 'Servicios de la casa'}</option>{#each cats as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</select></label>
             <label class="field">Texto en el correo (opcional)<input bind:value={form.match} placeholder="naturgy" maxlength="80" />
                 <small class="muted">Cuando confirmes un recibo de Gmail que diga esto, el pago se marca solo.</small></label>
             <div class="row"><span class="grow"></span><button type="button" class="btn ghost" onclick={() => { form = null; }}>Cancelar</button><button class="btn primary">Guardar</button></div>

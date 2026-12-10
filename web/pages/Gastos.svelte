@@ -6,6 +6,7 @@
     import Head from '../components/Head.svelte';
     import MonthPicker from '../components/MonthPicker.svelte';
     import ExpenseForm from '../components/ExpenseForm.svelte';
+    import CategoryIcon from '../components/CategoryIcon.svelte';
 
     let month = $state(thisMonth()), category = $state(''), q = $state('');
     let rows = $state(null), drafts = $state([]), cats = $state([]), projects = $state([]), editing = $state(null), adding = $state(false), busy = $state(''), photoInput;
@@ -61,7 +62,7 @@
             {#each drafts as d (d.id)}
                 {@const c = catOf(d.category_id)}
                 <li>
-                    <span class="ic" style:--c={c?.color || '#888'}>{c?.icon || '•'}</span>
+                    <CategoryIcon name={c?.name || 'Otros'} color={c?.color || '#888'} />
                     <button class="grow txt" onclick={() => { editing = d; }}>
                         <b>{d.vendor || 'Sin nombre'}</b>
                         <small class="muted">{day(d.date)} · {SOURCE[d.source]} · {d.data?.summary || d.data?.subject || ''}</small>
@@ -82,7 +83,7 @@
     <header>
         <MonthPicker bind:value={month} />
         <span class="grow"></span>
-        <select class="flt" bind:value={category} aria-label="Categoría"><option value="">Todas las categorías</option>{#each cats as c (c.id)}<option value={String(c.id)}>{c.icon} {c.name}</option>{/each}</select>
+        <select class="flt" bind:value={category} aria-label="Categoría"><option value="">Todas las categorías</option>{#each cats as c (c.id)}<option value={String(c.id)}>{c.name}</option>{/each}</select>
         <input class="flt" type="search" placeholder="Buscar comercio o nota" bind:value={q} />
         <a class="btn ghost sm" href="/api/export.csv?month={month}" download>Exportar CSV</a>
     </header>
@@ -91,7 +92,7 @@
         {#each rows || [] as r (r.id)}
             {@const c = catOf(r.category_id)}
             <li>
-                <span class="ic" style:--c={c?.color || '#888'}>{c?.icon || '•'}</span>
+                <CategoryIcon name={c?.name || 'Otros'} color={c?.color || '#888'} />
                 <button class="grow txt" onclick={() => { editing = r; }}>
                     <b>{r.vendor || c?.name || 'Gasto'}</b>
                     <small class="muted">{day(r.date)} · {c?.name || 'Otros'}{r.project_id ? ` · ${projectOf(r.project_id)?.name || 'Proyecto'}` : ''}{r.method ? ` · ${r.method}` : ''}{r.note ? ` · ${r.note}` : ''}</small>
@@ -105,7 +106,6 @@
 
 <style>
     .drafts { margin-bottom: var(--gap); border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); }
-    .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--c) 16%, transparent); }
     .txt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; }
     .txt b { font-weight: 500; }
     .txt small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }

@@ -38,6 +38,9 @@ Base local: `http://127.0.0.1:4300/api`. Las respuestas normales usan JSON. Toda
 | POST | `/projects/:id/tasks` | Crear una tarea del proyecto. |
 | PATCH/DELETE | `/tasks/:id` | Actualizar estado/datos o borrar una tarea. |
 | GET | `/agenda?from=YYYY-MM-DD&to=YYYY-MM-DD` | Eventos y avisos internos del periodo. |
+| POST | `/agenda/events` | Crear un evento personal con fecha, hora, color y nota. |
+| PATCH | `/agenda/events/:type/:id` | Editar un evento personal o los datos comunes de una tarea, meta o pago. |
+| DELETE | `/agenda/events/event/:id` | Eliminar un evento personal. |
 
 ## Listas y pagos
 

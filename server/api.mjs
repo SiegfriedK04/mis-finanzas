@@ -184,6 +184,13 @@ export function createApp({ store, ai, assistant = null, devices = null, gmail, 
                 const from = url.searchParams.get('from') || '0000-01-01', to = url.searchParams.get('to') || '9999-12-31';
                 return send(res, 200, { events: store.agenda({ from, to }), alerts: store.alerts() });
             }
+            if (p === '/api/agenda/events' && m === 'POST') { return send(res, 200, { id: store.saveCalendarEvent(await readJson(req)) }); }
+            r = p.match(/^\/api\/agenda\/events\/(event|task|project|payment)\/(\d+)$/);
+            if (r && m === 'PATCH') { return send(res, 200, { id: store.updateAgendaEntry(r[1], r[2], await readJson(req)) }); }
+            if (r && m === 'DELETE') {
+                if (r[1] !== 'event') { throw new Error('Solo los eventos personales se eliminan desde la agenda'); }
+                store.deleteCalendarEvent(r[2]); return send(res, 200, { ok: true });
+            }
 
             /* -- local financial assistant -- */
             if (p === '/api/assistant/status' && m === 'GET') { return send(res, 200, assistant ? await assistant.status() : { ok: false, detail: 'Asistente no disponible' }); }

@@ -18,5 +18,7 @@
 | UX-14 | Como usuario quiero controles visuales coherentes para reconocer rápidamente cada acción. | Iconos Lucide, tema y salida discretos, sin símbolos improvisados. | Implementada |
 | HU-15 | Como usuario quiero consultar mis finanzas con un asistente local para comprender los datos sin compartirlos con la nube. | Ollama local, contexto calculado, salida estructurada y acceso de solo lectura. | Implementada |
 | HU-16 | Como usuario quiero controlar los equipos del hogar desde la aplicación para centralizar acciones cotidianas. | Home Assistant, puente Alexa, token cifrado y confirmación previa. | Implementada |
+| HU-17 | Como usuario quiero gestionar eventos desde el calendario para organizar compromisos sin cambiar de sección. | Crear eventos por día y editar eventos, tareas, metas o pagos desde la agenda. | Implementada |
+| UX-18 | Como usuario quiero categorías visualmente coherentes para reconocerlas sin depender de emojis. | Iconos Lucide automáticos y color configurable. | Implementada |
 
 Los issues de GitHub registran el trabajo de corrección, documentación e integración realizado desde la auditoría final. No se inventan issues retrospectivos para aparentar actividad anterior.

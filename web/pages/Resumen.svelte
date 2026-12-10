@@ -6,6 +6,7 @@
     import Head from '../components/Head.svelte';
     import MonthPicker from '../components/MonthPicker.svelte';
     import ExpenseForm from '../components/ExpenseForm.svelte';
+    import CategoryIcon from '../components/CategoryIcon.svelte';
 
     let month = $state(thisMonth()), s = $state(null), err = $state(''), adding = $state(false), cats = $state([]), projects = $state([]);
     $effect(() => { ui.refresh; const m = month; api(`/api/summary?month=${m}`).then(v => { s = v; err = ''; }).catch(e => { err = e.message; }); });
@@ -59,7 +60,7 @@
             <ul class="list">
                 {#each used as c (c.id)}
                     <li class="cat">
-                        <span class="ic" style:--c={c.color}>{c.icon}</span>
+                        <CategoryIcon name={c.name} color={c.color} />
                         <div class="grow">
                             <div class="row"><span class="grow">{c.name}</span><b class="num">{money(c.spent)}</b>{#if c.budget}<span class="muted small num">/ {money(c.budget)}</span>{/if}</div>
                             {#if c.budget}<div class="bar {tone(c.spent, c.budget)}"><i style="width:{pct(c.spent, c.budget)}%"></i></div>{/if}
@@ -107,7 +108,6 @@
     .cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
     .side { display: flex; flex-direction: column; gap: var(--gap); }
     @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
-    .cat .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--c) 16%, transparent); }
     .cat .grow { display: flex; flex-direction: column; gap: 6px; }
     .trend { display: flex; align-items: flex-end; gap: 10px; height: 140px; }
     .tb { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; }

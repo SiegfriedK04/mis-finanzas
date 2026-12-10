@@ -84,6 +84,14 @@
 - Toda acción directa o comando Alexa requiere una confirmación visible.
 - Las credenciales y el código MFA de Amazon se gestionan únicamente dentro de Home Assistant.
 
+## AC-13 - Agenda interactiva e iconografía
+
+- Seleccionar un día muestra todos sus eventos y permite crear uno nuevo con fecha, hora, nota y color.
+- Un evento personal puede editarse o eliminarse desde la agenda.
+- Las tareas, metas y pagos permiten modificar nombre, fecha y nota desde el calendario y reflejan el cambio en su origen.
+- Todas las solicitudes de eliminación conservan la validación JSON y de origen de la API.
+- Las categorías se representan mediante iconos Lucide derivados de su nombre, sin emojis en formularios o listados.
+
 ## Criterio de salida
 
 Un cambio puede integrarse cuando `npm test` y `npm run build` terminan correctamente y el PR explica el impacto y las verificaciones realizadas.
