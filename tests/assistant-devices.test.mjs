@@ -29,6 +29,20 @@ test('Ollama assistant receives calculated context and validates structured answ
     assert.equal(calls.length, 2);
 });
 
+test('assistant prepares and confirms today payments without Ollama', async () => {
+    const store = openStore(':memory:'), today = new Date().toLocaleDateString('en-CA');
+    store.saveRecurring({ kind: 'bill', name: 'Agua', amount: 25, cadence: 'monthly', next_due: today });
+    store.saveRecurring({ kind: 'bill', name: 'Internet', amount: 60, cadence: 'monthly', next_due: today });
+    const assistant = createOllamaAssistant({ store, fetchImpl: async () => { throw new Error('Ollama apagado'); } });
+    const preview = await assistant.ask({ question: 'Marca todos los pagos de hoy como pagados.', month: today.slice(0, 7) });
+    assert.equal(preview.model, 'Acción local');
+    assert.equal(preview.action.count, 2);
+    assert.equal(preview.action.total, 85);
+    const result = store.payRecurringToday();
+    assert.equal(result.count, 2);
+    assert.equal(store.expenses({ month: today.slice(0, 7) }).filter(x => x.source === 'recurring').length, 2);
+});
+
 test('Home Assistant keeps its token sealed, lists devices and requires confirmation', async () => {
     const store = openStore(':memory:'), calls = [];
     const fetchImpl = async (url, options = {}) => {

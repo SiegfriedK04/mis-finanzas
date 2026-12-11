@@ -70,7 +70,7 @@
 <div class="kpis"><div class="panel kpi"><small>GASTADO EN EL PERÍODO</small><b>{money(total)}</b></div><div class="panel kpi"><small>PAGOS FIJOS PAGADOS</small><b>{money(fixedTotal)}</b></div><div class="panel kpi"><small>GASTOS ADICIONALES</small><b>{money(extraTotal)}</b></div>{#if period==='month'}<div class="panel kpi"><small>FIJOS AÚN PENDIENTES</small><b>{money(summary?.scheduledRecurring||0)}</b></div>{/if}</div>
 
 {#if period==='month' && summary?.scheduledPayments?.length}
-    <section class="panel pending"><header><h2 class="grow">Próximos pagos fijos</h2><span class="muted small">Son compromisos; pasarán al historial cuando se marquen como pagados.</span></header><ul class="list">{#each summary.scheduledPayments as p (p.id+p.due)}<li><div class="grow"><b>{p.name}</b><small class="muted">{day(p.due)} · {p.person_name}</small></div><span class="chip">Pendiente</span><b class="num">{money(p.amount)}</b></li>{/each}</ul></section>
+    <section class="panel pending"><header><h2 class="grow">Pagos fijos por realizar</h2><span class="muted small">Son compromisos; pasarán al historial cuando se marquen como pagados.</span></header><ul class="list">{#each summary.scheduledPayments as p (p.id+p.due)}<li><div class="grow"><b>{p.name}</b><small class="muted">{day(p.due)} · {p.person_name}</small></div><span class="chip">Pendiente</span><b class="num">{money(p.amount)}</b></li>{/each}</ul></section>
 {/if}
 
 {#if drafts.length}
@@ -128,6 +128,7 @@
     .kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--gap); margin-bottom:var(--gap); } .kpi { display:flex; flex-direction:column; gap:5px; } .kpi b { font-size:24px; } .pending { margin-bottom:var(--gap); }
     .drafts { margin-bottom: var(--gap); border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); }
     .txt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; }
+    .list li>.grow { display:flex; flex-direction:column; gap:4px; }
     .txt b { font-weight: 500; }
     .txt small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
     .amt { min-width: 90px; text-align: right; }
