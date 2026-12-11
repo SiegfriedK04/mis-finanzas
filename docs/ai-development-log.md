@@ -1,5 +1,14 @@
 # AI Development Log
 
+## 2026-12-10 — Correcciones de operación diaria
+
+- Eliminar un depósito programado crea una excepción persistente, actualiza el ingreso previsto y evita que el registro reaparezca.
+- Ingresos muestra fuentes antiguas o asignadas a Familia para permitir su desactivación explícita.
+- El asistente reconoce la orden de registrar los pagos de hoy sin depender de Ollama y solicita confirmación antes de modificar movimientos.
+- La Agenda incorporó colores distintos por tipo y una alerta roja para elementos importantes o vencidos.
+- Se ajustaron espaciados y nombres para diferenciar claramente dinero por recibir de compromisos por pagar.
+- La verificación final aprobó 32 pruebas y la compilación de producción.
+
 ## 2026-12-10 — Flujo financiero unificado
 
 - Los salarios habituales se configuran una vez por integrante con monto por depósito y primera fecha; el calendario calcula las siguientes fechas cada 14 días.

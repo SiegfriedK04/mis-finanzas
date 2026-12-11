@@ -99,6 +99,7 @@
     .kpi { display:flex; flex-direction:column; gap:5px; } .kpi b { font-size:25px; } .kpi.emphasis { background:color-mix(in srgb,var(--accent) 10%,var(--surface)); }
     .equation { display:flex; align-items:center; justify-content:center; gap:20px; margin-bottom:var(--gap); } .equation div { display:flex; flex-direction:column; gap:4px; } .equation span { color:var(--ink-3); font-size:21px; } .equation .result b { color:var(--accent); font-size:21px; }
     .commitments { margin-bottom:var(--gap); }
+    .commitments .list li>.grow { display:flex; flex-direction:column; gap:4px; }
     .info { display: flex; flex-direction: column; gap: 6px; }
     .info b { font-weight: 500; }
     .amt { width: 130px !important; }

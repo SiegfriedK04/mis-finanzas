@@ -65,6 +65,8 @@ export function openStore(file) {
         CREATE TABLE IF NOT EXISTS income_entry (id INTEGER PRIMARY KEY, source_id INTEGER REFERENCES income_source(id) ON DELETE SET NULL,
             person_id INTEGER NOT NULL REFERENCES person(id), name TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, note TEXT, created INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS income_entry_date ON income_entry(date, person_id);
+        CREATE TABLE IF NOT EXISTS income_exception (source_id INTEGER NOT NULL REFERENCES income_source(id) ON DELETE CASCADE, date TEXT NOT NULL,
+            created INTEGER NOT NULL, PRIMARY KEY (source_id, date));
         CREATE TABLE IF NOT EXISTS mail_seen (msg_id TEXT PRIMARY KEY, ts INTEGER NOT NULL, result TEXT);
         CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT);`);
     // Existing installations gain the optional project link without replacing their database.
@@ -177,7 +179,8 @@ export function openStore(file) {
             let due = source.start_date, guard = 0;
             while (due < from && guard++ < 2000) { due = advance(due, source.cadence); }
             while (due <= to && guard++ < 2000) {
-                result.push({ ...source, due });
+                const excluded = db.prepare('SELECT 1 FROM income_exception WHERE source_id=? AND date=?').get(source.id, due);
+                if (!excluded) { result.push({ ...source, due }); }
                 due = advance(due, source.cadence);
             }
         }
@@ -191,7 +194,8 @@ export function openStore(file) {
             let due = source.start_date, guard = 0;
             while (due <= until && guard++ < 2000) {
                 const exists = db.prepare('SELECT 1 FROM income_entry WHERE source_id=? AND date=?').get(source.id, due);
-                if (!exists) {
+                const excluded = db.prepare('SELECT 1 FROM income_exception WHERE source_id=? AND date=?').get(source.id, due);
+                if (!exists && !excluded) {
                     db.prepare('INSERT INTO income_entry (source_id, person_id, name, amount, date, note, created) VALUES (?, ?, ?, ?, ?, ?, ?)')
                         .run(source.id, source.person_id, source.name, source.amount, due, 'Depósito bisemanal programado', now());
                     added++;
@@ -208,21 +212,17 @@ export function openStore(file) {
         if (person_id && Number(person_id) !== householdId()) { where.push('i.person_id=?'); args.push(Number(person_id)); }
         return db.prepare(`SELECT i.*, p.name person_name, p.color person_color FROM income_entry i JOIN person p ON p.id=i.person_id ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY i.date DESC, i.id DESC`).all(...args);
     }
-    const deleteIncome = (id) => db.prepare('DELETE FROM income_entry WHERE id=?').run(Number(id));
+    function deleteIncome(id) {
+        const entry = db.prepare('SELECT * FROM income_entry WHERE id=?').get(Number(id));
+        if (!entry) { return; }
+        if (entry.source_id) {
+            db.prepare('INSERT OR IGNORE INTO income_exception (source_id,date,created) VALUES (?,?,?)').run(entry.source_id, entry.date, now());
+        }
+        db.prepare('DELETE FROM income_entry WHERE id=?').run(entry.id);
+    }
     function expectedIncome(month, person_id = null) {
-        const [year, mon] = month.split('-').map(Number), start = new Date(year, mon - 1, 1), end = new Date(year, mon, 0);
-        return round2(incomeSources().filter(s => !person_id || Number(person_id) === householdId() || s.person_id === Number(person_id)).reduce((sum, s) => {
-            const first = new Date(`${s.start_date}T12:00:00`);
-            if (first > end) { return sum; }
-            if (s.cadence === 'weekly' || s.cadence === 'biweekly') {
-                const step = s.cadence === 'weekly' ? 7 : 14; let d = first, count = 0;
-                while (d < start) { d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + step); }
-                while (d <= end) { count++; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + step); }
-                return sum + s.amount * count;
-            }
-            const gap = (year - first.getFullYear()) * 12 + (mon - 1 - first.getMonth()), interval = { monthly: 1, quarterly: 3, semiannual: 6, yearly: 12 }[s.cadence] || 1;
-            return sum + (gap >= 0 && gap % interval === 0 ? s.amount : 0);
-        }, 0));
+        const [year, mon] = month.split('-').map(Number), endDay = new Date(year, mon, 0).getDate();
+        return round2(incomeSchedule({ from: `${month}-01`, to: `${month}-${String(endDay).padStart(2, '0')}`, person_id }).reduce((sum, s) => sum + s.amount, 0));
     }
 
     /* ---------- expenses ---------- */
@@ -441,6 +441,11 @@ export function openStore(file) {
             return eid;
         });
     }
+    function payRecurringToday() {
+        const due = recurring().filter(r => r.next_due === today() && r.amount > 0);
+        const paid = due.map(r => ({ id: r.id, name: r.name, amount: r.amount, expense_id: payRecurring(r.id, { amount: r.amount, date: today() }) }));
+        return { date: today(), count: paid.length, total: round2(paid.reduce((sum, r) => sum + (r.amount || 0), 0)), payments: paid };
+    }
     // a confirmed email receipt that is one of these payments moves its due date on by itself
     function markRecurringPaid(e) {
         const hay = `${e.vendor || ''} ${e.data?.summary || ''} ${e.data?.subject || ''}`.toLowerCase();
@@ -609,6 +614,6 @@ export function openStore(file) {
     return { db, getSetting, setSetting, categories, categoryByName, saveCategory, archiveCategory, people, savePerson, archivePerson, incomeSources, saveIncomeSource, stopIncomeSource,
         addIncome, incomes, deleteIncome, expectedIncome, incomeSchedule, syncDueIncomes, addExpense, getExpense, updateExpense, deleteExpense, expenses, drafts,
         possibleDuplicate, setBudget, summary, lists, addList, updateList, renameList, deleteList, addItem, updateItem, deleteItem, clearDone, resetList, duplicateList, checkout, recurring, saveRecurring,
-        stopRecurring, resumeRecurring, payRecurring, markRecurringPaid, projects, getProject, saveProject, archiveProject, addContribution, deleteContribution, saveTask, deleteTask,
+        stopRecurring, resumeRecurring, payRecurring, payRecurringToday, markRecurringPaid, projects, getProject, saveProject, archiveProject, addContribution, deleteContribution, saveTask, deleteTask,
         saveCalendarEvent, updateAgendaEntry, deleteCalendarEvent, agenda, alerts, seen, markSeen };
 }

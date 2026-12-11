@@ -59,7 +59,7 @@
             <small class="muted">{s.drafts ? 'Recibos de Gmail o fotos esperando tu OK' : 'Nada pendiente'}</small>
         </a>
         <a class="panel kpi" href="#pagos">
-            <span class="eyebrow">Próximos pagos</span><b class="num">{money(s.upcoming.reduce((a, r) => a + (r.amount || 0), 0))}</b>
+            <span class="eyebrow">Pagos fijos pendientes</span><b class="num">{money(s.upcoming.reduce((a, r) => a + (r.amount || 0), 0))}</b>
             <small class="muted">{s.upcoming.length ? `${s.upcoming.length} en las próximas 2 semanas` : 'Nada en 2 semanas'}</small>
         </a>
         <a class="panel kpi" href="#agenda">

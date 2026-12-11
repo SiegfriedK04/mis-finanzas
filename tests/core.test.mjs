@@ -70,6 +70,12 @@ test('biweekly income is registered once and appears every 14 days in the agenda
     const scheduled = s.agenda({ from: '2026-12-01', to: '2027-01-05' }).filter(x => x.type === 'income');
     assert.deepEqual(scheduled.map(x => x.date), ['2026-12-03', '2026-12-17', '2026-12-31']);
     assert.ok(scheduled.every(x => x.amount === 600));
+    const first = s.incomes({ month: '2026-12', person_id: gabriel.id }).find(x => x.date === '2026-12-03');
+    s.deleteIncome(first.id);
+    s.syncDueIncomes('2026-12-20', source);
+    assert.deepEqual(s.incomes({ month: '2026-12', person_id: gabriel.id }).filter(x => x.source_id === source).map(x => x.date), ['2026-12-17']);
+    assert.equal(s.expectedIncome('2026-12', gabriel.id), 1200);
+    assert.deepEqual(s.agenda({ from: '2026-12-01', to: '2027-01-05' }).filter(x => x.type === 'income').map(x => x.date), ['2026-12-17', '2026-12-31']);
 });
 
 test('personal budgets, pending recurring expenses and goal savings adjust availability', () => {

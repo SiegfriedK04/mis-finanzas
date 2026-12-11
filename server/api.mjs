@@ -213,6 +213,7 @@ export function createApp({ store, ai, assistant = null, devices = null, gmail, 
             if (p === '/api/assistant/status' && m === 'GET') { return send(res, 200, assistant ? await assistant.status() : { ok: false, detail: 'Asistente no disponible' }); }
             if (p === '/api/assistant/model' && m === 'POST') { if (!assistant) { throw new Error('Asistente no disponible'); } return send(res, 200, await assistant.configure((await readJson(req)).model)); }
             if (p === '/api/assistant/ask' && m === 'POST') { if (!assistant) { throw new Error('Asistente no disponible'); } return send(res, 200, await assistant.ask(await readJson(req))); }
+            if (p === '/api/assistant/actions/pay-today' && m === 'POST') { return send(res, 200, store.payRecurringToday()); }
 
             /* -- Home Assistant and Alexa bridge -- */
             if (p === '/api/devices/status' && m === 'GET') { return send(res, 200, devices ? await devices.status() : { ok: false, connected: false, detail: 'Integración no disponible' }); }

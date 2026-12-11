@@ -4,6 +4,7 @@
 
 ### Agregado
 
+- Acción local confirmable para registrar todos los pagos fijos con vencimiento hoy, disponible incluso cuando Ollama está apagado.
 - Ingresos habituales bisemanales configurables una sola vez, con depósitos automáticos cada 14 días y fechas visibles en la agenda.
 - Consulta de gastos por semana, mes o año, separando pagos fijos realizados, compromisos pendientes y gastos adicionales.
 - Presupuesto mensual integrado con ingresos, pagos fijos, planificación variable, gastos reales y reservas de metas.
@@ -35,6 +36,11 @@
 
 ### Corregido
 
+- Los depósitos bisemanales eliminados se excluyen del total previsto y no vuelven a crearse automáticamente.
+- Fuentes habituales anteriores quedan visibles y pueden desactivarse desde Ingresos.
+- Colores semánticos en Agenda: ingresos verdes, pagos pendientes amarillos, eventos azules y elementos importantes o vencidos rojos.
+- Separación visual entre títulos y detalles en Ingresos, Gastos y Presupuesto.
+- Etiquetas ambiguas de “próximos pagos” reemplazadas por “pagos fijos pendientes” o “por realizar”.
 - Eliminación de categorías mediante un diálogo propio de la aplicación en lugar de la confirmación nativa del navegador.
 - Pagos fijos visibles inmediatamente como dinero comprometido en Gastos y Presupuesto.
 - Ejecución de pruebas en Windows y versiones actuales de Node.js.
