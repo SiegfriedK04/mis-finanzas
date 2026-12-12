@@ -1,6 +1,7 @@
+import { preferences } from './profile.svelte.js';
 // Panamá: dólares (el Balboa vale lo mismo), punto decimal y coma de miles
 const nf = new Intl.NumberFormat('es-PA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const money = (n) => n == null || !Number.isFinite(Number(n)) ? '—' : `${Number(n) < 0 ? '−' : ''}$${nf.format(Math.abs(Number(n)))}`;
+export const money = (n) => preferences.values.hideMoney ? '••••' : n == null || !Number.isFinite(Number(n)) ? '—' : `${Number(n) < 0 ? '−' : ''}$${nf.format(Math.abs(Number(n)))}`;
 export const today = () => new Date().toLocaleDateString('en-CA');
 export const thisMonth = () => today().slice(0, 7);
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];

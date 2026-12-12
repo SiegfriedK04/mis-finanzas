@@ -1,6 +1,6 @@
 {
-  "name": "Mis Finanzas",
-  "short_name": "Finanzas",
+  "name": "Casita Hub",
+  "short_name": "Casita Hub",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#060708",

@@ -1,0 +1,13 @@
+{
+  "id": "com.casita.hub.launcher",
+  "version": "1.3.0",
+  "vendor": "Casita Hub",
+  "type": "web",
+  "main": "index.html",
+  "title": "Casita Hub",
+  "icon": "icon.png",
+  "largeIcon": "large-icon.png",
+  "requiredACG": [
+    "application.launcher"
+  ]
+}

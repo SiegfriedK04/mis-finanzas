@@ -1,19 +1,25 @@
 <script>
-    import { api, post, patch, del, toast, changed, ui } from '../lib/api.svelte.js';
+    import { ledger,detailed,changeView } from '../lib/profile.svelte.js';
+    import { session, api, post, patch, del, toast, changed, ui } from '../lib/api.svelte.js';
     import { money, thisMonth, monthName, today, day } from '../lib/fmt.js';
     import { Pencil, Plus, Trash2, CalendarDays } from '@lucide/svelte';
     import Head from '../components/Head.svelte';
     import MonthPicker from '../components/MonthPicker.svelte';
 
-    let month = $state(thisMonth()), people = $state([]), sources = $state([]), entries = $state([]), summary = $state(null), personSummary = $state({});
+    let month=$derived(ledger.month);
+    let people = $state([]), sources = $state([]), entries = $state([]), summary = $state(null), personSummary = $state({});
     let sourceForm = $state(null), extraForm = $state(null), busy = $state(false);
     const members = $derived(people.filter(p => p.scope !== 'household'));
     const extraSources = $derived(sources.filter(source => !members.some(person => sourceFor(person.id)?.id === source.id)));
 
+    let version=0;
     async function load() {
+        const current=++version;
         const [p, s, e, balance] = await Promise.all([api('/api/people'), api('/api/income-sources'), api(`/api/incomes?month=${month}`), api(`/api/summary?month=${month}`)]);
+        if(version!==current)return;
         people = p; sources = s; entries = e; summary = balance;
         const pairs = await Promise.all(p.filter(x => x.scope !== 'household').map(async x => [x.id, await api(`/api/summary?month=${month}&person=${x.id}`)]));
+        if(version!==current)return;
         personSummary = Object.fromEntries(pairs);
     }
     $effect(() => { ui.refresh; month; load().catch(e => toast(e.message, true)); });
@@ -34,7 +40,7 @@
     }
     function openExtra() {
         const family = people.find(p => p.scope === 'household');
-        extraForm = { name: '', amount: '', person_id: members[0]?.id || family?.id || '', date: today(), note: '' };
+        extraForm = { name: '', amount: '', person_id: session.personId || family?.id || '', date: today(), note: '' };
     }
     async function saveExtra(e) {
         e.preventDefault(); busy = true;
@@ -55,14 +61,14 @@
     }
 </script>
 
-<Head title="Ingresos" eyebrow="Configura cada salario una sola vez; los depósitos se programan cada 14 días">
-    <MonthPicker bind:value={month} />
+<Head title="Ingresos" eyebrow="Salarios e ingresos adicionales">
+    <MonthPicker bind:value={ledger.month} />
     <button class="btn primary" onclick={openExtra}><Plus size={16}/>Ingreso adicional</button>
 </Head>
 
 {#if summary}
     <section class="panel family-card">
-        <div><span class="eyebrow">INGRESO FAMILIAR PREVISTO · {monthName(month)}</span><strong>{money(summary.incomesExpected)}</strong><small class="muted">Suma de los depósitos bisemanales programados para el hogar</small></div>
+        <div><span class="eyebrow">INGRESO FAMILIAR PREVISTO · {monthName(month)}</span><strong>{money(summary.incomesExpected)}</strong><small class="muted">Depósitos previstos y {money(summary.extraIncome)} en ingresos adicionales</small></div>
         <div class="family-metrics"><span><small>Recibido</small><b>{money(summary.incomesReceived)}</b></span><span><small>Pendiente</small><b>{money(Math.max(0, summary.incomesExpected-summary.incomesReceived))}</b></span></div>
     </section>
 {/if}
@@ -76,7 +82,7 @@
             <div class="member-amount"><small>Previsto este mes</small><b>{money(balance?.incomesExpected || 0)}</b></div>
             {#if source}
                 <div class="source-details"><span><small>Por depósito</small><b>{money(source.amount)}</b></span><span><small>Próximo depósito</small><b>{day(source.next_due)}</b></span></div>
-                <p class="schedule"><CalendarDays size={15}/>Cada 14 días desde {day(source.start_date)}. Las fechas aparecen automáticamente en la agenda.</p>
+                {#if detailed()}<p class="schedule"><CalendarDays size={15}/>Cada 14 días desde {day(source.start_date)}. Las fechas aparecen automáticamente en la agenda.</p>{/if}
             {:else}
                 <button class="btn setup" onclick={() => configure(person)}>Configurar ingreso bisemanal</button>
             {/if}
@@ -91,11 +97,12 @@
 {/if}
 
 <section class="panel history">
+     {#if !detailed()&&entries.length>5}<button class="btn ghost" onclick={()=>changeView(true)}>Ver los {entries.length} ingresos</button>{/if}
     <header><h2 class="grow">Ingresos recibidos en {monthName(month)}</h2><span class="muted small">Los depósitos habituales se registran al llegar su fecha.</span></header>
     {#if !entries.length}<p class="empty">Todavía no hay ingresos registrados para este período.</p>{/if}
     <ul class="list">
-        {#each entries as entry (entry.id)}
-            <li><span class="dot" style={`background:${entry.person_color}`}></span><div class="grow"><b>{entry.name}</b><small class="muted">{day(entry.date)} · {entry.person_name}{entry.note ? ` · ${entry.note}` : ''}</small></div><b class="num good">+{money(entry.amount)}</b><button class="icon" aria-label="Eliminar ingreso" title="Eliminar ingreso" onclick={() => removeEntry(entry.id)}><Trash2 size={16}/></button></li>
+        {#each (detailed()?entries:entries.slice(0,5)) as entry (entry.id)}
+            <li><span class="dot" style={`background:${entry.person_color}`}></span><div class="grow"><b>{entry.name}</b><small class="muted">{day(entry.date)} · {entry.person_name}{detailed() && entry.note ? ` · ${entry.note}` : ''}</small></div><b class="num good">+{money(entry.amount)}</b><button class="icon" aria-label="Eliminar ingreso" title="Eliminar ingreso" onclick={() => removeEntry(entry.id)}><Trash2 size={16}/></button></li>
         {/each}
     </ul>
 </section>
@@ -136,5 +143,25 @@
     .icon { border:0; background:transparent; color:var(--ink-3); padding:7px; cursor:pointer; display:flex; align-items:center; } .icon:hover { color:var(--accent); }
     dialog[open] { position:fixed; inset:0; margin:auto; z-index:40; box-shadow:0 0 0 100vmax rgba(0,0,0,.45); }
     .modal { display:flex; flex-direction:column; gap:13px; min-width:min(480px,85vw); }
-    @media(max-width:760px){ .family-card{align-items:flex-start;flex-direction:column;gap:22px}.member-grid{grid-template-columns:1fr}.family-metrics{width:100%;justify-content:space-between} }
+    @media(max-width:760px){
+        .family-card{align-items:flex-start; flex-direction:column; justify-content:space-between; gap:20px; min-height:286px; padding:22px;}
+        .family-card > div:first-child { width:100%; min-height:150px; }
+        .family-card strong { font-size:clamp(38px,12vw,52px); line-height:1.08; font-variant-numeric:tabular-nums; }
+        .family-card .eyebrow { display:block; min-height:36px; line-height:1.55; }
+        .member-grid{grid-template-columns:1fr}
+        .member-card { min-height:286px; }
+        .member-card header { flex-wrap:nowrap; }
+        .member-amount b { font-variant-numeric:tabular-nums; }
+        .family-metrics{width:100%;justify-content:space-between; gap:16px}
+        .family-metrics span { min-width:0; }
+        .history > header,.old-sources > header { display:block; }
+        .history > header h2,.old-sources > header h2 { line-height:1.3; margin-bottom:5px; }
+        .history .list > li { display:grid; grid-template-columns:14px minmax(0,1fr) auto 36px; align-items:center; gap:9px; }
+        .history .num { white-space:nowrap; }
+    }
+    @media(max-width:390px){
+        .history .list > li { grid-template-columns:12px minmax(0,1fr) 34px; }
+        .history .num { grid-column:2; justify-self:start; }
+        .history .icon { grid-column:3; grid-row:1 / span 2; }
+    }
 </style>

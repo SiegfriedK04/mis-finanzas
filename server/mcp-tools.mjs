@@ -27,8 +27,10 @@ export function createMcpTools(store) {
                 scheduled_recurring: summary.scheduledRecurring,
                 goal_commitment: summary.goalCommitment,
                 goal_saved: summary.goalSaved,
-                adjusted_available: summary.adjustedProjectedBalance,
-                categories: summary.categories.map(({ name, budget, spent, count }) => ({ name, budget, spent, count })),
+                cash_committed: summary.cashCommitted,
+                adjusted_available: summary.cashAvailable,
+                categories: summary.categories.map(({ name, spent, count }) => ({ name, spent, count,
+                    share_of_income: summary.incomesExpected ? Math.round(spent / summary.incomesExpected * 10000) / 100 : 0 })),
                 trend: summary.trend,
             };
         },
