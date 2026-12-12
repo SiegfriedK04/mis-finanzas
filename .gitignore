@@ -6,3 +6,11 @@ dist/
 .env
 .DS_Store
 Thumbs.db
+
+# Archivos locales y paquetes generados del launcher webOS
+tv-launcher/sdk/
+tv-launcher/build/
+tv-launcher/packages/
+tv-launcher/personal-config.json
+
+tv-launcher/build-gallery-*.json

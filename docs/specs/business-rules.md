@@ -55,13 +55,13 @@
 
 ## Hogar y dispositivos
 
-1. Home Assistant es el único punto de integración con los dispositivos y Alexa.
+1. LG ThinQ es el primer conector directo para dispositivos domésticos compatibles.
 2. El token se cifra con AES-256-GCM y nunca se incluye en respuestas HTTP.
-3. Solo se exponen entidades de dominios permitidos y acciones predefinidas.
-4. El usuario debe confirmar cada cambio antes de que el servidor invoque el servicio correspondiente.
-5. Los comandos Alexa se limitan a 180 caracteres y se envían al dispositivo seleccionado.
-6. Home Assistant solo puede configurarse mediante una dirección local, una IP de Tailscale o una URL HTTPS `ts.net`.
-7. No se admite Tailscale Funnel, reenvío de puertos ni una dirección pública arbitraria.
+3. Solo se exponen controles que el perfil oficial del modelo marque como escribibles.
+4. El servidor vuelve a validar el dispositivo, el rango y las opciones antes de enviar una acción.
+5. Las acciones destructivas, como apagar un equipo, requieren confirmación; los controles repetitivos de volumen se ejecutan desde la ficha del televisor.
+6. Los televisores se identifican por su dirección local para evitar registros duplicados cuando anuncian más de un identificador SSDP.
+7. El emparejamiento, el control y el lanzador webOS funcionan únicamente en la red local y no abren puertos de entrada.
 
 ## Agenda
 

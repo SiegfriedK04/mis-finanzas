@@ -4,6 +4,11 @@
 
 ### Agregado
 
+- Inicio automático de Ollama, consultas locales de vencimientos, dictado por voz y acciones confirmables para registrar gastos, completar tareas, pagar compromisos y controlar dispositivos compatibles.
+- Presupuesto rediseñado como balance mensual familiar, con distribución visual y filtros por persona, mes, categoría y tipo de movimiento; se retiró la edición de límites por categoría de la experiencia principal.
+
+- Conexión directa con la API oficial de LG ThinQ, detección de equipos, lectura de estados y controles validados por el perfil de cada modelo.
+- Descubrimiento local de televisores LG webOS sin duplicados, ficha independiente por equipo, control de volumen y apagado, lanzador de aplicaciones y envío de enlaces.
 - Acción local confirmable para registrar todos los pagos fijos con vencimiento hoy, disponible incluso cuando Ollama está apagado.
 - Ingresos habituales bisemanales configurables una sola vez, con depósitos automáticos cada 14 días y fechas visibles en la agenda.
 - Consulta de gastos por semana, mes o año, separando pagos fijos realizados, compromisos pendientes y gastos adicionales.

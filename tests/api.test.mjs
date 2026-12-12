@@ -4,12 +4,12 @@ import { createServer } from 'node:http';
 import { openStore } from '../server/db.mjs';
 import { createApp } from '../server/api.mjs';
 
-async function boot({ mails = [] } = {}) {
+async function boot({ mails = [], env = {} } = {}) {
     const store = openStore(':memory:');
     const asked = [];
     const ai = { name: 'Fake', ask: async ({ input }) => { asked.push(input); return { is_receipt: true, kind: 'groceries', vendor: 'Super 99', date: '2026-11-20', total: 42.1, currency: 'USD', items: [], summary: 'Compra' }; }, status: async () => ({ ok: true }) };
     const gmail = { testGmail: async () => ({ ok: true }), fetchReceiptEmails: async (_cfg, { seen }) => mails.filter(m => !seen(m.msgId)) };
-    const app = createApp({ store, ai, gmail, pdfText: async () => '', env: { APP_SECRET: 'test-secret' }, log: { error() {} } });
+    const app = createApp({ store, ai, gmail, pdfText: async () => '', env: { APP_SECRET: 'test-secret', ...env }, log: { error() {} } });
     const srv = createServer((req, res) => app.handle(req, res));
     await new Promise(r => srv.listen(0, '127.0.0.1', r));
     const base = `http://127.0.0.1:${srv.address().port}`;
@@ -35,6 +35,19 @@ test('first visit creates the account; everything else needs a session', async (
         assert.equal((await t.call('/api/summary')).status, 401);
         assert.equal((await t.call('/api/auth/login', { method: 'POST', body: { user: 'gabriel', password: 'mal' } })).status, 400);
         assert.equal((await t.call('/api/auth/login', { method: 'POST', body: { user: 'gabriel', password: 'una-clave-larga' } })).status, 200);
+    } finally { t.close(); }
+});
+
+test('Tailscale grants automatic access only to the configured owner through loopback', async () => {
+    const t = await boot({ env: { TAILSCALE_USER: 'owner@example.com' } });
+    try {
+        await t.call('/api/auth/setup', { method: 'POST', body: { user: 'gabriel', password: 'una-clave-larga' } });
+        await t.call('/api/auth/logout', { method: 'POST', body: {} });
+        assert.equal((await t.call('/api/summary', { headers: { 'Tailscale-User-Login': 'intruso@example.com' } })).status, 401);
+        const state = await t.call('/api/auth/state', { headers: { 'Tailscale-User-Login': 'owner@example.com' } });
+        assert.equal(state.body.signedIn, true);
+        assert.equal(state.body.provider, 'tailscale');
+        assert.equal((await t.call('/api/summary', { headers: { 'Tailscale-User-Login': 'owner@example.com' } })).status, 200);
     } finally { t.close(); }
 });
 
@@ -119,5 +132,21 @@ test('Gmail sync: AI-read receipts wait as drafts, the same email is read once, 
         const c = await t.call(`/api/expenses/${drafts[0].id}`, { method: 'PATCH', body: { status: 'confirmed' } });
         assert.equal(c.body.status, 'confirmed');
         assert.equal((await t.call('/api/summary?month=2026-11')).body.total, 42.1);
+    } finally { t.close(); }
+});
+
+test('assistant confirmations create expenses and complete only pending tasks', async () => {
+    const t=await boot();
+    try {
+        await t.call('/api/auth/setup',{method:'POST',body:{user:'gabriel',password:'una-clave-larga'}});
+        const category=t.store.categoryByName('Otros'),family=t.store.people().find(person=>person.scope==='household');
+        const expense=await t.call('/api/assistant/actions/confirm',{method:'POST',body:{type:'create_expense',payload:{date:'2026-12-11',amount:12.5,vendor:'Almuerzo',category_id:category.id,person_id:family.id}}});
+        assert.equal(expense.status,200);
+        assert.equal(t.store.expenses({month:'2026-12'})[0].vendor,'Almuerzo');
+        const project=t.store.saveProject({name:'Casa',target_amount:100,deadline:'2026-12-30',priority:'medium',status:'active'});
+        const task=t.store.saveTask({project_id:project,title:'Comprar pintura',status:'pending'});
+        const completed=await t.call('/api/assistant/actions/confirm',{method:'POST',body:{type:'complete_task',task_id:task}});
+        assert.equal(completed.status,200);
+        assert.equal(t.store.openTasks().length,0);
     } finally { t.close(); }
 });

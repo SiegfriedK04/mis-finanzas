@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 // Todo lo que se guarda: categorías con su presupuesto, gastos (manuales, de Gmail o de una foto), listas de compra,
 // pagos recurrentes (facturas y suscripciones) y ajustes. SQLite de Node (node:sqlite): un solo archivo, nada que instalar.
 // openStore(':memory:') da una base vacía para las pruebas.
@@ -70,6 +71,26 @@ export function openStore(file) {
         CREATE TABLE IF NOT EXISTS mail_seen (msg_id TEXT PRIMARY KEY, ts INTEGER NOT NULL, result TEXT);
         CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT);`);
     // Existing installations gain the optional project link without replacing their database.
+    const actor=new AsyncLocalStorage();
+    const asProfile=(id,fn)=>actor.run(id,fn);
+    db.function('hub_profile',()=>actor.getStore()||null);
+    for(const [table,column,type] of [['calendar_event','private_for','TEXT'],['project_task','private_for','TEXT'],['expense','recurring_id','INTEGER'],['expense','created_by','TEXT'],['expense','updated_by','TEXT'],['income_entry','created_by','TEXT']]){
+        if(!db.prepare('PRAGMA table_info('+table+')').all().some(c=>c.name===column))
+            db.exec('ALTER TABLE '+table+' ADD COLUMN '+column+' '+type);
+    }
+    db.exec(`
+        CREATE TEMP TRIGGER expense_actor AFTER INSERT ON expense WHEN hub_profile() IS NOT NULL
+        BEGIN UPDATE expense SET created_by=hub_profile() WHERE id=NEW.id; END;
+        CREATE TEMP TRIGGER expense_editor AFTER UPDATE OF amount,date,category_id,note,vendor,person_id,status ON expense WHEN hub_profile() IS NOT NULL
+        BEGIN UPDATE expense SET updated_by=hub_profile() WHERE id=NEW.id; END;
+        CREATE TEMP TRIGGER income_actor AFTER INSERT ON income_entry WHEN NEW.source_id IS NULL
+        BEGIN UPDATE income_entry SET created_by=hub_profile() WHERE id=NEW.id; END;
+    `);
+    function privacy(input,existing=null){
+        if(input.isPrivate===undefined)return existing;
+        if(input.isPrivate && !actor.getStore())throw Error('Falta el perfil');
+        return input.isPrivate?actor.getStore():null;
+    }
     if (!db.prepare('PRAGMA table_info(expense)').all().some(c => c.name === 'project_id')) { db.exec('ALTER TABLE expense ADD COLUMN project_id INTEGER'); }
     if (!db.prepare('PRAGMA table_info(shop_list)').all().some(c => c.name === 'repeatable')) { db.exec('ALTER TABLE shop_list ADD COLUMN repeatable INTEGER DEFAULT 0'); }
     if (!db.prepare('PRAGMA table_info(shop_item)').all().some(c => c.name === 'url')) { db.exec('ALTER TABLE shop_item ADD COLUMN url TEXT'); }
@@ -254,7 +275,7 @@ export function openStore(file) {
         db.prepare('UPDATE expense SET date = ?, amount = ?, vendor = ?, category_id = ?, project_id = ?, person_id = ?, note = ?, method = ?, status = ?, updated = ? WHERE id = ?')
             .run(x.date, x.amount, x.vendor, x.category_id, x.project_id, x.person_id, x.note, x.method, status, now(), Number(id));
         const got = getExpense(id);
-        if (old.status === 'draft' && status === 'confirmed') { markRecurringPaid(got); }
+        if (old.status === 'draft' && status === 'confirmed') { markRecurringPaid(got); return getExpense(id); }
         return got;
     }
     const deleteExpense = (id) => db.prepare('DELETE FROM expense WHERE id = ?').run(Number(id));
@@ -306,10 +327,13 @@ export function openStore(file) {
         const [y, m] = month.split('-').map(Number);
         const months = Array.from({ length: 6 }, (_, i) => new Date(y, m - 6 + i, 1).toLocaleDateString('en-CA').slice(0, 7));
         const byMonth = new Map(db.prepare(`SELECT substr(date, 1, 7) m, SUM(amount) s FROM expense WHERE status = 'confirmed' AND substr(date, 1, 7) >= ?${personSql} GROUP BY m`).all(months[0], ...personArgs).map(r => [r.m, r.s]));
-        const expected = expectedIncome(month, person_id), received = round2(incomes({ month, person_id }).reduce((a, i) => a + i.amount, 0));
+        const entries=incomes({month,person_id});
+        const received=round2(entries.reduce((sum,row)=>sum+row.amount,0));
+        const extraIncome=round2(entries.filter(row=>!row.source_id).reduce((sum,row)=>sum+row.amount,0));
+        const expected=round2(expectedIncome(month,person_id)+extraIncome);
         const scheduled = scheduledRecurring(month, person_id);
-        const fixedPaid = round2(db.prepare(`SELECT coalesce(SUM(amount),0) total FROM expense WHERE status='confirmed' AND source='recurring' AND substr(date,1,7)=?${personSql}`).get(month, ...personArgs).total);
-        const fixedByCategory = new Map(db.prepare(`SELECT category_id id, coalesce(SUM(amount),0) total FROM expense WHERE status='confirmed' AND source='recurring' AND substr(date,1,7)=?${personSql} GROUP BY category_id`).all(month, ...personArgs).map(r => [r.id, r.total]));
+        const fixedPaid = round2(db.prepare(`SELECT coalesce(SUM(amount),0) total FROM expense WHERE status='confirmed' AND (source='recurring' OR recurring_id IS NOT NULL) AND substr(date,1,7)=?${personSql}`).get(month, ...personArgs).total);
+        const fixedByCategory = new Map(db.prepare(`SELECT category_id id, coalesce(SUM(amount),0) total FROM expense WHERE status='confirmed' AND (source='recurring' OR recurring_id IS NOT NULL) AND substr(date,1,7)=?${personSql} GROUP BY category_id`).all(month, ...personArgs).map(r => [r.id, r.total]));
         const variableSpent = round2(Math.max(0, total - fixedPaid));
         const scheduledTotal = round2(scheduled.reduce((a, r) => a + (r.amount || 0), 0));
         const plannedVariable = budget;
@@ -319,10 +343,12 @@ export function openStore(file) {
         const applicableProjects = projects().filter(p => p.status === 'active' && (!personal || p.person_id === Number(person_id)));
         const goalCommitment = round2(applicableProjects.reduce((a, p) => a + (p.monthly_commitment ?? p.monthly_needed), 0));
         const goalSaved = round2(db.prepare(`SELECT coalesce(sum(c.amount),0) total FROM project_contribution c JOIN project p ON p.id=c.project_id WHERE substr(c.date,1,7)=? AND p.archived=0${personal ? ' AND p.person_id=?' : ''}`).get(month, ...personArgs).total);
+        const goalReserve=Math.max(goalCommitment,goalSaved);
+        const cashCommitted = round2(total + scheduledTotal + goalReserve), cashAvailable = round2(expected - cashCommitted);
         return { month, total, budget, budgetScope: personal ? 'personal' : 'household', incomesExpected: expected, incomesReceived: received,
             projectedExpenses, scheduledRecurring: scheduledTotal, scheduledPayments: scheduled, fixedPaid, variableSpent, plannedVariable,
             variableRemaining: round2(rows.reduce((sum, r) => sum + Math.max(0, (r.budget || 0) - Math.max(0, r.spent - (fixedByCategory.get(r.id) || 0))), 0)), goalCommitment, goalSaved,
-            projectedBalance: round2(expected - plannedVariable), realBalance: round2(received - total - goalSaved), adjustedProjectedBalance: round2(expected - projectedExpenses - goalCommitment), unplanned,
+            extraIncome, goalReserve, cashCommitted, cashAvailable, projectedBalance: round2(expected - plannedVariable), realBalance: round2(received - total - goalSaved), adjustedProjectedBalance: round2(expected - projectedExpenses - goalCommitment), unplanned,
             categories: rows, trend: months.map(mm => ({ month: mm, total: round2(byMonth.get(mm) || 0) })) };
     }
 
@@ -430,13 +456,15 @@ export function openStore(file) {
     const stopRecurring = (id) => db.prepare('UPDATE recurring SET active = 0 WHERE id = ?').run(Number(id));
     const resumeRecurring = (id) => db.prepare('UPDATE recurring SET active = 1 WHERE id = ?').run(Number(id));
     // "Pagado": the expense (amount = what was paid, the usual one by default) and the next due date
-    function payRecurring(id, { amount, date } = {}) {
+    function payRecurring(id, { amount, date, due } = {}) {
         const r = db.prepare('SELECT * FROM recurring WHERE id = ?').get(Number(id));
         if (!r) { throw new Error('Ese pago ya no existe'); }
+        if(!r.active || (due && due!==r.next_due))throw new Error('El vencimiento cambió. Actualiza los pagos.');
         const paid = amount != null && amount !== '' ? round2(amount) : r.amount;
         if (!(paid > 0)) { throw new Error('Escribe cuánto pagaste'); }
         return tx(() => {
             const eid = addExpense({ date: isDay(date) ? date : today(), amount: paid, vendor: r.name, category_id: r.category_id, person_id: r.person_id, source: 'recurring', note: r.kind === 'subscription' ? 'Suscripción' : 'Pago recurrente' });
+            db.prepare('UPDATE expense SET recurring_id=? WHERE id=?').run(r.id,eid);
             db.prepare('UPDATE recurring SET next_due = ?, last_paid = ? WHERE id = ?').run(advance(r.next_due, r.cadence, r.custom_days), isDay(date) ? date : today(), r.id);
             return eid;
         });
@@ -454,7 +482,10 @@ export function openStore(file) {
             if (!key || !hay.includes(key)) { continue; }
             if (r.amount && e.amount && Math.abs(e.amount - r.amount) > Math.max(1, r.amount * 0.35)) { continue; }
             if (r.last_paid && r.last_paid >= e.date) { continue; }
-            db.prepare('UPDATE recurring SET next_due = ?, last_paid = ? WHERE id = ?').run(e.date >= r.next_due ? advance(e.date, r.cadence, r.custom_days) : advance(r.next_due, r.cadence, r.custom_days), e.date, r.id);
+            tx(()=>{
+                db.prepare('UPDATE expense SET recurring_id=? WHERE id=?').run(r.id,e.id);
+                db.prepare('UPDATE recurring SET next_due = ?, last_paid = ? WHERE id = ?').run(e.date >= r.next_due ? advance(e.date, r.cadence, r.custom_days) : advance(r.next_due, r.cadence, r.custom_days), e.date, r.id);
+            });
             return r.id;
         }
         return null;
@@ -464,9 +495,9 @@ export function openStore(file) {
     const projectRows = () => db.prepare(`SELECT p.*,
         coalesce((SELECT SUM(amount) FROM project_contribution c WHERE c.project_id = p.id), 0) saved,
         coalesce((SELECT SUM(amount) FROM expense e WHERE e.project_id = p.id AND e.status = 'confirmed'), 0) spent,
-        (SELECT COUNT(*) FROM project_task t WHERE t.project_id = p.id) task_count,
-        (SELECT COUNT(*) FROM project_task t WHERE t.project_id = p.id AND t.status = 'done') task_done,
-        (SELECT COUNT(*) FROM project_task t WHERE t.project_id = p.id AND t.status != 'done' AND t.due_date < ?) task_overdue
+        (SELECT COUNT(*) FROM project_task t WHERE (t.private_for IS NULL OR t.private_for=hub_profile()) AND t.project_id = p.id) task_count,
+        (SELECT COUNT(*) FROM project_task t WHERE (t.private_for IS NULL OR t.private_for=hub_profile()) AND t.project_id = p.id AND t.status = 'done') task_done,
+        (SELECT COUNT(*) FROM project_task t WHERE (t.private_for IS NULL OR t.private_for=hub_profile()) AND t.project_id = p.id AND t.status != 'done' AND t.due_date < ?) task_overdue
         FROM project p WHERE p.archived = 0 ORDER BY CASE p.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END,
         coalesce(p.deadline, '9999-12-31'), p.id DESC`).all(today());
     function projectOut(p) {
@@ -485,7 +516,7 @@ export function openStore(file) {
         if (!project) { return null; }
         return { ...project,
             contributions: db.prepare('SELECT * FROM project_contribution WHERE project_id = ? ORDER BY date DESC, id DESC').all(project.id),
-            tasks: db.prepare("SELECT * FROM project_task WHERE project_id = ? ORDER BY status = 'done', coalesce(due_date, '9999-12-31'), sort, id").all(project.id) };
+            tasks: db.prepare("SELECT * FROM project_task WHERE (private_for IS NULL OR private_for=hub_profile()) AND project_id = ? ORDER BY status = 'done', coalesce(due_date, '9999-12-31'), sort, id").all(project.id) };
     }
     function cleanProject(p) {
         const name = String(p.name || '').trim().slice(0, 100);
@@ -538,17 +569,19 @@ export function openStore(file) {
         if (!getProject(t.project_id)) { throw new Error('Ese proyecto ya no existe'); }
         const x = cleanTask(t), stamp = now();
         if (t.id) {
-            const old = db.prepare('SELECT * FROM project_task WHERE id=?').get(Number(t.id));
+            const old = db.prepare('SELECT * FROM project_task WHERE id=? AND (private_for IS NULL OR private_for=hub_profile())').get(Number(t.id));
             if (!old) { throw new Error('Esa tarea ya no existe'); }
-            db.prepare('UPDATE project_task SET title=?, description=?, due_date=?, reminder_days=?, priority=?, status=?, estimated_cost=?, completed_at=?, updated=? WHERE id=?')
-                .run(x.title, x.description, x.due_date, x.reminder_days, x.priority, x.status, x.estimated_cost, x.status === 'done' ? (old.completed_at || stamp) : null, stamp, old.id);
+            db.prepare('UPDATE project_task SET private_for=?, title=?, description=?, due_date=?, reminder_days=?, priority=?, status=?, estimated_cost=?, completed_at=?, updated=? WHERE id=?')
+                .run(privacy(t,old.private_for), x.title, x.description, x.due_date, x.reminder_days, x.priority, x.status, x.estimated_cost, x.status === 'done' ? (old.completed_at || stamp) : null, stamp, old.id);
             return old.id;
         }
         const sort = (db.prepare('SELECT MAX(sort) m FROM project_task WHERE project_id=?').get(Number(t.project_id)).m ?? 0) + 1;
-        return Number(db.prepare('INSERT INTO project_task (project_id,title,description,due_date,reminder_days,priority,status,estimated_cost,sort,completed_at,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-            .run(Number(t.project_id), x.title, x.description, x.due_date, x.reminder_days, x.priority, x.status, x.estimated_cost, sort, x.status === 'done' ? stamp : null, stamp, stamp).lastInsertRowid);
+        return Number(db.prepare('INSERT INTO project_task (private_for,project_id,title,description,due_date,reminder_days,priority,status,estimated_cost,sort,completed_at,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+            .run(privacy(t), Number(t.project_id), x.title, x.description, x.due_date, x.reminder_days, x.priority, x.status, x.estimated_cost, sort, x.status === 'done' ? stamp : null, stamp, stamp).lastInsertRowid);
     }
-    const deleteTask = (id) => db.prepare('DELETE FROM project_task WHERE id=?').run(Number(id));
+    const deleteTask = (id) => db.prepare('DELETE FROM project_task WHERE id=? AND (private_for IS NULL OR private_for=hub_profile())').run(Number(id));
+    const openTasks = () => db.prepare(`SELECT t.*, p.name project_name, p.color FROM project_task t JOIN project p ON p.id=t.project_id
+        WHERE (t.private_for IS NULL OR t.private_for=hub_profile()) AND p.archived=0 AND t.status!='done' ORDER BY t.due_date IS NULL, t.due_date, t.id`).all();
     function cleanCalendarEntry(e) {
         const title = String(e.title || '').trim().slice(0, 140);
         if (!title) { throw new Error('Escribe un título para el evento'); }
@@ -561,13 +594,15 @@ export function openStore(file) {
     function saveCalendarEvent(e) {
         const x = cleanCalendarEntry(e), stamp = now();
         if (e.id) {
-            const found = db.prepare('UPDATE calendar_event SET title=?,description=?,date=?,time=?,color=?,updated=? WHERE id=?')
-                .run(x.title, x.description, x.date, x.time, x.color, stamp, Number(e.id));
+            const old=db.prepare('SELECT private_for FROM calendar_event WHERE id=? AND (private_for IS NULL OR private_for=hub_profile())').get(Number(e.id));
+            if(!old)throw Error('Ese evento ya no existe');
+            const found = db.prepare('UPDATE calendar_event SET private_for=?,title=?,description=?,date=?,time=?,color=?,updated=? WHERE id=?')
+                .run(privacy(e,old.private_for), x.title, x.description, x.date, x.time, x.color, stamp, Number(e.id));
             if (!found.changes) { throw new Error('Ese evento ya no existe'); }
             return Number(e.id);
         }
-        return Number(db.prepare('INSERT INTO calendar_event (title,description,date,time,color,created,updated) VALUES (?,?,?,?,?,?,?)')
-            .run(x.title, x.description, x.date, x.time, x.color, stamp, stamp).lastInsertRowid);
+        return Number(db.prepare('INSERT INTO calendar_event (private_for,title,description,date,time,color,created,updated) VALUES (?,?,?,?,?,?,?,?)')
+            .run(privacy(e), x.title, x.description, x.date, x.time, x.color, stamp, stamp).lastInsertRowid);
     }
     function updateAgendaEntry(type, id, e) {
         if (type === 'event') { return saveCalendarEvent({ ...e, id: Number(id) }); }
@@ -577,15 +612,15 @@ export function openStore(file) {
         const table = { task: ['project_task', 'due_date'], project: ['project', 'deadline'], payment: ['recurring', 'next_due'] }[type];
         if (!table) { throw new Error('Ese tipo de evento no se puede editar'); }
         const nameColumn = type === 'task' ? 'title' : 'name', descriptionColumn = type === 'payment' ? 'note' : 'description';
-        const result = db.prepare(`UPDATE ${table[0]} SET ${nameColumn}=?, ${descriptionColumn}=?, ${table[1]}=?${type === 'task' || type === 'project' ? ', updated=?' : ''} WHERE id=?`)
+        const result = db.prepare(`UPDATE ${table[0]} SET ${nameColumn}=?, ${descriptionColumn}=?, ${table[1]}=?${type === 'task' || type === 'project' ? ', updated=?' : ''} WHERE id=?${type==='task'?' AND (private_for IS NULL OR private_for=hub_profile())':''}`)
             .run(...(type === 'task' || type === 'project' ? [title, description, e.date, now(), Number(id)] : [title, description, e.date, Number(id)]));
         if (!result.changes) { throw new Error('Ese evento ya no existe'); }
         return Number(id);
     }
-    const deleteCalendarEvent = (id) => db.prepare('DELETE FROM calendar_event WHERE id=?').run(Number(id));
+    const deleteCalendarEvent = (id) => db.prepare('DELETE FROM calendar_event WHERE id=? AND (private_for IS NULL OR private_for=hub_profile())').run(Number(id));
     function agenda({ from = '0000-01-01', to = '9999-12-31' } = {}) {
-        const tasks = db.prepare(`SELECT t.id, t.project_id, t.title, t.description, t.due_date date, t.reminder_days, t.priority, t.status, p.name project_name, p.color
-            FROM project_task t JOIN project p ON p.id=t.project_id WHERE p.archived=0 AND t.status!='done' AND t.due_date BETWEEN ? AND ?`).all(from, to)
+        const tasks = db.prepare(`SELECT t.id, t.private_for,t.project_id, t.title, t.description, t.due_date date, t.reminder_days, t.priority, t.status, p.name project_name, p.color
+            FROM project_task t JOIN project p ON p.id=t.project_id WHERE (t.private_for IS NULL OR t.private_for=hub_profile()) AND p.archived=0 AND t.status!='done' AND t.due_date BETWEEN ? AND ?`).all(from, to)
             .map(x => ({ ...x, time: null, type: 'task' }));
         const deadlines = db.prepare(`SELECT id, name title, description, deadline date, priority, status, color FROM project WHERE archived=0 AND status!='completed' AND deadline BETWEEN ? AND ?`).all(from, to)
             .map(x => ({ ...x, time: null, type: 'project' }));
@@ -593,14 +628,14 @@ export function openStore(file) {
             .map(x => ({ ...x, time: null, type: 'payment', priority: 'medium', color: '#a78bfa' }));
         const incomeDates = incomeSchedule({ from, to }).map(x => ({ id: x.id, title: `${x.person_name}: ${x.name}`, description: 'Depósito bisemanal programado', date: x.due,
             time: null, type: 'income', priority: 'medium', color: x.person_color, amount: x.amount }));
-        const personal = db.prepare('SELECT id,title,description,date,time,color FROM calendar_event WHERE date BETWEEN ? AND ?').all(from, to)
+        const personal = db.prepare('SELECT id,title,description,date,time,color,private_for FROM calendar_event WHERE (private_for IS NULL OR private_for=hub_profile()) AND date BETWEEN ? AND ?').all(from, to)
             .map(x => ({ ...x, type: 'event', priority: 'medium' }));
         return [...tasks, ...deadlines, ...payments, ...incomeDates, ...personal].sort((a, b) => a.date.localeCompare(b.date) || String(a.time || '99:99').localeCompare(String(b.time || '99:99')) || a.title.localeCompare(b.title));
     }
     function alerts() {
         const start = today(), next = new Date(Date.now() + 7 * 86400e3).toLocaleDateString('en-CA');
         const open = db.prepare(`SELECT t.*, p.name project_name, p.color FROM project_task t JOIN project p ON p.id=t.project_id
-            WHERE p.archived=0 AND t.status!='done' AND t.due_date IS NOT NULL ORDER BY t.due_date, t.id`).all();
+            WHERE (t.private_for IS NULL OR t.private_for=hub_profile()) AND p.archived=0 AND t.status!='done' AND t.due_date IS NOT NULL ORDER BY t.due_date, t.id`).all();
         const upcoming = open.filter(t => t.due_date > start && t.due_date <= next);
         const reminders = upcoming.filter(t => Math.round((Date.parse(`${t.due_date}T12:00:00`) - Date.parse(`${start}T12:00:00`)) / 86400e3) <= t.reminder_days);
         const overdue = open.filter(t => t.due_date < start), dueToday = open.filter(t => t.due_date === start);
@@ -611,9 +646,9 @@ export function openStore(file) {
     const seen = (msgId) => !!db.prepare('SELECT 1 FROM mail_seen WHERE msg_id = ?').get(msgId);
     const markSeen = (msgId, result) => db.prepare('INSERT OR REPLACE INTO mail_seen (msg_id, ts, result) VALUES (?, ?, ?)').run(msgId, now(), String(result || '').slice(0, 200));
 
-    return { db, getSetting, setSetting, categories, categoryByName, saveCategory, archiveCategory, people, savePerson, archivePerson, incomeSources, saveIncomeSource, stopIncomeSource,
+    return { db, asProfile, getSetting, setSetting, categories, categoryByName, saveCategory, archiveCategory, people, savePerson, archivePerson, incomeSources, saveIncomeSource, stopIncomeSource,
         addIncome, incomes, deleteIncome, expectedIncome, incomeSchedule, syncDueIncomes, addExpense, getExpense, updateExpense, deleteExpense, expenses, drafts,
         possibleDuplicate, setBudget, summary, lists, addList, updateList, renameList, deleteList, addItem, updateItem, deleteItem, clearDone, resetList, duplicateList, checkout, recurring, saveRecurring,
-        stopRecurring, resumeRecurring, payRecurring, payRecurringToday, markRecurringPaid, projects, getProject, saveProject, archiveProject, addContribution, deleteContribution, saveTask, deleteTask,
+        stopRecurring, resumeRecurring, payRecurring, payRecurringToday, markRecurringPaid, projects, getProject, saveProject, archiveProject, addContribution, deleteContribution, saveTask, deleteTask, openTasks,
         saveCalendarEvent, updateAgendaEntry, deleteCalendarEvent, agenda, alerts, seen, markSeen };
 }

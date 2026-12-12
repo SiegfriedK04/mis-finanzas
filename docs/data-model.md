@@ -161,7 +161,7 @@ erDiagram
 - `shop_list.repeatable` conserva los artículos después de registrar la compra y los prepara para el siguiente ciclo.
 - `shop_item.url` y `shop_item.note` guardan una referencia opcional y la preferencia de compra sin alterar el gasto.
 - `setting[ollama:model]` conserva únicamente el nombre del modelo local seleccionado.
-- `setting[homeAssistant]` guarda la dirección, el identificador Alexa y el token cifrado; la API nunca expone el secreto.
+- `setting[thinQ]` guarda el país, un identificador de cliente estable y el token LG cifrado; la API nunca expone el secreto.
 - `calendar_event` almacena únicamente compromisos creados directamente en la agenda; tareas, metas y pagos continúan en sus tablas originales.
 - `person.scope=household` identifica la vista Familia, que consolida a todos los integrantes.
 - Las fuentes representan lo esperado; `income_entry` conserva exclusivamente dinero recibido.

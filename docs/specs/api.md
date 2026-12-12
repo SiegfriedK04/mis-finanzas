@@ -81,11 +81,11 @@ Base local: `http://127.0.0.1:4300/api`. Las respuestas normales usan JSON. Toda
 | GET | `/assistant/status` | Disponibilidad de Ollama, modelo seleccionado y modelos instalados. |
 | POST | `/assistant/model` | Seleccionar un modelo ya instalado en Ollama. |
 | POST | `/assistant/ask` | Consultar un mes con contexto financiero calculado y respuesta JSON validada. |
-| GET | `/devices/status` | Estado público de la conexión con Home Assistant; nunca devuelve el token. |
-| POST/DELETE | `/devices/connect`, `/devices` | Conectar o eliminar la configuración cifrada de Home Assistant. |
-| GET | `/devices` | Listar únicamente dominios domésticos admitidos. |
+| GET | `/devices/status` | Estado público de la conexión con LG ThinQ; nunca devuelve el token. |
+| POST/DELETE | `/devices/connect`, `/devices` | Conectar o eliminar la configuración cifrada de LG ThinQ. |
+| GET | `/devices` | Listar equipos LG, estados y controles autorizados por sus perfiles. |
 | POST | `/devices/action` | Ejecutar una acción permitida después de confirmación explícita. |
-| POST | `/devices/alexa` | Enviar un comando confirmado mediante `alexa_devices.send_text_command`. |
+| GET | `/devices/:id/apps` | Emparejar una TV webOS local y listar las aplicaciones instaladas. |
 
 ## Estados relevantes
 
