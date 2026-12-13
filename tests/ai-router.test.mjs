@@ -27,7 +27,7 @@ test('fast route receives only the question and earlier external turns, never ap
     const general = await router.ask({ profile: 'owner', question: '¿Qué es la inflación?', month: '2026-12', callMe: 'Gabo' });
     assert.equal(general.route, 'fast');
     assert.equal(general.routeLabel, 'Rápido · sin datos de la app');
-    assert.deepEqual(Object.keys(seen[0]).sort(), ['history', 'lang', 'question', 'signal']);
+    assert.deepEqual(Object.keys(seen[0]).sort(), ['history', 'lang', 'question', 'signal', 'style']);
     assert.equal(seen[0].history.length, 0, 'the private turn must not reach the external model');
     assert.doesNotMatch(JSON.stringify(seen[0]), /Gabo|supermercado|2026/i);
     await router.ask({ profile: 'owner', question: 'Dame un ejemplo sencillo', month: '2026-12' });
@@ -44,6 +44,34 @@ test('asking for fast mode with private content stays local and says so', async 
     const answer = await router.ask({ profile: 'owner', question: '¿Cómo va mi presupuesto?', month: '2026-12', mode: 'fast' });
     assert.equal(answer.route, 'local');
     assert.match(answer.caveat, /no salió por un modelo externo/);
+});
+
+test('Rápido elegido a mano sale aunque traiga montos o "mi", pero sin nombres ni números largos', async t => {
+    const store = openStore(':memory:'); t.after(() => store.db.close());
+    const seen = [];
+    const fast = { name: 'Groq', ask: async input => { seen.push(input); return { answer: 'Unos $550', evidence: [], recommendations: [], caveat: null, model: 'gpt-oss' }; } };
+    const assistant = createOllamaAssistant({ store, fetchImpl: async () => assert.fail('no debía ir a Ollama') });
+    const router = createAiRouter({ store, assistant, providers: { fast: [fast] } });
+    const answer = await router.ask({ profile: 'owner', question: 'Mi prometida Stephany y yo vamos 3 días a Boquete, tenemos $600. Mi cuenta es 0401234567', month: '2026-12', mode: 'fast', callMe: 'Gabo' });
+    assert.equal(answer.route, 'fast');
+    assert.match(seen[0].question, /\$600/);
+    assert.match(seen[0].question, /\[persona\]/);
+    assert.match(seen[0].question, /\[número\]/);
+    assert.doesNotMatch(seen[0].question, /Stephany|0401234567/);
+    await router.ask({ profile: 'owner', question: 'Y si vamos con Gabo, ¿alcanza?', month: '2026-12', mode: 'fast', callMe: 'Gabo' });
+    assert.doesNotMatch(JSON.stringify(seen[1]), /Stephany|Gabo|0401234567/, 'tampoco en el historial');
+    assert.equal(seen[1].history.length, 2, 'la conversación rápida sigue con contexto');
+});
+
+test('Rápido elegido a mano se queda local si necesita datos de la app o menciona claves', async t => {
+    const store = openStore(':memory:'); t.after(() => store.db.close());
+    const fast = { name: 'Groq', ask: async () => assert.fail('no debía salir') };
+    const assistant = createOllamaAssistant({ store, fetchImpl: async () => ollamaAnswer('Local') });
+    const router = createAiRouter({ store, assistant, providers: { fast: [fast] } });
+    for (const question of ['¿Cuánto gasté en comida?', '¿Qué tareas tengo en mi agenda?', 'Mi contraseña del banco es hola123']) {
+        const answer = await router.ask({ profile: 'owner', question, month: '2026-12', mode: 'fast' });
+        assert.equal(answer.route, 'local', question);
+    }
 });
 
 test('conversation memory continues after an interruption and in English', async t => {
@@ -99,4 +127,18 @@ test('history saved by the previous version is carried over once', async t => {
     assert.deepEqual(router.history('owner').map(item => item.text || item.answer), ['Hola', 'Hola Gabriel']);
     router.clear('owner');
     assert.equal(router.history('owner').length, 0);
+});
+
+test('summaries go through the subscription with the given context, stay out of the chat and are logged', async t => {
+    const store = openStore(':memory:'); t.after(() => store.db.close());
+    const seen = [];
+    const cli = { name: 'Claude Code', ask: async input => { seen.push(input); return { answer: 'Semana tranquila', evidence: ['$20 en comida'], recommendations: [], model: 'claude' }; } };
+    const router = createAiRouter({ store, assistant: createOllamaAssistant({ store, fetchImpl: async () => assert.fail('Ollama no debía usarse') }), providers: { cli: [cli] } });
+    const result = await router.generate({ profile: 'owner', task: 'weekly', module: 'resumen', instructions: 'Resume la semana.', context: { total: 20 }, callMe: 'Gabo' });
+    assert.equal(result.route, 'cli');
+    assert.deepEqual(seen[0].context, { total: 20 });
+    assert.equal(seen[0].question, 'Resume la semana.');
+    assert.equal(seen[0].history.length, 0);
+    assert.equal(router.history('owner').length, 0, 'los resúmenes no entran al historial del chat');
+    assert.ok(router.usage({}).rows.some(row => row.task === 'weekly' && row.provider === 'Claude Code'));
 });

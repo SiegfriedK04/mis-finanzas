@@ -211,6 +211,23 @@ export function createWebOsRemote({ store, secret, WebSocketImpl = WebSocket, ti
             return 'unknown';
         }
     }
+    // la app abierta en la TV, solo si ya hay una sesión emparejada abierta: nunca abre una conexión nueva ni pide permiso
+    const titles = new Map();
+    async function foreground(rawAddress) {
+        const address = validAddress(rawAddress), socket = sessions.get(address);
+        if (!socket?.registered || socket.readyState !== 1) return null;
+        const info = await request(address, 'ssap://com.webos.applicationManager/getForegroundAppInfo', {}, true);
+        const id = String(info?.appId || '');
+        if (!id) return null;
+        let cached = titles.get(address);
+        if (!cached || Date.now() - cached.at > 3600e3) {
+            const list = await request(address, 'ssap://com.webos.applicationManager/listLaunchPoints', {}, true).catch(() => ({}));
+            cached = { at: Date.now(), names: new Map((list.launchPoints || []).map(app => [app.id, app.title])) };
+            titles.set(address, cached);
+        }
+        const fallback = /livetv/i.test(id) ? 'TV en vivo' : /hdmi(\d)/i.test(id) ? 'HDMI ' + id.match(/hdmi(\d)/i)[1] : /home|launcher/i.test(id) ? 'Inicio de la TV' : id.split('.').pop();
+        return { id, name: cached.names.get(id) || fallback };
+    }
     async function launchCasita(address){return request(address,'ssap://system.launcher/launch',{id:'com.casita.hub.launcher'},true)}
     async function apps(address) {
         let result;
@@ -262,5 +279,5 @@ export function createWebOsRemote({ store, secret, WebSocketImpl = WebSocket, ti
         }
         throw new Error('Ese control no está disponible para el televisor');
     }
-    return { connect, apps, act, powerState, launchCasita };
+    return { connect, apps, act, powerState, launchCasita, foreground };
 }

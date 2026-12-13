@@ -41,6 +41,36 @@ export function isPublicSafe(text, sensitive = []) {
     return !sensitive.map(clean).filter(term => term.length >= 3).some(term => value.includes(term));
 }
 
+// Rápido elegido a mano: la pregunta sale tal como se escribió, salvo que dependa de datos guardados en la app
+// (que el modelo externo no tiene ni debe tener) o mencione claves. Antes de salir se quitan nombres, números largos,
+// correos, enlaces e IP (redactForFast).
+const NEEDS_APP_DATA = /\b(gaste|gastamos|gastado|gastando|mis gastos|nuestros gastos|cuanto llevo|cuanto me queda|cuanto nos queda|mi saldo|nuestro saldo|mi presupuesto|nuestro presupuesto|el presupuesto del mes|presupuesto de este mes|mis pagos|nuestros pagos|pagos fijos|proximos pagos|mis facturas|mis ingresos|mi quincena|mi agenda|mis citas|mis eventos|mis tareas|mis proyectos|mis metas|mi lista|mis listas|lista de compras|mis dispositivos|la tele|el aire|el wifi|el router|la red|how much did (i|we) spend|my budget|my balance|my bills|my tasks|my calendar)\b/;
+const SECRET_WORDS = /\b(contrasena|clave|token|secreto|password|pin|cvv)\b/;
+// Estilo de respuesta para la ruta rápida: cuánto detalle y si necesita datos actuales de la web.
+const BRIEF = /\b(convierte|convertir|conversion|cuanto es|cuantos? (son|es)|equivale|a cuanto|tipo de cambio|cambio de|define|definicion|que significa|cuanto mide|cuanto pesa|que hora|how much is|convert)\b/;
+const DETAILED = /\b(viaje|viajar|viajamos|vacaciones|fin de semana|luna de miel|itinerario|presupuesto|planifica|planificar|plan para|organiza|recomienda|recomiendas|recomendaciones|opciones|compara|comparar|vale la pena|ideas|trip|itinerary|recommend|compare)\b/;
+const CURRENT = /\b(precio|precios|cuesta|cuestan|costo|costos|tarifa|tarifas|vuelo|vuelos|aerolinea|boleto|boletos|pasaje|hotel|hoteles|hospedaje|hostal|airbnb|restaurante|restaurantes|donde comer|tipo de cambio|convierte|convertir|pesos|euros|dolares|bitcoin|clima|horario|horarios|abierto|hoy|actual|actualmente|noticias|price|flight|flights|exchange rate|weather)\b/;
+export function styleOf(text) {
+    const value = clean(text);
+    const brief = BRIEF.test(value);
+    const detailed = !brief && DETAILED.test(value);
+    return { detail: brief ? 'brief' : detailed ? 'detailed' : 'normal', web: CURRENT.test(value) || detailed };   // un plan necesita precios actuales
+}
+
+export function needsAppData(text) { return NEEDS_APP_DATA.test(clean(text)); }
+export function redactForFast(text, names = []) {
+    let value = String(text || '')
+        .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[correo]')
+        .replace(/\bhttps?:\/\/\S+|\bwww\.\S+/gi, '[enlace]')
+        .replace(/\b\d{1,3}(\.\d{1,3}){3}\b/g, '[IP]')
+        .replace(/\d[\d -]{5,}\d/g, match => match.replace(/\D/g, '').length >= 7 ? '[número]' : match);
+    for (const name of [...new Set(names.map(n => String(n || '').trim()).filter(n => n.length >= 3))].sort((a, b) => b.length - a.length)) {
+        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\function wantsDeep(text) {');
+        value = value.replace(new RegExp(`(?<![\\p{L}])${escaped}(?![\\p{L}])`, 'giu'), '[persona]');
+    }
+    return value;
+}
+
 function wantsDeep(text) {
     return /\b(analiza|analizar|analisis|explica|por que|compara|comparar|planifica|plan|estrategia|proyecta|proyeccion|resumen|resume|analyze|analysis|explain|why|compare|strategy|forecast|summary|summarize)\b/
         .test(clean(text));
@@ -108,6 +138,10 @@ export function createAiRouter({ store, assistant = null, providers = {}, now = 
         return allowed.reverse().map(row => ({ role: row.role === 'user' ? 'user' : 'assistant', content: short(row.text, 600) }));
     }
 
+    function peopleNames() {
+        try { return store.people().flatMap(person => [person.name, ...String(person.name || '').split(/\s+/)]); } catch { return []; }
+    }
+
     function sensitiveTerms() {
         const names = [];
         const add = list => { try { for (const item of list()) names.push(item.name); } catch { /* sin datos */ } };
@@ -122,18 +156,23 @@ export function createAiRouter({ store, assistant = null, providers = {}, now = 
         if (task !== 'chat' || chosen === 'deep' || (chosen === 'auto' && wantsDeep(question) && !safe)) {
             return cli() ? { route: 'cli', reason: 'deep' } : { route: 'local', reason: 'deep-unavailable' };
         }
-        if (safe && (chosen === 'fast' || chosen === 'auto') && fast()) return { route: 'fast', reason: 'public' };
+        if (chosen === 'fast') {
+            if (needsAppData(question) || SECRET_WORDS.test(clean(question))) return { route: 'local', reason: 'kept-private' };
+            return fast() ? { route: 'fast', reason: 'chosen' } : { route: 'local', reason: 'fast-unavailable' };
+        }
+        if (safe && chosen === 'auto' && fast()) return { route: 'fast', reason: 'public' };
         return { route: 'local', reason: chosen === 'fast' && !safe ? 'kept-private' : 'private' };
     }
 
     const NOTES = {
-        'kept-private': { es: 'La pregunta menciona datos de la casa, así que se respondió en esta PC y no salió por un modelo externo.',
-            en: 'The question mentions household data, so it was answered on this PC instead of an external model.' },
+        'kept-private': { es: 'La pregunta necesita datos guardados en la app o menciona claves, así que se respondió en esta PC y no salió por un modelo externo.',
+            en: 'The question needs data saved in the app or mentions passwords, so it was answered on this PC instead of an external model.' },
+        'fast-unavailable': { es: 'No hay modelos rápidos configurados; respondió el modelo local.', en: 'No fast models are configured; the local model answered.' },
         'deep-unavailable': { es: 'El modo profundo no está disponible todavía; respondió el modelo local.',
             en: 'Deep mode is not available yet; the local model answered.' },
     };
 
-    async function ask({ profile, question, month, mode = 'auto', module = 'asistente', task = 'chat', lang = 'es', callMe = '', signal } = {}) {
+    async function ask({ profile, question, month, mode = 'auto', module = 'asistente', task = 'chat', lang = 'es', callMe = '', personId = null, directExpenses = false, signal } = {}) {
         if (!assistant) throw new Error('Asistente no disponible');
         const text = String(question || '').trim().slice(0, 800);
         if (text.length < 3) throw new Error(lang === 'en' ? 'Type a question for the assistant' : 'Escribe una pregunta para el asistente');
@@ -143,7 +182,7 @@ export function createAiRouter({ store, assistant = null, providers = {}, now = 
         const started = now();
         let route = 'local', provider = assistant.name || 'Ollama local', reply, note = null;
         try {
-            const rule = await assistant.local?.({ question: text, month });
+            const rule = await assistant.local?.({ question: text, month, personId, direct: directExpenses });
             if (rule) {
                 provider = 'Reglas locales';
                 reply = rule;
@@ -154,7 +193,14 @@ export function createAiRouter({ store, assistant = null, providers = {}, now = 
                 if (route === 'fast') {
                     const target = fast(); provider = target.name;
                     // solo la pregunta, el idioma y turnos que ya eran externos: sin mes, nombre ni datos de la app
-                    reply = await target.ask({ question: text, lang, signal, history: previous.fast });
+                    const names = [...peopleNames(), 'gabriel', 'stephany', callMe];
+                    // el estilo mira también la pregunta anterior: "¿y para 4 días?" sigue siendo un plan de viaje
+                    const lastUser = [...previous.fast].reverse().find(turn => turn.role === 'user')?.content || '';
+                    const style = styleOf(text), before = styleOf(lastUser);
+                    if (style.detail === 'normal' && before.detail === 'detailed') style.detail = 'detailed';
+                    style.web ||= before.web && style.detail === 'detailed';
+                    reply = await target.ask({ question: redactForFast(text, names), lang, signal, style,
+                        history: previous.fast.map(turn => ({ ...turn, content: redactForFast(turn.content, names) })) });
                 } else if (route === 'cli') {
                     const target = cli(); provider = target.name;
                     reply = await target.ask({ ...options, history: previous.local });
@@ -192,9 +238,25 @@ export function createAiRouter({ store, assistant = null, providers = {}, now = 
         return { since, days: Number(days) || 30, totals, rows: rows.map(row => ({ ...row, label: ROUTES[row.route]?.es || row.route })) };
     }
 
+    // Resúmenes y "Analizar con IA": no entran al chat. Van por la suscripción si está disponible; si no, a Ollama local.
+    async function generate({ profile, task, module, instructions, context, signal, callMe = '' }) {
+        if (!assistant && !cli()) throw new Error('Asistente no disponible');
+        const target = cli(), route = target ? 'cli' : 'local', provider = target ? target.name : assistant.name || 'Ollama local';
+        const started = now(), input = { question: instructions, context, history: [], lang: 'es', callMe, signal };
+        try {
+            const reply = target ? await target.ask(input) : await assistant.ask({ ...input, skipRules: true });
+            log({ profile, module, task, provider, route, ms: now() - started, ok: true });
+            return { evidence: [], recommendations: [], caveat: null, ...reply, route, routeLabel: ROUTES[route].es, provider, created: now() };
+        } catch (error) {
+            const interrupted = signal?.aborted || error.code === 'interrupted';
+            log({ profile, module, task, provider, route, ms: now() - started, ok: false, error: interrupted ? 'interrupted' : error.message });
+            throw error;
+        }
+    }
+
     function routes() {
         return { local: { ready: !!assistant, name: assistant?.name || null }, cli: cli()?.name || null, fast: fast()?.name || null };
     }
 
-    return { ask, plan, history, clear, usage, routes, log };
+    return { ask, generate, plan, history, clear, usage, routes, log };
 }

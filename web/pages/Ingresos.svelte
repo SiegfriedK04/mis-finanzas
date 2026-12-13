@@ -164,4 +164,6 @@
         .history .num { grid-column:2; justify-self:start; }
         .history .icon { grid-column:3; grid-row:1 / span 2; }
     }
+    /* teléfono: nada cortado y botones de al menos 40 px para el dedo (informe de npm run capturas) */
+    @media(max-width:600px){ .icon { min-width:40px; min-height:40px; justify-content:center; } }
 </style>

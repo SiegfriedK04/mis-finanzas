@@ -40,7 +40,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .panel > header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .panel > header h2 { font-size: 17px; }
 .tile { background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
-.eyebrow { font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); font-family: ui-monospace, 'Cascadia Mono', monospace; }
+.eyebrow { font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line-2);
        background: var(--surface-3); color: var(--ink); cursor: pointer; text-decoration: none; font-weight: 500; font-size: 14px; white-space: nowrap; transition: background .15s, border-color .15s; }

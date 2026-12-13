@@ -3,20 +3,27 @@ import { isIP } from 'node:net';
 
 const hash = text => createHash('sha256').update(text).digest('hex');
 const normalized = text => String(text || '').trim().toLowerCase();
-const sections = ['resumen','ingresos','gastos','presupuesto','compras','agenda','proyectos','dispositivos','redes','asistente','ajustes'];
-const cards = ['finanzas','agenda','hogar','red','pendientes','metas'];
+const sections = ['resumen','ingresos','gastos','presupuesto','compras','agenda','proyectos','dispositivos','redes','asistente','equipo-ai','uso-ia','ajustes'];
+// bloques del Inicio (opción D) y lo que cada perfil puede esconder del menú y de las pestañas de cada sección
+export const cards = ['proximo','casa','hoy','atender','semana','lista','equipo','meta','adguard'];
+const menuSections = ['agenda','compras','hogar','finanzas','asistente'];
+const hideableTabs = ['agenda','proyectos','dispositivos','redes','gastos','ingresos','presupuesto','equipo-ai','uso-ia'];
+const list = (v, allowed, max = allowed.length) => Array.isArray(v) && v.length <= max && v.every(x => allowed.includes(x)) && new Set(v).size === v.length;
 const invalid = () => {throw Object.assign(Error('Revisa los ajustes del perfil.'),{code:400})};
 const bool = v => typeof v==='boolean';
 const color = v => typeof v==='string' && /^#[a-f0-9]{6}$/i.test(v);
 const fields = {
-    detailed:bool, hideMoney:bool, notifications:bool, primary:color, secondary:color,
+    detailed:bool, hideMoney:bool, notifications:bool, remindersHidden:bool, primary:color, secondary:color,
     mode:v=>['dark','light'].includes(v), start:v=>sections.includes(v),
     order:v=>Array.isArray(v)&&v.length===cards.length&&cards.every(c=>v.includes(c)),
-    hidden:v=>Array.isArray(v)&&v.length<cards.length&&v.every(c=>cards.includes(c))&&new Set(v).size===v.length,
+    hidden:v=>list(v,cards,cards.length-1),
+    menuHidden:v=>list(v,menuSections),
+    // nunca todas las pestañas de una sección: la sección quedaría vacía
+    tabsHidden:v=>list(v,hideableTabs)&&![['agenda','proyectos'],['dispositivos','redes'],['gastos','ingresos','presupuesto']].some(g=>g.every(x=>v.includes(x))),
     name:v=>typeof v==='string' && !!v.trim() && v.length<=32,
     photo:v=>typeof v==='string' && (!v || (v.length<65000 && /^data:image\/jpeg;base64,[a-z\d+/=]+$/i.test(v))),
     person:v=>Number.isSafeInteger(v)&&v>=0, read:v=>typeof v==='string'&&v.length<=80,
-    lang:v=>['es','en'].includes(v), callMe:v=>typeof v==='string'&&!!v.trim()&&v.length<=32&&/^[\p{L}\p{N} .'-]+$/u.test(v), aiReady:bool,
+    lang:v=>['es','en'].includes(v), callMe:v=>typeof v==='string'&&!!v.trim()&&v.length<=32&&/^[\p{L}\p{N} .'-]+$/u.test(v), aiReady:bool, directExpenses:bool,
     views:v=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.entries(v).every(([k,x])=>sections.includes(k)&&bool(x))
 };
 export function profilePatch(body){
@@ -114,5 +121,7 @@ export function household(store,env,auth){
         setSetting('profile:'+actor.id,next);
         return next;
     }
-    return {local,access,describe,save,manage,security,audit};
+    // los atajos del iPhone no pasan por access(): esto les aplica el mismo corte cuando se desactiva a la miembro
+    const allowed=profile=>profile!=='member'||rights().enabled!==false;
+    return {local,access,describe,save,manage,security,audit,allowed};
 }

@@ -3,6 +3,7 @@
     import { thisMonth, monthName, today, day, money } from '../lib/fmt.js';
     import Head from '../components/Head.svelte';
     import MonthPicker from '../components/MonthPicker.svelte';
+    import RecordatoriosHogar from '../components/RecordatoriosHogar.svelte';
     import { CalendarPlus, Pencil, X, Clock3, Trash2 } from '@lucide/svelte';
 
     let month = $state(thisMonth()), data = $state(null), selectedDay = $state(null), form = $state(null), busy = $state(false);
@@ -80,6 +81,8 @@
     </div>
 </section>
 
+<RecordatoriosHogar />
+
 {#if selectedDay && !form}
     <dialog open><div class="day-detail"><header class="row"><div class="grow"><span class="eyebrow">Agenda del día</span><h2>{day(selectedDay)}</h2></div><button class="close" onclick={()=>selectedDay=null} aria-label="Cerrar"><X size={18}/></button></header>
         <div class="day-events">{#each eventsOn(selectedDay) as event (event.type+event.id)}<button class="day-event" class:readonly={event.type==='income'} onclick={()=>event.type!=='income'&&editEvent(event)}><span class="event-mark" style:background={eventColor(event)}></span><span class="grow"><b>{event.private_for?'Privado · ':''}{event.title}</b><small class="muted">{names[event.type]}{event.time?` · ${event.time}`:''}{event.amount!=null?` · ${money(event.amount)}`:''}{event.description?` · ${event.description}`:''}</small></span>{#if event.type!=='income'}<Pencil size={15}/>{/if}</button>{/each}{#if !eventsOn(selectedDay).length}<p class="empty">No hay eventos registrados para este día.</p>{/if}</div>
@@ -109,7 +112,7 @@
     .day-events{display:flex;flex-direction:column;gap:7px}.day-event{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:inherit;text-align:left;cursor:pointer}.day-event:hover{border-color:var(--line-3);background:var(--surface-3)}.day-event.readonly{cursor:default}.day-event .grow{display:flex;flex-direction:column;gap:4px}.day-event small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:380px}.event-mark{width:9px;height:9px;border-radius:50%;flex:none}.day-detail footer{display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding-top:13px}
     .source-note{margin:0;padding:10px 12px;border-radius:11px;background:var(--surface-2);color:var(--ink-2);font-size:13px}.with-icon{position:relative}.with-icon :global(svg){position:absolute;left:11px;top:12px;color:var(--ink-3)}.with-icon input{padding-left:34px!important}.color-field{max-width:82px}.color-field input{height:42px;padding:5px!important}
     @media(max-width:760px){
-        .alert-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.mini{padding:10px;min-height:58px}.mini header{gap:5px}.mini header h2{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mini-task,.mini>span{display:none}.mini .chip{padding:2px 7px}
+        .alert-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.mini{padding:10px;min-height:58px}.mini header{gap:5px}.mini header{align-items:flex-start}.mini header h2{font-size:12px;line-height:1.25;white-space:normal;overflow-wrap:anywhere}.mini-task,.mini>span{display:none}.mini .chip{padding:2px 7px}
         .calendar{overflow:hidden;padding:11px 7px}.calendar>header{min-width:0;gap:8px;padding:0 3px}.calendar>header h2{font-size:16px}.legend{gap:6px;margin-left:auto}.legend span{font-size:0}.legend i{width:7px;height:7px;border-radius:50%}
         .week,.grid{grid-template-columns:repeat(7,minmax(0,1fr));min-width:0;width:100%}.week b{padding:6px 0;font-size:10px}.day{min-height:68px;padding:4px 3px;gap:3px;overflow:hidden}.number{font-size:10px}
         .event{width:100%;height:5px;min-height:5px;padding:0;border:0;border-radius:999px;background:var(--event-color)}.event span,.event small{display:none}.day>.muted{font-size:8px;line-height:1}

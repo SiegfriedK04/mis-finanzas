@@ -87,12 +87,74 @@ Base local: `http://127.0.0.1:4300/api`. Las respuestas normales usan JSON. Toda
 | POST | `/devices/action` | Ejecutar una acción permitida después de confirmación explícita. |
 | GET | `/devices/:id/apps` | Emparejar una TV webOS local y listar las aplicaciones instaladas. |
 
+## Perfiles, accesos y atajos del iPhone
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| PATCH | `/profile` | Guardar preferencias del perfil: nombre, tema, bloques y pestañas ocultas, `remindersHidden`. |
+| GET/POST | `/security` | Equipos y actividad del perfil; el administrador puede bloquear equipos y ajustar permisos de Stephany. |
+| GET/POST/DELETE | `/atajos/devices` | Crear, listar o revocar la llave de un atajo de Siri o Wallet. La llave se muestra una sola vez. |
+| POST | `/ingest/wallet`, `/ingest/dictado` | Entrada de los atajos (con llave): un pago de Apple Pay o un gasto dictado. |
+| GET | `/events` | Canal SSE: avisa a las pantallas abiertas que un dato cambió. |
+
+## Asistente enrutado y uso de IA
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| POST | `/assistant/ask` | Pregunta con modo `auto`, `fast` o `deep`; devuelve respuesta, ruta usada y, si hay una orden, botones `choices` para confirmar. |
+| GET/DELETE | `/assistant/history` | Historial del perfil (nunca el del otro perfil). |
+| POST | `/assistant/actions/confirm` | Ejecutar una acción que el usuario confirmó (gastos, pagos, equipos). |
+| POST | `/ai/insights` | Resumen del día, de la semana o análisis de una sección. |
+| GET/POST/DELETE | `/ai/keys` | Estado de las llaves de Groq, OpenRouter y Cerebras (solo administrador; nunca devuelve el valor). |
+| GET | `/ai/usage`, `/ai/team` | Uso de los modelos y cuota de Claude y Codex. |
+
+## Hogar, Alexa y red
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| GET | `/alexa/status`, `/alexa/devices`, `/alexa/now-playing`, `/alexa/info`, `/alexa/routines` | Estado de la sesión de Amazon y de cada Echo. |
+| POST | `/alexa/login`, `/alexa/disconnect` | Conectar o desconectar la cuenta (solo administrador). |
+| POST | `/alexa/command`, `/alexa/volume`, `/alexa/say`, `/alexa/music`, `/alexa/dnd`, `/alexa/routine` | Controlar una Echo. |
+| GET/POST | `/network`, `/network/device`, `/network/protection` | Aparatos de la red local y filtro DNS. |
+
+## Entretenimiento
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| GET | `/media/status` | Estado de Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent y Jellyfin. |
+| GET/POST | `/media/series`, `/media/movies` | Títulos que se siguen y agregar uno nuevo. |
+| GET | `/media/series/search`, `/media/movies/calendar`, `…/queue` (igual para `series` y `movies`) | Buscar títulos, estrenos y cola de descarga. |
+| GET | `/media/bazarr/wanted` | Subtítulos que faltan. |
+| GET/POST | `/media/requests` | Pedidos de Stephany y su aprobación. |
+| GET/POST | `/media/torrents`, `/media/quarantine`, `/media/security`, `/media/sweep` | Descargas, cuarentena y panel de la puerta de seguridad (solo administrador). |
+| GET | `/media/jellyfin/resume`, `/media/jellyfin/latest` | «Seguir viendo» y lo último agregado. |
+| GET | `/spotify/auth`, `/spotify/callback` | Conectar la cuenta de Spotify del perfil (OAuth PKCE). |
+| GET | `/spotify/status`, `/spotify/now-playing`, `/spotify/targets`, `/spotify/search`, `/spotify/lyrics` | Spotify del perfil, aparatos disponibles, búsqueda de canciones y listas, y letra sincronizada. |
+| POST | `/spotify/playlist`, `/spotify/command`, `/spotify/volume`, `/spotify/seek`, `/spotify/transfer`, `/spotify/tv`, `/spotify/share` | Reproducir una lista o canción, controlar, cambiar de aparato, abrir Spotify en la TV y compartir los aparatos de esa cuenta con la casa. |
+
+## Avisos, recordatorios, resumen y operación
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| GET | `/notify/state` | Clave pública, equipos suscritos, temas permitidos y últimos avisos del perfil. |
+| POST | `/notify/subscribe`, `/notify/unsubscribe` | Registrar o quitar un teléfono (solo servicios de push conocidos). |
+| POST | `/notify/prefs`, `/notify/test` | Elegir temas y horario de silencio; enviar un aviso de prueba. |
+| GET/POST | `/reminders` | Recordatorios visibles para el perfil (de la casa y propios) y crear uno. |
+| PATCH/DELETE | `/reminders/:id` | Editar o borrar (solo si el perfil puede verlo). |
+| POST | `/reminders/:id/done` | Marcar hecho y calcular la siguiente fecha. |
+| GET/POST | `/briefing` | Configuración del resumen de la mañana del perfil. |
+| GET | `/briefing/preview` | Texto que diría la Echo hoy. |
+| POST | `/briefing/speak` | Decirlo ahora en la Echo elegida. |
+| GET | `/monitor/status` | Espacio en disco y estado de servicios (solo administrador). |
+| GET/POST | `/backups/status`, `/backups/run` | Estado de los respaldos y respaldar ahora (solo administrador). |
+| POST | `/backups/mirror` | Elegir o quitar la carpeta de la copia cifrada. |
+
 ## Estados relevantes
 
 - `200`: operación correcta.
 - `400`: datos de entrada inválidos.
 - `401`: sesión requerida.
-- `403`: escritura desde un origen no permitido.
+- `403`: escritura desde un origen no permitido o acción reservada al administrador.
 - `404`: ruta o recurso inexistente.
 - `413`: imagen o cuerpo demasiado grande.
 - `500`: error interno no esperado.

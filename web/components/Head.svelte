@@ -2,7 +2,9 @@
     // a page's title row: eyebrow (one short line of numbers), title, then its buttons
     import { ui } from '../lib/api.svelte.js';
     import { detailed,changeView,preferences,updatePrefs } from '../lib/profile.svelte.js';
-    import { Eye,EyeOff } from '@lucide/svelte';
+    import { ledger } from '../lib/profile.svelte.js';
+    import { ANALYZABLE, analyze, chat } from '../lib/chat.svelte.js';
+    import { Eye,EyeOff,Sparkles } from '@lucide/svelte';
     let { title, eyebrow = '', children } = $props();
 </script>
 
@@ -18,7 +20,7 @@
         </div>
     {/if}
     <span class="grow"></span>
-    {#if children}<div class="acts">{@render children()}</div>{/if}
+    {#if children || ANALYZABLE[ui.tab]}<div class="acts">{#if ANALYZABLE[ui.tab]}<button class="btn ghost ai" onclick={() => analyze(ui.tab, ledger.month)} disabled={chat.insightBusy} title="Explica esta sección con IA"><Sparkles size={15} />Analizar con IA</button>{/if}{#if children}{@render children()}{/if}</div>{/if}
 </header>
 
 <style>
@@ -27,8 +29,9 @@
     .t { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     h1 {
         font-size: clamp(28px, 3.2vw, 40px);
-        font-weight: 400;
+        font-weight: 600;
         letter-spacing: -.025em;
+        line-height: 1.12;
         width: fit-content;
         max-width: 100%;
         color: var(--accent-ink);
@@ -44,13 +47,16 @@
         }
     }
     .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .ai { display:inline-flex; align-items:center; gap:7px; color:var(--accent-ink); }
     @media(max-width:600px){
         .views{display:flex;gap:5px;align-items:center;min-width:0}.views .seg{width:auto}.views .btn{padding:9px}
     .head { align-items:stretch; gap:14px; margin-bottom:18px; }
         .head > .grow { display:none; }
         .t { width:100%; gap:5px; }
         h1 { font-size:34px; line-height:1.05; }
-        .acts { width:100%; display:grid; grid-template-columns:minmax(0,1fr); gap:9px; align-items:stretch; }
-        .acts :global(> .btn) { width:100%; }
+        .acts { width:100%; display:flex; flex-wrap:wrap; gap:8px; align-items:stretch; }
+        .acts :global(> *) { flex:1 1 auto; }
+        .acts :global(> .btn) { min-height:42px; padding:8px 14px; font-size:14px; }
+        .acts :global(> .mp) { flex-basis:100%; order:-1; }   /* el selector de mes arriba; los botones comparten la fila */
     }
 </style>
