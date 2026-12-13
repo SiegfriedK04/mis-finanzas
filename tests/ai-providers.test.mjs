@@ -26,21 +26,22 @@ function setup(context, options = {}) {
 
 test('las claves se cifran por separado, se validan y se pueden borrar sin exponerlas', context => {
     const { store, keys, fast } = setup(context);
-    assert.deepEqual(fast.map(item => item.id), ['cerebras', 'groq', 'openrouter']);
+    assert.deepEqual(fast.map(item => item.id), ['groq', 'openrouter']);   // sin Cerebras: Groq primero, OpenRouter de respaldo
     assert.ok(fast.every(item => !item.available()));
     for (const invalid of [123, 'corta', 'x'.repeat(301), key + ' ', key + '\n']) assert.throws(() => keys.save('groq', invalid));
     assert.throws(() => keys.save('__proto__', key));
     assert.throws(() => keys.remove('claude'));
     assert.throws(() => setup(context, { secret: '' }).keys.save('groq', key));
     keys.save('groq', key);
-    keys.save('cerebras', key);
+    keys.save('openrouter', key);
     const boxes = store.getSetting('ai:keys');
     assert.ok(!JSON.stringify(boxes).includes(key));
-    assert.notEqual(boxes.groq.iv, boxes.cerebras.iv);
+    assert.notEqual(boxes.groq.iv, boxes.openrouter.iv);
     assert.equal(sealer(secret).open(boxes.groq), key);
-    keys.remove('cerebras');
-    assert.deepEqual(keys.status(), { groq: { configured: true, source: 'app' }, cerebras: { configured: false, source: null }, openrouter: { configured: false, source: null } });
-    assert.deepEqual(fast.map(item => item.available()), [false, true, false]);
+    keys.remove('openrouter');
+    assert.deepEqual(keys.status(), { groq: { configured: true, source: 'app' }, openrouter: { configured: false, source: null } });
+    assert.deepEqual(fast.map(item => item.available()), [true, false]);
+    assert.throws(() => keys.save('cerebras', key));   // ya no existe
 });
 
 test('la ruta rápida solo envía mensajes públicos y respeta el modelo configurado', async context => {
@@ -48,7 +49,7 @@ test('la ruta rápida solo envía mensajes públicos y respeta el modelo configu
     const { store, keys, fast } = setup(context, { fetchImpl(url, options) { sent = options; return response(); } });
     keys.save('groq', key);
     store.setSetting('ai:models', { groq: 'modelo-alternativo' });
-    const result = await fast[1].ask(input);
+    const result = await fast[0].ask(input);
     assert.deepEqual(result, { answer: 'Respuesta general', evidence: [], recommendations: [], caveat: null, model: 'modelo-alternativo' });
     assert.equal(sent.headers.Authorization, 'Bearer ' + key);
     assert.doesNotMatch(sent.body, /privado|2026-12|<datos>|current|clave-ficticia/);
@@ -58,15 +59,15 @@ test('la ruta rápida solo envía mensajes públicos y respeta el modelo configu
     assert.deepEqual(body.messages.slice(1), [{ role: 'user', content: 'Hola' }, history[1], { role: 'user', content: question }]);
 });
 
-test('429 pasa de Cerebras a Groq y 503 continúa hasta OpenRouter', async context => {
+test('429 o 503 en Groq pasa a OpenRouter', async context => {
     const hosts = [];
     const { keys, fast } = setup(context, { fetchImpl(url) {
         hosts.push(new URL(url).hostname);
         return hosts.length === 1 ? new Response(null, { status: 429 }) : response();
     } });
     for (const provider of fast) keys.save(provider.id, key);
-    assert.equal((await fast[0].ask(input)).model, 'openai/gpt-oss-120b');
-    assert.deepEqual(hosts, ['api.cerebras.ai', 'api.groq.com']);
+    assert.match((await fast[0].ask(input)).model, /:free$/);
+    assert.deepEqual(hosts, ['api.groq.com', 'openrouter.ai']);
     const fallback = setup(context, { fetchImpl: url => url.includes('openrouter.ai') ? response() : new Response(null, { status: 503 }) });
     for (const provider of fallback.fast) fallback.keys.save(provider.id, key);
     assert.match((await fallback.fast[0].ask(input)).model, /:free$/);
@@ -79,7 +80,7 @@ test('un modelo retirado (404) pasa al siguiente proveedor', async context => {
         return url.includes('groq.com') ? new Response(null, { status: 404 }) : response();
     } });
     keys.save('groq', key); keys.save('openrouter', key);
-    assert.match((await fast[1].ask(input)).model, /:free$/);
+    assert.match((await fast[0].ask(input)).model, /:free$/);
     assert.deepEqual(hosts, ['api.groq.com', 'openrouter.ai']);
 });
 
@@ -87,7 +88,7 @@ test('el prompt rápido fija Panamá, dólares y la fecha, sin datos de la casa'
     let sent;
     const { keys, fast } = setup(context, { fetchImpl(url, init) { sent = JSON.parse(init.body); return response(); } });
     keys.save('groq', key);
-    await fast[1].ask(input);
+    await fast[0].ask(input);
     const system = sent.messages[0].content;
     assert.match(system, /Panamá/);
     assert.match(system, /dólares/);
@@ -102,21 +103,21 @@ test('una pregunta con precios usa primero Groq con búsqueda web y pide fuentes
         return body.model === 'groq/compound' && sent.length === 1 ? new Response(null, { status: 400 }) : response();
     } });
     keys.save('groq', key);
-    const reply = await fast[1].ask({ ...input, style: { detail: 'detailed', web: true } });
+    const reply = await fast[0].ask({ ...input, style: { detail: 'detailed', web: true } });
     assert.deepEqual(sent.map(body => body.model), ['groq/compound', 'openai/gpt-oss-120b']);
     assert.match(sent[0].messages[0].content, /Fuentes:/);
     assert.match(sent[1].messages[0].content, /no tienes búsqueda web/i);
     assert.match(sent[1].messages[0].content, /2 o 3 opciones con buena reputación/);
     assert.equal(reply.model, 'openai/gpt-oss-120b');
     sent.length = 0; sent.push('ya');
-    assert.equal((await fast[1].ask({ ...input, style: { web: true } })).model, 'groq/compound · búsqueda web');
+    assert.equal((await fast[0].ask({ ...input, style: { web: true } })).model, 'groq/compound · búsqueda web');
 });
 
 test('un dato puntual pide solo el resultado', async context => {
     let sent;
     const { keys, fast } = setup(context, { fetchImpl(url, init) { sent = JSON.parse(init.body); return response(); } });
     keys.save('groq', key);
-    await fast[1].ask({ ...input, style: { detail: 'brief', web: false } });
+    await fast[0].ask({ ...input, style: { detail: 'brief', web: false } });
     assert.match(sent.messages[0].content, /solo con el resultado/);
     assert.doesNotMatch(sent.messages[0].content, /opciones con buena reputación/);
 });
@@ -124,7 +125,7 @@ test('un dato puntual pide solo el resultado', async context => {
 test('los errores del transporte no revelan cabeceras ni claves', async context => {
     const { keys, fast } = setup(context, { fetchImpl() { throw new Error('Authorization: Bearer ' + key); } });
     keys.save('groq', key);
-    await assert.rejects(fast[1].ask(input), { message: 'No se pudo obtener respuesta de Groq' });
+    await assert.rejects(fast[0].ask(input), { message: 'No se pudo obtener respuesta de Groq' });
 });
 
 const interrupted = { code: 'interrupted', message: 'Respuesta interrumpida' };
@@ -136,7 +137,7 @@ test('cancelar interrumpe la petición rápida en curso', async context => {
         return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
     } });
     keys.save('groq', key);
-    const pending = fast[1].ask({ ...input, signal: controller.signal });
+    const pending = fast[0].ask({ ...input, signal: controller.signal });
     controller.abort();
     await assert.rejects(pending, interrupted);
     assert.equal(requestSignal.aborted, true);
@@ -212,7 +213,7 @@ test('Codex usa solo lectura, sin configuración ni clave de API', async context
     assert.deepEqual(await cli[1].ask(input), { ...answer, model: 'Codex' });
     const [{ args, options, files }] = calls;
     assert.deepEqual(files, []);
-    assert.equal(options.env.OPENAI_API_KEY, '');
+    assert.equal(options.env.OPENAI_API_KEY, undefined);
     assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
     for (const flag of ['--ignore-user-config', '--ignore-rules', '--ephemeral', 'features.shell_tool=false']) assert.ok(args.includes(flag));
 });
@@ -227,7 +228,8 @@ test('keys from .secrets are used first and never exposed by status', async t =>
     const providers = createAiProviders({ store, secret: 'clave-de-prueba', fetchImpl, env: { GROQ_API_KEY: fake }, spawnImpl: () => { throw new Error('sin CLI'); } });
     const status = providers.keys.status();
     assert.deepEqual(status.groq, { configured: true, source: 'secrets' });
-    assert.equal(status.cerebras.configured, false);
+    assert.equal(status.openrouter.configured, false);
+    assert.equal(status.cerebras, undefined);
     assert.doesNotMatch(JSON.stringify(status), /gsk_/);
     const groq = providers.fast.find(item => item.id === 'groq');
     assert.equal(groq.available(), true);

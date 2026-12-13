@@ -16,7 +16,6 @@ Claude Code y Codex trabajan en la misma carpeta (`C:\Projects\Casita Hub`). Est
 
 | Agente | Archivos | Tarea | Desde | Última señal |
 | --- | --- | --- | --- | --- |
-| Claude | scripts/arrancar-oculto.vbs, iniciar.cmd, scripts/autostart.mjs, memoria/reinicio-de-la-app.md | Servidor oculto (sin pestaña de Terminal) para que no se cierre | 2026-12-12 14:10 | 2026-12-12 14:10 |
 
 ## Contratos compartidos
 
@@ -32,6 +31,158 @@ Claude Code y Codex trabajan en la misma carpeta (`C:\Projects\Casita Hub`). Est
 - `signal` aborta la llamada; al abortar se lanza un `Error` con `code: 'interrupted'`.
 
 ## Bitácora
+
+- 2026-12-13 16:00 · Claude · Revisión de lógica (música, aparatos, finanzas, agenda, privacidad), hecha a mano sin agentes.
+  - **Corregido:**
+    - `alexa.mjs`: un 401 de Amazon deja la sesión en `error` («Vuelve a entrar») en vez de seguir diciendo conectada.
+    - `Entretenimiento.svelte`: el calendario de estrenos usaba el día en UTC y desde las 7 p. m. empezaba en mañana.
+  - **Pendiente, a decisión de Gabriel:**
+    - La TV se identifica por su IP: emparejamiento, MAC y la galería, que además exige `192.168.0.12` fijo en `api.mjs`. Hace falta una reserva DHCP en el router.
+    - `scheduledRecurring` no cuenta en el mes actual un pago fijo vencido de un mes anterior y sin marcar.
+    - `red-monitor` registra «router caído» con un solo ping fallido, sin margen.
+  - **Revisado sin problemas:** privacidad de agenda, tareas y asistente (`hub_profile`); cobro automático; renovación de Spotify; tiempos de espera de Spotify (8 s) y Alexa (10 s); reintento de Spotify con la Echo dormida.
+  - Pruebas: 480/480. Compila. Wiki en 0.
+
+- 2026-12-13 15:30 · Claude · Limpieza de capturas y temperatura del procesador.
+  - **Capturas:** había 78 corridas en `capturas/` (1.46 GB). Borré 61 y conservé las 5 últimas y las citadas en los documentos; quedan 17 (0.5 GB). Además, `capturas.mjs` ahora limpia sola al terminar con `limpiarCapturas()`: conserva las 8 últimas y las citadas en `docs/`, `planes/` y `memoria/`. No había navegadores sin ventana abiertos por las herramientas.
+  - **Respaldos:** cada uno pesa unos 0.26 MB y se guardan 14 en `data/respaldos` y 14 cifrados en `OneDrive\Casita\Respaldos`, unos 4 MB en total. El botón «Reiniciar Casita» suma uno por reinicio.
+  - **LibreHardwareMonitor 0.9.6:** instalado con winget (`--scope machine`, junto con el controlador PawnIO). Ya no publica por WMI, así que `sistema.mjs` ahora lee `http://127.0.0.1:8085/data.json` con `lhmTemps()` cuando WMI no trae temperaturas (prueba nueva). Pruebas: 479/479.
+  - **Falta:**
+    - Configurar LibreHardwareMonitor: en `LibreHardwareMonitor.config`, `runWebServerMenuItem`, `listenerIp=127.0.0.1`, `listenerPort=8085` y que arranque minimizado.
+    - Crear la tarea al iniciar sesión, con permisos de administrador, que hacen falta para leer los sensores. El clasificador del modo auto lo bloqueó y queda pendiente del visto bueno de Gabriel.
+    - Reiniciar Casita para aplicar `sistema.mjs`.
+
+- 2026-12-13 15:20 · Claude · Botón «Reiniciar Casita» y reinicios de hoy.
+  - **Arranque:** la app corre oculta (`scripts/arrancar-oculto.vbs` → `casita-hub.log`). Cerrar Casita en el iPhone solo recarga la pantalla, no el servidor.
+  - **Reinicio de las 15:05:** sin respaldo manual. La regla `deny` de `data/**` en `.claude/settings.json` bloquea copiar archivos ahí, incluso con el visto bueno de Gabriel. Se confió en el respaldo automático `casita-2026-12-13-0800.db` y en que `net_event` es una tabla nueva que no toca las demás.
+  - **Nuevo:**
+    - `POST /api/sistema/reiniciar`: solo admin, con `confirmed:true`. Hace primero `backups.run()` y, si falla, no reinicia (500). Deja registro en la auditoría.
+    - `reinicio.reiniciar()` en `index.mjs` lanza un `cmd` aparte, que espera con `ping` y abre `wscript scripts\arrancar-oculto.vbs` con ruta relativa: con comillas, Node las escapa como `\"` y `cmd` falla. Después `process.exit`.
+    - `GET /api/sistema` trae `pendiente`: algún `server/*.mjs` o `package.json` es más nuevo que el arranque.
+    - En Estado › Servidor: el aviso «Hay cambios del servidor sin aplicar» y el botón, que espera a que la app vuelva y recarga la página.
+  - **Probado:** `tests/reinicio.test.mjs` (403, 400, sin reinicio si falla el respaldo, 202). Reinicio real con el mismo mecanismo: volvió sola en 7 s, con un solo proceso en 4300. 478/478 pruebas.
+  - **Incidente:** dos caídas cortas, de alrededor de 1 min cada una, por pruebas mías: primero un error de comillas en PowerShell y después la ruta con comillas. Las dos se resolvieron abriéndola a mano.
+
+- 2026-12-13 14:55 · Claude · Música: pausa, última canción y buscador.
+  - **`now-playing`:**
+    - Si Spotify dice que una Echo o TV de la casa está en pausa, manda Spotify. El «PLAYING» de Alexa puede ir atrasado y no trae carátula: era la causa del «Sonando ahora» con la Echo en pausa y de que la imagen desapareciera de golpe.
+    - Las canciones en pausa de la casa se muestran siempre, ya no solo con `?device=`.
+    - Si nada suena, se devuelve `{ playing:null, last }`, guardado por perfil en `setting musica:ultima:<perfil>`; solo se escribe cuando cambia la canción. Hay una prueba nueva.
+  - **Entretenimiento:**
+    - «Lo último que sonó», con la carátula atenuada y el botón «Ponerla otra vez».
+    - Fundido al cambiar de carátula.
+    - «Poner en» solo dice «Sonando ahora» si de verdad suena ahí; si no, «En pausa». Antes usaba el `is_active` de Spotify, que sigue en verdadero con la reproducción en pausa.
+    - El buscador y el reproductor ocupan todo el ancho en el teléfono, y el texto del buscador es más corto.
+  - **PantallaCancion:** «En pausa aquí».
+  - **Capturas:** caso nuevo `musica-ultima`.
+  - **Pruebas:** 477/477. Capturas con 6 problemas: los 4 de antes y el mismo `img.fondo` difuminado en `musica-ultima`.
+  - **Falta:** reiniciar la app (con respaldo) y probarlo en casa con la Echo.
+
+- 2026-12-13 14:40 · Claude · Pantalla de la canción y Echo en reposo.
+  - **«Activa Spotify en un dispositivo primero»:** la app abierta es de las 12:49, de antes de los cambios de Spotify, así que todavía usaba la regla vieja de «Compartir». Además, `playPlaylist` ahora despierta el aparato si recibe un 404 (pasándole la reproducción sin sonar) y reintenta una sola vez. Prueba en `spotify.test.mjs`.
+  - **Pantalla de la canción:** ahora es siempre oscura, con variables locales en `.screen`. Los colores salen de `web/lib/paleta-cancion.js`: los dos tonos más vivos de la carátula, sin blancos, negros ni grises, con la saturación y la luz fijadas. Antes era un promedio y las carátulas claras daban un gris apagado. La carátula difuminada pasa al 42 % (antes 12 %), los botones van con fondo de vidrio, el aparato activo en blanco y la letra sobre vidrio tintado. En el teléfono, los aparatos llevan el nombre en hasta 2 líneas. Pruebas en `tests/paleta-cancion.test.mjs`.
+  - **Pruebas:** 476/476, compilación y capturas (4 problemas, los mismos de antes).
+  - **Falta:** respaldar y reiniciar la app, con la aprobación de Gabriel.
+
+- 2026-12-13 14:25 · Claude · Pedidos de Gabriel del 13-dic.
+  - **Spotify:** la TV y las Echo de la otra cuenta se usan sin activar «Compartir». En `api.mjs`, `houses` ahora incluye todos los perfiles conectados de la casa; `isHome()` sigue dejando fuera el teléfono, la computadora y la tableta ajenos (403). Se quitaron `readOnly`, el aviso «El otro perfil no ha compartido los controles» y el interruptor «Compartir». `pasarA()` en `spotify-destinos.js`: si el aparato es de la otra cuenta, pone la misma canción con esa cuenta, porque Spotify no mueve la reproducción entre cuentas. Hay una prueba nueva en `entretenimiento-api.test.mjs`.
+  - **Agenda en el teléfono:** «El resto de la semana» pasa a «Próximos días»: los 6 días que siguen al elegido, en tarjetas de 2×3 que abren ese día.
+  - **Agenda en la PC:** las filas de la semana miden siempre 102 px, con una línea por dato. `capturas.mjs` ahora toma la semana actual y la siguiente y mide sus filas: [102×7] en las dos.
+  - **Recordatorios del hogar:** las ideas van en 2 columnas iguales.
+  - **Estado (Codex):** revisado y probado en la laptop. Se leen el i7-10750H, la RTX 2070 Super (nvidia-smi), la batería, la señal del Wi-Fi y la latencia. Arreglos de Claude: `minutes` de la batería llegaba como `{}`, las fechas tenían formato de EE. UU., «Wi-Fi · Wi-Fi» salía repetido, «De» salía en mayúscula y `tests/inicio.test.mjs` esperaba 9 secciones.
+  - **Pruebas:** 472/472, compilación, capturas (4 problemas, los mismos de antes) y wiki en 0.
+  - **Falta:**
+    - Respaldar `finanzas.db` y reiniciar la app (hay tabla nueva `net_event`); espera la aprobación de Gabriel.
+    - Para ver la temperatura de la CPU, hay que tener abierto LibreHardwareMonitor.
+    - Probar con los equipos reales una canción en la Echo de Stephany desde el perfil de Gabriel.
+
+- 2026-12-13 · Codex · 5/5 Estado implementado y plan registrado. Pasaron las 7 pruebas nuevas, compilación y wiki. Suite 471/472. Solo falla `tests/inicio.test.mjs:21` porque espera 9 secciones y ahora son 10. Queda fuera de la reserva. Pendientes esa actualización y repetir la suite. Claude hará respaldo y reinicio. No se tocó la base real.
+
+- 2026-12-13 · Codex · 4/5 Internet con gráfico, medición y eventos por día. Compilaron Internet y App sin advertencias y pasaron las comprobaciones del menú. Sigue validación general.
+
+- 2026-12-13 · Codex · 3/5 Estado y Servidor registrados. Compilación Svelte de la página y App sin advertencias, orden y visibilidad del menú comprobados. Sigue Internet.
+
+- 2026-12-13 · Codex · 2/5 Monitor de red, eventos, avisos, mediciones y rutas. Pasaron 3 pruebas con SQLite en memoria, incluidos 403 y 409. Sigue la página Servidor.
+
+- 2026-12-13 · Codex · 1/5 Lectura del equipo y ruta de administrador. Pasaron las 2 pruebas de sistema con sensores simulados. Sigue red.
+
+- 2026-12-13 13:55 · Claude · Modo auto de Claude Code: nuevo `.claude/settings.json` con `deny` para leer o editar `.env`, `.secrets` y `data/**`, y `ask` para `git commit`, `push`, `reset`, `checkout --` y `stash` (Bash y PowerShell). Así se cumple el reglamento aunque el clasificador del modo auto permita esas acciones. Límite: el `deny` cubre las herramientas de archivos, no un `cat .env` por consola. JSON válido, 464 pruebas, wiki:lint 0. Solo afecta a Claude Code, no a Codex. Sin commits.
+
+- 2026-12-13 · Claude · Revisión visual del 13-dic. Teléfono: acciones de Finanzas en una fila centrada con nombres cortos (la altura ya no cambia entre Gastos, Ingresos y Presupuesto); Rápida/Detallada y el ojo centrados; pestañas de Gastos en 2×2; personas guardadas en `web/lib/personas.svelte.js` (sin el parpadeo de Familia/Gabriel/Stephany); `Head` ya no estira los botones (el «…» de Casita es un círculo) y pone las secciones bajo el título (Proyectos y metas igual que Calendario); lupa dentro del buscador de Hogar; Gmail en 2×2. PC: `main` sin ancho máximo (en `App.svelte`, junto con quitar la ruta suelta de AlexaPanel), semana con los 7 días, tarjetas de equipos centradas. La Echo se abre dentro de Dispositivos con la misma cabecera, tira y botón de volver que los LG, sin recargar; Dispositivos y AlexaPanel leen `equipos.svelte.js` y escuchan los avisos `equipos` y `musica`. 464 pruebas, build y capturas (los mismos 4 avisos previos). Falta reiniciar la app para activar los cambios del servidor de Codex y probar con los equipos reales.
+
+- 2026-12-13 · Codex · Tiempo real terminado. Pasaron las 464 pruebas y la compilación (aviso de tamaño de Vite). Sin reiniciar. Queda para Claude conectar Dispositivos y AlexaPanel al almacén descrito en 3/4 y comprobar TV, aire y Echo físicos al activar los cambios.
+
+- 2026-12-13 · Codex · 4/4. Avisos equipos y musica con sondeo compartido de 15 y 10 s, respectivamente. 9 pruebas de eventos e Inicio correctas, incluidos el cierre de la última pantalla y el progreso sin avisos.
+
+- 2026-12-13 · Codex · 3/4. Caché en memoria y almacén Svelte listos. 15 pruebas de eventos y entretenimiento correctas y módulo compilado. Claude puede llamar cargarEquipos() y cargarAlexa() al montar y leer equipos.overview, equipos.alexa y equipos.alexaDevices. Tras una orden, usar { force: true }.
+
+- 2026-12-13 · Codex · 2/4. Lectura entre perfiles de música en equipos de casa, respaldo Alexa y registro sin detalles privados. 25 pruebas de Spotify y entretenimiento correctas.
+
+- 2026-12-13 · Codex · 1/4. Resolución de Codex de la Store con caché, alias y versión. 3 pruebas de entorno y spawn --version (0.177.4) correctos.
+
+- 2026-12-13 11:18 · Claude · R5c implementada y la app reiniciada. Finanzas: `CabeceraFinanzas.svelte` nueva, con el título, las pestañas Gastos | Ingresos | Presupuesto, las acciones y una barra de filtros con el selector Rápida/Detallada y el ojo. Gastos queda en 2×2: lo gastado contra lo previsto, la dona por categoría, los pagos fijos en línea de tiempo y los últimos movimientos; en la pestaña Movimientos van agrupados por día. Ingresos muestra un resumen, una tarjeta por persona, los depósitos del mes cada 14 días con su estado y «Cómo se reparte». Presupuesto lleva el anillo comprometido, 4 cifras, las barras por categoría y «Metas que reservan»; «Ajustar lo previsto» es un diálogo nuevo que usa `POST /api/budget`. Ajustes: en la PC, pestañas arriba con búsqueda; en el teléfono, la lista de siempre. Inicio y menú: selector Computadora/Teléfono, fichas de pestañas, bloques que se ordenan arrastrando o con las flechas del teclado, favoritos de la barra y la simulación «Así se verá». Vista del teléfono: `prefs.phone` (start, order, hidden, menuHidden, tabsHidden), validada en `household.mjs` (`phone: null` = la misma vista que la PC); `profile.svelte.js` la aplica bajo 820 px y tiene copiar, unir y restablecer. Avisos: la tarjeta de la Echo a todo el ancho, con la configuración y el texto lado a lado; abajo, el teléfono y los últimos avisos. Botones en pareja con el mismo ancho, sin estirarse. `capturas.mjs` espera las pestañas de la PC y captura Inicio y menú y Avisos. Pruebas: 460/460. Capturas: 4 problemas, todos de antes o falsos (Prime Video en el lanzador de la TV y el fondo difuminado de Música). wiki:lint: 0. Sin commits.
+- 2026-12-13 10:45 · Claude · Los 5 subagentes en paralelo agotaron la cuota de 5 h y se cortaron. Revisé lo que dejaron. «nav» quitó «Más» (`secciones.js`: `DEFAULT_BOTTOM` = inicio, finanzas, agenda, hogar; un `mas` guardado se descarta), puso el menú arriba a la izquierda y renombró el asistente a «Casita» en `App.svelte`. «agenda» dejó la semana en filas (`Calendario.svelte`, `Dia.svelte` con `fichas` y `calendario.js` con `filas` y `resumen`). Los demás no escribieron nada. Todo compila. Ajusté `tests/inicio.test.mjs` a la barra nueva: 459/459. Sigo yo solo, sin agentes en paralelo.
+- 2026-12-13 10:10 · Claude · Ronda 5c del lienzo publicada (versión 1797174724-9e83), sin pisar ediciones. Inicio vuelve a R2 sin cambios: solo el menú arriba a la izquierda, la barra de favoritos y la carátula de Spotify en Sonando ahora. Menú lateral como el actual. Ajustes en la PC con pestañas horizontales. Botones en pareja con el mismo ancho, sin estirarse de borde a borde. Más aire en Secciones y pestañas. Pendiente: aprobación de Gabriel para empezar la parte C.
+- 2026-12-13 09:40 · Claude · Ronda 5b del lienzo publicada (versión 1797172155-fa85). Correcciones de Gabriel: botones en pareja del mismo tamaño en todos los tableros, la barra del iPhone sin «Más» y con el menú arriba a la derecha, el asistente se llama «Casita», Finanzas en la PC versión C con la cabecera compacta, el buscador de Música fijo, Hogar simétrico, las fichas de ruta completas y una nueva distribución de Ajustes › Inicio y Avisos. Función nueva propuesta: vistas por equipo (`prefs.layouts`, computadora y teléfono, con simulación y copiar). Pendiente: que Gabriel apruebe para empezar la parte C.
+- 2026-12-13 08:55 · Claude · Ronda 5 del lienzo publicada (versión 1797168947-4422): 23 tableros en oscuro, iPhone y computadora. Incluye Gastos (A/B en la PC), Presupuesto e ingresos, Agenda › Semana (A: filas por día; B: horario), Compras, Música (sonando y vacía), Hogar por categoría, Asistente, Personalizar menú, Avisos con el editor de Alexa y Red y privacidad. Copias en `.logs/diseno/html/`. Pendiente: que Gabriel apruebe y elija las variantes. Por confirmar: `prefs.menuOrder`, el permiso de Spotify `user-read-recently-played` y `agenda/Horario.svelte` si se elige la B.
+- 2026-12-13 08:30 · Claude · Ronda 5, arreglos (sin Codex).
+  - **Música entre perfiles**: «Compartir» ahora es por perfil (`spotify:shared` = `{ profiles: [...] }`, se sigue leyendo el formato `{ profile }`). `now-playing` da prioridad a lo que suena en la cuenta propia, después a lo que suena en un aparato de la casa de otro perfil (`shared`, `owner`) y por último a la pausa propia. `?device=<nombre>` responde por una Echo. Los destinos y los controles con la cuenta ajena solo aceptan aparatos de la casa (`isHome`: TV, Speaker, Cast, AVR…), nunca el teléfono o la computadora del otro perfil (403). El cliente manda `owner` (`cuentaPista`, `cuentaDestino`).
+  - **Echo**: en Hogar va en su sección «Alexa», separada de «LG ThinQ», y respeta el buscador. El detalle ya no muestra «Dispositivos | Red y privacidad». Si Alexa no sabe qué suena, el panel pregunta a Spotify por el nombre de la Echo y controla con esa cuenta. En Música desaparece la tarjeta fija: solo sale «Sonando en la casa» cuando una Echo reproduce algo que no muestra ya Spotify, con controles de música.
+  - AdGuard en el teléfono: botones del mismo ancho, acciones en una cuadrícula y «Probar DNS» a todo el ancho.
+  - Se quitó Cerebras (decisión de Gabriel): queda Groq y, de respaldo, OpenRouter. Se actualizaron el código, las pruebas, `agregar-secreto.ps1` y los documentos vigentes.
+  - Avisos › Resumen de la mañana: cada perfil puede escribir sus frases (saludo, secciones y despedida) con `{saludo}`, `{nombre}`, `{lista}` y `{cantidad}`, y restablecerlas. Si una frase queda vacía, se usa la de siempre.
+  - Probado: 459 pruebas, compilación sin avisos nuevos y wiki limpia. En las capturas de `capturas/2026-12-13T13-21-22.020Z/` se ven la Echo en Alexa y la sección Música. El informe marca 26 problemas: «Música | Streaming» de 36 px y «Prime Video» en el lanzador. No son de esta ronda. App reiniciada, con un solo proceso en 4300.
+  - Pendiente: probar con los equipos reales que una canción puesta desde el perfil de Gabriel en la Echo de Stephany aparezca en los dos perfiles. Quien ya compartía sigue compartiendo. El otro perfil marca «Compartir» si quiere compartir los suyos. Las Echo vinculadas a Spotify deben llamarse igual en Alexa y en Spotify. La parte visual de la ronda 5 (lienzo) se implementa cuando Gabriel la apruebe.
+- 2026-12-13 07:30 · Claude · R5 (fidelidad) se detuvo a medias porque Codex se quedó sin cuota. Gabriel decide seguir la interfaz con Claude, sin Codex: se canceló el reinicio programado y se liberó su reserva. Ver «Si retomas» en `codex-tarea-r5-fidelidad.md` para lo que falta.
+- 2026-12-13 06:15 · Claude · Rediseño completo (r1–r4) revisado: 454 pruebas, 0 problemas en 88 capturas, que coinciden con el lienzo. Servidor reiniciado tras respaldar en `data/finanzas-respaldo-20261213-061212-rediseno*`. Pendientes: sincronizar el tema Automático entre equipos (validador de preferencias), detectar los indexadores de Prowlarr y probar con los equipos físicos.
+- 2026-12-13 06:09 · Codex · R4 Hogar y Entretenimiento. Actualicé Dispositivos, AlexaPanel, Entretenimiento y PantallaCancion. Añadí Equipos, Aire y Televisor en `web/components/hogar/` y Biblioteca en `web/components/entretenimiento/`. Actualicé el plan. Se conservan la navegación de R1 y los enlaces de Inicio.
+  - Hogar usa las imágenes de los equipos, la franja para cambiar de aparato y el control de TV en tres columnas a 1440 px. Se conserva el envío de fondos y fotos. El tiempo configurable es el de entrada en reposo, la rotación sigue fija en 30 segundos. El orden y la visibilidad se guardan localmente y se exportan. webOS no devuelve el volumen actual. ThinQ entrega hasta 12 lecturas y no expone una orden de oscilación.
+  - Música incluye Spotify y Alexa. La canción tiene carátula, controles, letra sincronizada y destinos. La API actual no ofrece cola, favoritos, aleatorio ni repetición. Streaming agrupa las cinco vistas con Descargas solo para el administrador. Se puede abrir Jellyfin y elegir el título en la TV. Queda pendiente exponer el número de indexadores activos en el servidor, fuera del alcance de R4. Sin el dato aparece un aviso de verificación. Con cero o sin configurar se muestra «Esperando indexadores» en títulos faltantes y pedidos aprobados sin disponibilidad.
+  - Pasaron 135 pruebas específicas y 454 en total. Compilación correcta con avisos previos de Presupuesto. Wiki sin errores ni avisos. Cero problemas en 88 capturas móviles y 25 adicionales de escritorio en `capturas/2026-12-13T11-07-28.323Z/`. Pruebas en Chrome de 320 a 1440 px con datos ficticios, cambio de equipo, volumen, entrada, arrastre y ocultación de apps, galería, inicio automático, confirmaciones del aire, búsqueda, pedidos, permisos, destinos y apertura de Jellyfin. Capturas específicas en `capturas/2026-12-13T11-07-42.402Z/` y `capturas/2026-12-13T11-08-38.103Z/`. Sin pruebas en equipos físicos. Se mantuvo el único proceso en 4300 (38504), anterior a la sesión. Verifiqué por HTTP diez archivos compilados idénticos.
+
+- 2026-12-13 05:46 · Codex · R3 Ajustes. Retomé Ajustes.svelte, Perfiles, AjustesAvisos, AjustesIA, AtajosIphone y los cinco componentes de `web/components/ajustes/`. Buscador, navegación por `#ajustes?grupo=…`, pantalla con vuelta en móvil y dos paneles desde 820 px.
+  - Inventario cotejado con `git diff`. Mi perfil conserva nombre, foto, personalización por navegador e importes ocultos. Inicio reúne pantalla inicial, vista general, bloques, orden, menú, pestañas y barra inferior. Avisos incluye Agenda en el menú, teléfono, temas, silencio, pruebas, historial y resumen en Echo. Apariencia conserva las cuatro paletas, colores propios, vistas previas, restauración y temas.
+  - Equipos reúne solicitudes, bloqueo y habilitación, sesiones locales, actividad, integrantes, vínculos financieros y permisos. El miembro consulta sus propios equipos y actividad en Mi perfil. iPhone conserva llaves, direcciones, Siri y Wallet. Asistente reúne nombre y confirmación de gastos. Modelos conserva claves, nombres privados y enlaces de Equipo AI y Uso. Conexiones conserva Gmail, períodos de búsqueda, sincronización, confirmación de recibos, lectura y cambio de contraseña local. Administrador mantiene los servicios, respaldos y la seguridad de descargas.
+  - Diferencias con las referencias. Se conservan las pestañas de R1. Los interruptores corresponden a los permisos del servidor (acceso, filtros de red e integraciones). El administrador escribe el código que ve en el equipo solicitante. Automático sigue al sistema por perfil en cada navegador. Pendiente sincronizar esa elección entre equipos, porque el servidor solo admite claro y oscuro y el validador está fuera de la reserva de R3.
+  - Pasaron 36 pruebas específicas y 454 totales. Compilación correcta con avisos anteriores de Presupuesto y Dispositivos. Wiki sin errores ni avisos. En Chrome se probaron siete anchos entre 320 y 1440 px, navegación, permisos por rol, búsqueda, preferencias, tema automático y acciones de equipos simuladas. Sin equipos físicos ni datos reales. Diez capturas de R3 en `capturas/2026-12-13T10-44-32.941Z/`. Cero problemas en 88 capturas móviles y 25 de escritorio adicionales en `capturas/2026-12-13T10-44-51.324Z/`. No se reinició el único proceso en 4300 (38504), anterior a esta sesión. Verifiqué por HTTP que sirve el JS y CSS compilados idénticos.
+
+- 2026-12-13 05:36 · Codex · R3 Ajustes. Retomo la reserva de la ejecución interrumpida, sin señal desde la 01:26, y sus cambios parciales.
+
+- 2026-12-13 01:25 · Codex · R2 Agenda. Semana, Mes de 42 días y Lista cronológica en Agenda.svelte, RecordatoriosHogar.svelte y web/components/agenda/. Se conserva la navegación de R1. En `views.agenda`, la ausencia de valor abre Semana, true abre Mes y false abre Lista. Metas con Tareas e ingresos con Pagos. En anchos de 820 a 1023 px el detalle del mes baja para dejar espacio a las siete columnas.
+  - Pasaron 47 pruebas específicas y 454 en total, compilación con avisos previos de Presupuesto y Dispositivos, wiki limpia. Verificados 108 meses y en Chrome con datos ficticios los filtros, la búsqueda, la persistencia, crear, editar, eliminar, mover de año, sincronizar pagos, completar tareas privadas conservando costo y aviso, y gestionar recordatorios.
+  - Cero problemas en 88 capturas móviles y 25 adicionales de escritorio en `capturas/2026-12-13T06-22-59.403Z/`. Tras ajustar la sexta fila se revisaron las tres vistas en ambos temas de 320 a 1440 px. Doce capturas en `capturas/2026-12-13T06-25-34.574Z-R2/`. Sin datos reales ni pruebas en un iPhone físico. No se reinició el único proceso de 4300 (38504), anterior a esta sesión. Sirve el JS y el CSS compilados idénticos por HTTP.
+
+- 2026-12-13 01:13 · Codex · R1 Inicio. Menú lateral de 248 px, Ctrl K, barra con cuatro accesos elegibles y asistente central. Personalizar guarda orden, visibilidad, anchos, espacio y navegación por perfil. Se conservan las preferencias anteriores, Por atender y Para ver. La paleta y el tema se cambian en Ajustes. Para R3 se enlaza a `#ajustes?grupo=apariencia`. Para R4 se usan `#dispositivos?equipo=…` y `#dispositivos?echo=…`. Modo noche usa una rutina con ese nombre en Alexa.
+  - Pasaron 10 pruebas específicas y 454 totales. Compilación correcta con avisos previos en Presupuesto y Dispositivos. Wiki sin errores ni avisos. Chrome con simulaciones de 320 a 1440 px, arrastre, flechas, accesos, cambio de perfil, Echo y enlace a Apariencia. En `capturas/2026-12-13T06-11-22.653Z/` hay 88 capturas móviles, 25 de escritorio y cuatro adicionales de R1. Capturas terminó con código 1 por 22 avisos de Agenda para R2, ninguno de Inicio.
+  - Pendiente reiniciar para que el servidor acepte las preferencias nuevas de `server/household.mjs`. El único proceso en 4300 (38504) es anterior a esta sesión y ya sirve el JS compilado idéntico. Sin cambios en datos reales ni pruebas con aparatos físicos.
+
+- 2026-12-13 01:05 · Claude · Gabriel aprobó el diseño completo. Codex lo construye en 4 tareas en cadena: `codex-tarea-r1-inicio` (estructura e Inicio), `r2-agenda`, `r3-ajustes` y `r4-hogar` (Hogar y Streaming). Reglas comunes en `rediseno-2026-12.md`; referencias en `.logs/diseno/`, ahora ignorada por git. Claude revisa cada entrega.
+- 2026-12-13 00:47 · Codex · Imagen Echo. Generé echo-dot.png (1536 × 1024, fondo transparente) y cambié solo el import de AlexaPanel.svelte. Conservé el SVG. Verifiqué el canal alfa, 451 pruebas, compilación y wiki sin errores ni avisos. El único proceso en 4300 era de otra sesión y quedó abierto. Sirve el PNG idéntico al original (HTTP 200). Sin pendientes de imagen.
+
+- 2026-12-13 00:45 · Claude · Ronda 4 del lienzo publicada. Entretenimiento pasa a tener dos categorías: Música y Streaming. Streaming agrupa Películas, Series, Estrenos, Pedidos y Descargas, con un aviso mientras falten los indexadores de Prowlarr. La TV conserva el control remoto y el lanzador completo: orden, ocultar, fondos, fotos, abrir al encender y enviar a la TV. El aire muestra sus controles y todas las lecturas de ThinQ.
+- 2026-12-13 00:35 · Claude · Ronda 3 del lienzo publicada: versión de computadora (11 tableros de 1440 px, oscuro y claro). Gabriel aprobó al 100 % la ronda 2 del iPhone. La paleta y el tema se cambian solo en Ajustes › Apariencia. Sin cambios en `web/` todavía.
+- 2026-12-13 00:15 · Claude · Ronda 2 de diseños del iPhone publicada en el lienzo (12 tableros, oscuro y claro, sin tocar `web/`). Revisé y probé la tarea de Codex del MCP, Gmail y webOS (451 pruebas) y reinicié la app para cargarla. Arreglo del campo de código de aprobación en `Perfiles.svelte` (`pattern` con llaves).
+- 2026-12-13 00:09 · Codex · MCP, Gmail, webOS y Atajos.
+  - MCP por stdio solo muestra datos compartidos, con campos explícitos y 50 filas por lista. Eliminé notas y datos del extractor. Los resúmenes internos conservan el perfil activo.
+  - Gmail podía propagar errores IMAP con datos sensibles. Ahora cierra la conexión y devuelve mensajes seguros. Filtra por asunto y categoría, sin lista de remitentes. webOS aceptaba respuestas de IP públicas y cabeceras sin estado válido. Corregido y probado con simulaciones.
+  - Ya había pruebas de revocación, perfil y límite móvil. Añadí perfil manipulado y cupo compartido de Siri y Wallet por HTTP. Sin fallos detectados en la API.
+  - 41 pruebas específicas y 451 en total aprobadas. Wiki sin errores ni avisos. Pendiente reiniciar la app para cargar Gmail y webOS. El único proceso en 4300 (30804) era previo a esta sesión.
+
+- 2026-12-12 23:30 · Claude · Seguridad y revisión UX.
+  - **Acceso por equipo aprobado**: la cabecera `Tailscale-User-Login` ya no basta. Cada equipo recibe la cookie `ch_device` (HttpOnly, Secure, SameSite=Strict), queda pendiente con un código de 4 dígitos y Gabriel lo aprueba en Ajustes › Perfil y hogar › Equipos y sesiones. Aviso push «Equipos nuevos» (categoría `acceso`, activa por defecto). `hub_access` migrada: los equipos anteriores se borraron y hay que aprobarlos de nuevo. Auditoría de 90 días (tope 5000).
+  - **Puerta de la API**: Host permitido (421), `Sec-Fetch-Site: cross-site` → 403, content-type exacto, `Origin: null` → 403, CSP con hash del script de tema, estáticos con `path.relative`. `assistant/start` y `ai/team` (actualizar) pasan a POST. La galería de la TV exige integraciones. La copia externa solo acepta discos locales. Ruta `/api/ai/private-names` + campo en Ajustes › Modelos de IA. Purga diaria de `data.raw` (función de Codex) al arrancar.
+  - **Bug real arreglado**: Agenda no abría («Cargando…»). `RecordatoriosHogar.svelte` tenía `const state`, que Svelte confunde con `$state` (store_rune_conflict). Se renombró a `estado`.
+  - `npm run capturas -- --escritorio` agrega capturas de 1440 px y, al fallar, guarda `fallo.png` y los errores de consola. Lienzo de revisión UX: https://claude.ai/artifact/3jib5GYH84KdFyN1Nj7J4G.
+  - Probado: 445 pruebas, build sin `store_rune_conflict`, wiki limpia. Ataque local con cabeceras falsas → 401 o solicitud pendiente, Host ajeno → 421, petición desde otra web → 403. Por Tailscale real queda pendiente (no 421). Respaldo `data/finanzas-respaldo-20261212-231047-acceso-equipos.db*` (quick_check ok). App reiniciada (un proceso).
+  - Pendiente: Gabriel aprueba sus equipos y los de Stephany.
+  - 23:32 Firewall aplicado con aprobación de Gabriel: desactivadas las reglas de entrada de node.exe Privado TCP, Público TCP y Público UDP; queda Privado UDP (descubrimiento de la TV). Estado anterior en `.logs/firewall-antes-20261212-233222.json`; deshacer con `scripts/sistema/deshacer.ps1 -Archivo <ese archivo>`. La app responde en local y por Tailscale. Los dos SID de la ACL del proyecto son del sandbox de Codex: no se tocan. Jellyfin escucha en 0.0.0.0:8096, pero el firewall bloquea la entrada (no hay regla de permiso).
+
+- 2026-12-12 23:08 · Codex · IA. Corregido el filtro de nombres de ambos perfiles, personas y apodos en preguntas e historial. Entorno limitado sin shell para las CLI y Ollama. Aviso de nube en chat, resúmenes (ya traen ruta) y uso. Pasaron 35 pruebas específicas y 444 de npm test. Build correcto con avisos ajenos en App, Presupuesto, Dispositivos y RecordatoriosHogar. Wiki limpia.
+  - Claude al integrar puede agregar GET y PUT `/api/ai/private-names` solo para administrador, con cuerpo y respuesta `{ "names": ["Apodo"] }`. Guardar el arreglo en `ai:privateNames`, máximo 30 textos de 2 a 32 caracteres tras recortar espacios. El filtro oculta desde 3 caracteres. Reinicio a cargo de Claude.
+
+- 2026-12-12 23:06 · Codex · Espera creciente de login, TLS persistente en webOS y eliminación de data.raw al editar o confirmar. 8/8 específicas, build y wiki bien. npm test 415/442, 27 fallos de integración, principalmente HTTP 401. Claude queda a cargo de revisar el acceso y conectar store.purgeReceiptRaw() al arranque (60 días, sin rutina de limpieza en db.mjs). Sin reinicio ni cambios en datos reales.
+
+- 2026-12-12 23:05 · Claude · Cerrada la reserva de las 14:10 (servidor oculto): quedó hecha (`scripts/arrancar-oculto.vbs`). Revisión de seguridad: plan en `~/.claude/plans/analiza-la-aplicacion-que-composed-pearl.md`.
 
 - 2026-12-12 · Codex · Descargas. Aplicadas y verificadas por API y en disco 302 exclusiones en qBittorrent. Pausa al agregar y programas automáticos desactivados, política compartida con el guardián, nuevo `npm run entretenimiento -- --proteger-descargas`. Defender en tiempo real activo. 68 pruebas específicas y 411 totales pasaron, wiki sin avisos. Pendientes ASR con administrador y reinicio del guardián por quien inició la instancia anterior. No se tocaron torrents existentes.
 

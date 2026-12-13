@@ -10,6 +10,7 @@ export const CATEGORIES = [
     { id: 'recordatorios', label: 'Recordatorios del hogar', hint: 'Filtro del aire, agua, vacunas… los que marques con aviso.' },
     { id: 'agenda', label: 'Eventos de la agenda', hint: 'Un aviso por la mañana con los eventos del día.' },
     { id: 'descargas', label: 'Descargas listas', hint: 'Cuando una película o un episodio ya está en la biblioteca.' },
+    { id: 'acceso', label: 'Equipos nuevos', hint: 'Un teléfono o una PC pide entrar a Casita Hub y espera tu aprobación.', admin: true, defaultOn: true },
     { id: 'seguridad', label: 'Seguridad de descargas', hint: 'Algo fue a cuarentena o Defender no respondió.', admin: true },
     { id: 'servicios', label: 'Servicios caídos', hint: 'Sonarr, Radarr, Jellyfin, qBittorrent… dejaron de responder.', admin: true },
     { id: 'disco', label: 'Espacio en disco', hint: 'Quedan menos de 30 GB libres.', admin: true },
@@ -19,9 +20,9 @@ export const CATEGORIES = [
 const PROFILES = ['owner', 'member'];
 const allowed = (profile, cat) => PROFILES.includes(profile) && cat && (!cat.admin || profile === 'owner');
 
-// Todo apagado hasta que la persona lo active: nada de avisos que no pidió.
+// Todo apagado hasta que la persona lo active (salvo «Equipos nuevos», que es de seguridad): nada de avisos que no pidió.
 export function defaultPrefs() {
-    return { enabled: false, categories: Object.fromEntries(CATEGORIES.map(c => [c.id, false])), quiet: { enabled: true, from: '22:00', to: '07:00' } };
+    return { enabled: false, categories: Object.fromEntries(CATEGORIES.map(c => [c.id, !!c.defaultOn])), quiet: { enabled: true, from: '22:00', to: '07:00' } };
 }
 
 const hhmm = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);

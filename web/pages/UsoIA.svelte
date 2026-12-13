@@ -1,7 +1,7 @@
 <script>
     import Head from '../components/Head.svelte';
     import { api, session, toast } from '../lib/api.svelte.js';
-    import { Activity, CircleAlert, Copy, Globe, Lock, RefreshCw } from '@lucide/svelte';
+    import { Activity, CircleAlert, Cloud, Copy, Globe, Lock, RefreshCw } from '@lucide/svelte';
 
     const modules = {
         asistente: 'Asistente', resumen: 'Resumen', ingresos: 'Ingresos', gastos: 'Gastos',
@@ -10,11 +10,11 @@
     const tasks = { chat: 'Chat', daily: 'Resumen diario', weekly: 'Resumen semanal', analyze: 'Analizar con IA' };
     const metrics = [
         { id: 'calls', label: 'Llamadas', icon: Activity },
-        { id: 'private', label: 'Privadas', icon: Lock },
-        { id: 'external', label: 'Externas', icon: Globe },
+        { id: 'private', label: 'Locales y de suscripción', icon: Activity },
+        { id: 'external', label: 'Rápidas', icon: Globe },
         { id: 'failed', label: 'Fallidas', icon: CircleAlert }
     ];
-    const labels = { local: 'Privado · local', cli: 'Privado · suscripción', fast: 'Rápido · sin datos de la app' };
+    const labels = { local: 'Privado · local', cli: 'Nube (suscripción)', fast: 'Rápido · sin datos de la app' };
     const name = (names, value) => Object.hasOwn(names, value) ? names[value] : value;
     const seconds = ms => (ms / 1000).toFixed(1) + ' s';
     let days = $state(30), all = $state(true), refresh = $state(0);
@@ -45,7 +45,7 @@
             '',
             'Módulo | Tarea | Proveedor | Ruta | Llamadas | Fallidas | Tiempo promedio',
             ...report.rows.map(r => [name(modules, r.module), name(tasks, r.task), r.provider,
-                r.label, r.calls, r.failed, seconds(r.avg_ms)].join(' | '))
+                labels[r.route] || r.label, r.calls, r.failed, seconds(r.avg_ms)].join(' | '))
         ];
         try {
             await navigator.clipboard.writeText(lines.join('\n'));
@@ -93,7 +93,7 @@
                     </div>
                 {/each}
             </div>
-            <p class="small note">Las llamadas externas nunca incluyen datos de la casa</p>
+            <p class="small note">Las llamadas rápidas no incluyen datos guardados en la app. Las de suscripción pueden enviar datos a Anthropic u OpenAI.</p>
         </section>
         <section class="panel">
             <h2>Rutas activas</h2>
@@ -125,8 +125,8 @@
                                 <td data-label="Proveedor">{row.provider}</td>
                                 <td data-label="Ruta">
                                     <span class="badge" class:external={row.route === 'fast'}>
-                                        {#if row.route === 'fast'}<Globe size={13}/>{:else}<Lock size={13}/>{/if}
-                                        {row.label}
+                                        {#if row.route === 'cli'}<Cloud size={13}/>{:else if row.route === 'fast'}<Globe size={13}/>{:else}<Lock size={13}/>{/if}
+                                        {labels[row.route] || row.label}
                                     </span>
                                 </td>
                                 <td data-label="Llamadas">{row.calls}</td>

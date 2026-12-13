@@ -3,7 +3,7 @@
     import { money } from '../lib/fmt.js';
     import { blocks } from '../lib/formato.js';
     import { chat, execute, catalog, ask, ROUTE_LABELS } from '../lib/chat.svelte.js';
-    import { Bot, Database, Lightbulb, Lock, Globe, X } from '@lucide/svelte';
+    import { Bot, Database, Lightbulb, Lock, Cloud, Globe, X } from '@lucide/svelte';
     let { message, compact = false } = $props();
     const total = items => Math.round(items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0) * 100) / 100;
     const remove = index => { message.action.items.splice(index, 1); };
@@ -19,8 +19,14 @@
     <article class="answer" class:compact>
         <header>
             <span class="mark"><Bot size={compact ? 14 : 17} /></span>
-            <div class="grow"><b>Asistente</b><small class="muted">{message.provider || message.model || ''}{message.month ? ` · ${message.month}` : ''}</small></div>
-            {#if message.route}<span class="route {message.route}" title="Ruta usada para esta respuesta">{#if message.route === 'fast'}<Globe size={12} />{:else}<Lock size={12} />{/if}{message.routeLabel || ROUTE_LABELS[message.route]}</span>{/if}
+            <div class="grow"><b>Casita</b><small class="muted">{message.provider || message.model || ''}{message.month ? ` · ${message.month}` : ''}</small></div>
+            {#if message.route}
+                {@const cloud = message.route === 'cli'}
+                <span class="route {message.route}" title={cloud ? 'Esta respuesta usó tu suscripción: la pregunta y los datos de la app salieron a Anthropic u OpenAI' : 'Ruta usada para esta respuesta'}>
+                    {#if cloud}<Cloud size={12} />{:else if message.route === 'fast'}<Globe size={12} />{:else}<Lock size={12} />{/if}
+                    {cloud ? 'Nube · Claude/Codex' : message.routeLabel || ROUTE_LABELS[message.route]}
+                </span>
+            {/if}
         </header>
         {#snippet text(parts)}{#each parts as part}{#if part.href}<a href={part.href} target="_blank" rel="noopener noreferrer" class="source">{part.text}</a>{:else if part.bold}<b>{part.text}</b>{:else}{part.text}{/if}{/each}{/snippet}
         <div class="body">
@@ -37,7 +43,9 @@
         {#if message.choices?.length && !message.chosen && isLast}
             <div class="choices">{#each message.choices as c (c.text)}<button class="btn {c.primary ? 'primary' : 'ghost'}" disabled={chat.busy} onclick={() => choose(c)}>{c.label}</button>{/each}</div>
         {:else if message.chosen}<small class="muted chosen">Elegiste: {message.chosen}</small>{/if}
-        {#if message.action?.type === 'create_expenses' && !message.executed}
+        {#if message.action?.type === 'create_expenses' && !message.executed && message.discarded}
+            <small class="muted chosen">Descartado: no se guardó nada.</small>
+        {:else if message.action?.type === 'create_expenses' && !message.executed}
             <div class="draft">
                 {#each message.action.items as item, index}
                     <div class="row-edit">
@@ -53,7 +61,11 @@
                 {/each}
                 <div class="draft-foot">
                     <small class="muted">{message.action.items.length} {message.action.items.length === 1 ? 'gasto' : 'gastos'} · {money(total(message.action.items))}{message.action.person ? ` · a nombre de ${message.action.person}` : ''}</small>
-                    <button class="btn primary" onclick={() => execute(message)} disabled={chat.busy || !message.action.items.length}>Guardar</button>
+                    <!-- los dos del mismo ancho, juntos; el principal se distingue solo por el color -->
+                    <div class="pair">
+                        <button class="btn ghost" onclick={() => message.discarded = true} disabled={chat.busy}><X size={15} />Descartar</button>
+                        <button class="btn primary" onclick={() => execute(message)} disabled={chat.busy || !message.action.items.length}>Guardar</button>
+                    </div>
                 </div>
             </div>
         {:else if message.action?.done && !message.executed}
@@ -89,7 +101,10 @@
     .body .points li::marker { color:var(--accent-ink); }
     .body .summary { display:flex; flex-direction:column; gap:2px; padding:9px 11px; border-radius:10px; background:color-mix(in srgb,var(--accent) 8%,var(--surface)); border-left:3px solid var(--accent); }
     .body .summary > b:first-child { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--accent-ink); }
+    .pair { display:inline-grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:8px; margin-left:auto; } .pair .btn { justify-content:center; padding-inline:16px; }
+    header { flex-wrap:wrap; } .route { flex:none; }
     .route { display:inline-flex; align-items:center; gap:5px; padding:3px 8px; border-radius:99px; font-size:11px; font-weight:600; white-space:nowrap; background:color-mix(in srgb,var(--good) 12%,var(--surface)); color:var(--good-ink); }
+    .route.cli { background:color-mix(in srgb,var(--warn) 12%,var(--surface)); color:var(--warn); }
     .route.fast { background:color-mix(in srgb,var(--accent) 12%,var(--surface)); color:var(--accent-ink); }
     .list { border-top:1px solid var(--line); padding-top:10px; }
     ul { list-style:none; padding:0; margin:7px 0 0; display:flex; flex-direction:column; gap:6px; }

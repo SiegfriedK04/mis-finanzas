@@ -1,36 +1,82 @@
 <script>
-    import echoDot from '../assets/devices/echo-dot.svg';
+    import Equipos from './hogar/Equipos.svelte';
+    import echoDot from '../assets/devices/echo-dot.png';
     // Alexa con la cuenta de Amazon: una tarjeta por Echo, como los aparatos LG, y al abrirla su control completo
     // (qué suena, volumen, música, mensajes hablados, no molestar, alarmas y rutinas).
-    import { onDestroy } from 'svelte';
-    import { session, api, post, toast } from '../lib/api.svelte.js';
+    import { onDestroy, untrack } from 'svelte';
+    import { session, api, post, toast, ui } from '../lib/api.svelte.js';
+    import { equipos as almacen, cargarAlexa } from '../lib/equipos.svelte.js';
+    import { cuentaPista } from '../lib/spotify-destinos.js';
     import { Speaker, Play, Pause, SkipBack, SkipForward, Volume2, Megaphone, MessageSquare, Sparkles, LogIn, Unplug, RefreshCw,
         ExternalLink, ArrowLeft, ChevronRight, Music, BellOff, AlarmClock, Search } from '@lucide/svelte';
 
-    let { open = $bindable(null) } = $props();
-    let status = $state(null), devices = $state([]), playing = $state({}), routines = $state([]), info = $state(null);
+    // musica: dentro de Entretenimiento solo se ven las Echo que están sonando, con controles de música y nada más.
+    // filtro: el buscador de Hogar también filtra las Echo. sonando: cuántas Echo suenan ahora (para el diseño de Música).
+    let { open = $bindable(null), children, ocultar = false, musica = false, filtro = () => true, sonando = $bindable(0), excluir = '', sinCabecera = false, equiposLg = null } = $props();
+    // sinCabecera: en Hogar, la cabecera (volver, nombre, estado) y la tira de equipos las dibuja Dispositivos, igual para todos los equipos
+    // se arranca con lo último que se supo de Alexa: al volver a Hogar o pasar de un equipo a otro no hay «Buscando…»
+    let status = $state(almacen.alexa), devices = $state(almacen.alexa?.connected ? almacen.alexaDevices : []), playing = $state({}), routines = $state([]), info = $state(null);
     let message = $state(''), announce = $state(true), busy = $state(''), song = $state(''), timer;
     const device = $derived(devices.find(d => d.serial === open) || null);
 
+    let lg = $state([]), consultando = $state(!almacen.alexa);
+    const ecos = $derived(devices.map(d => ({
+        ...d, playing: isPlaying(d.serial), track: playing[d.serial]?.title,
+        state: !d.online ? 'Sin conexión' : isPlaying(d.serial) ? 'Reproduciendo' : 'En espera'
+    })));
+    function tocar(d) { mando(d.serial, d.playing ? 'pause' : 'play'); }
+    // en Música, las Echo con lo que pide Alexa; lo que llega por Spotify ya sale en Sonando ahora (excluir: ese aparato)
+    const mismo = (a, b) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+    const enMusica = $derived(devices.filter(d => d.online && isPlaying(d.serial) && !playing[d.serial]?.spotify && !mismo(d.name, excluir)));
+    $effect(() => { sonando = musica ? enMusica.length : ecos.filter(d => d.playing).length; });
     async function load() {
-        try { status = await api('/api/alexa/status'); } catch { status = null; return; }
-        if (!status.connected) return;
+        if (open && !musica && !equiposLg) api('/api/home/devices').then(r=>lg=r.items || []).catch(()=>{});
+        await cargarAlexa({ force: !!status });
+        if (!almacen.alexa) { status = null; consultando=false; return; }
+        status = almacen.alexa;
+        if (!status.connected) { devices=[]; consultando=false; return; }
         try {
-            devices = await api('/api/alexa/devices');
+            devices = almacen.alexaDevices;
+            consultando=false;
             routines = await api('/api/alexa/routines').catch(() => []);
             await Promise.all(devices.filter(d => d.online).map(d => loadPlaying(d.serial)));
-            if (open) loadInfo();
-        } catch (error) { toast(error.message, true); }
+
+        } catch (error) { consultando=false; toast(error.message, true); }
     }
     async function loadPlaying(serial) {
-        const now = await api('/api/alexa/now-playing?serial=' + encodeURIComponent(serial)).catch(() => null);
+        let now = await api('/api/alexa/now-playing?serial=' + encodeURIComponent(serial)).catch(() => null);
+        // Alexa no informa lo que llega por Spotify Connect: se pregunta a Spotify por el aparato con el mismo nombre,
+        // en la cuenta propia o en la del perfil que comparte sus aparatos de la casa
+        if (!now?.title) {
+            const name = devices.find(d => d.serial === serial)?.name;
+            const sp = name ? await api('/api/spotify/now-playing?device=' + encodeURIComponent(name)).catch(() => null) : null;
+            if (sp?.title) now = { ...(now || {}), state: sp.playing ? 'PLAYING' : 'PAUSED', title: sp.title, artist: sp.artists?.join(', '),
+                image: sp.image, source: 'Spotify', volume: sp.device?.volume ?? now?.volume, spotify: { shared: !!sp.shared, owner: sp.owner } };
+        }
         playing = { ...playing, [serial]: now };
+    }
+    // reproducir, pausar y cambiar de canción: con Spotify si la música llegó por ahí, si no con Alexa
+    async function mando(serial, action) {
+        const now = playing[serial];
+        if (!now?.spotify) return act('command', { action }, null, serial);
+        busy = 'command';
+        try { await post('/api/spotify/' + action, cuentaPista(now.spotify)); setTimeout(() => loadPlaying(serial), 700); }
+        catch (error) { toast(error.message, true); }
+        busy = '';
+    }
+    async function volumen(serial, level) {
+        const now = playing[serial];
+        if (!now?.spotify) return act('volume', { level }, null, serial);
+        try { await post('/api/spotify/volume', { ...cuentaPista(now.spotify), pct: level }); setTimeout(() => loadPlaying(serial), 500); }
+        catch (error) { toast(error.message, true); }
     }
     async function loadInfo() {
         info = null;
-        if (open) info = await api('/api/alexa/info?serial=' + encodeURIComponent(open)).catch(() => ({ dnd: null, alarms: [] }));
+        const serial = open;
+        const result = await api('/api/alexa/info?serial=' + encodeURIComponent(serial)).catch(() => ({ dnd: null, alarms: [] }));
+        if (open === serial) info = result;
     }
-    function show(serial) { open = serial; loadInfo(); loadPlaying(serial); scrollTo?.({ top: 0 }); }
+    function show(serial) { open = serial; scrollTo?.({ top: 0 }); }
     async function act(path, body, done, serial = open) {
         busy = path;
         try { await post('/api/alexa/' + path, { serial, ...body }); if (done) toast(done); setTimeout(() => loadPlaying(serial), 700); }
@@ -62,15 +108,22 @@
         song = '';
     }
     async function toggleDnd() {
-        const on = !info?.dnd;
+        const on = !info?.dnd, serial = open;
         busy = 'dnd';
-        try { await post('/api/alexa/dnd', { serial: open, on }); info = { ...info, dnd: on }; toast(on ? 'No molestar activado' : 'No molestar desactivado'); }
+        try { await post('/api/alexa/dnd', { serial, on }); if (serial === open) info = { ...info, dnd: on }; toast(on ? 'No molestar activado' : 'No molestar desactivado'); }
         catch (error) { toast(error.message, true); }
         busy = '';
     }
     const isPlaying = serial => playing[serial]?.state === 'PLAYING';
     const left = ms => { const m = Math.round(ms / 60000); return m < 60 ? 'quedan ' + m + ' min' : 'quedan ' + Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
     const when = a => a.remainingMs ? left(a.remainingMs) : [a.date && new Date(a.date + 'T12:00').toLocaleDateString('es-PA', { weekday: 'short', day: 'numeric', month: 'short' }), a.time].filter(Boolean).join(' · ');
+    const abierta = $derived(device?.serial ?? null);
+    $effect(() => {
+        if (abierta) untrack(() => { message = song = ''; loadInfo(); });
+    });
+    // avisos en vivo: los equipos de Alexa cambiaron, o cambió lo que suena en la casa
+    $effect(() => { almacen.updatedAt; untrack(() => { if (almacen.alexa) { status = almacen.alexa; if (status.connected) devices = almacen.alexaDevices; } }); });
+    $effect(() => { if (!ui.topics?.musica) return; untrack(() => devices.filter(d => d.online).forEach(d => loadPlaying(d.serial))); });
     load();
     onDestroy(() => clearInterval(timer));
 </script>
@@ -78,11 +131,11 @@
 {#snippet controls(serial)}
     {@const now = playing[serial]}
     <div class="controls">
-        <button class="round" onclick={() => act('command', { action: 'previous' }, null, serial)} aria-label="Anterior"><SkipBack size={18} /></button>
-        <button class="round main" onclick={() => act('command', { action: isPlaying(serial) ? 'pause' : 'play' }, null, serial)} aria-label={isPlaying(serial) ? 'Pausar' : 'Reproducir'}>{#if isPlaying(serial)}<Pause size={22} />{:else}<Play size={22} />{/if}</button>
-        <button class="round" onclick={() => act('command', { action: 'next' }, null, serial)} aria-label="Siguiente"><SkipForward size={18} /></button>
+        <button class="round" onclick={() => mando(serial, 'previous')} aria-label="Anterior"><SkipBack size={18} /></button>
+        <button class="round main" onclick={() => mando(serial, isPlaying(serial) ? 'pause' : 'play')} aria-label={isPlaying(serial) ? 'Pausar' : 'Reproducir'}>{#if isPlaying(serial)}<Pause size={22} />{:else}<Play size={22} />{/if}</button>
+        <button class="round" onclick={() => mando(serial, 'next')} aria-label="Siguiente"><SkipForward size={18} /></button>
     </div>
-    <label class="volume"><Volume2 size={16} /><input type="range" min="0" max="100" step="5" value={now?.volume ?? 30} onchange={e => act('volume', { level: Number(e.currentTarget.value) }, null, serial)} aria-label="Volumen" /><span class="muted small">{now?.volume ?? '–'}</span></label>
+    <label class="volume"><Volume2 size={16} /><input type="range" min="0" max="100" step="5" value={now?.volume ?? 30} onchange={e => volumen(serial, Number(e.currentTarget.value))} aria-label="Volumen" /><span class="muted small">{now?.volume ?? '–'}</span></label>
 {/snippet}
 
 {#snippet track(serial)}
@@ -90,13 +143,31 @@
     <div class="now">
         {#if now?.image}<img src={now.image} alt="" />{:else}<span class="art"><Music size={20} /></span>{/if}
         <div class="grow">
-            {#if now?.title}<b>{now.title}</b><small class="muted">{[now.artist, now.source].filter(Boolean).join(' · ')}</small>
+            {#if now?.title}<b>{now.title}</b><small class="muted">{[now.artist, now.source, now.spotify?.shared ? 'otra cuenta' : ''].filter(Boolean).join(' · ')}</small>
             {:else}<b>No suena nada</b><small class="muted">Pídele música aquí o usa Poner en Entretenimiento.</small>{/if}
         </div>
     </div>
 {/snippet}
 
-{#if status && !status.connected}
+{#if children}{@render children(ecos, tocar, { conectada: !!status?.connected, cuantas: devices.length, recargar: load, desconectar: disconnect, admin: !!session.admin })}{/if}
+{#if !ocultar}
+{#if open && !device && !musica}
+    {#if !sinCabecera}<button class="btn ghost" onclick={() => open = null}><ArrowLeft size={16}/>Volver a equipos</button>{/if}
+    <p class="muted">{consultando ? 'Buscando la Echo…' : status?.connected ? 'Esta Echo no está disponible.' : 'Alexa no está conectada.'}</p>
+{:else if musica}
+<!-- Música: solo las Echo que suenan ahora, en filas dentro de «Sonando en la casa» de Entretenimiento -->
+{#if status?.connected && enMusica.length}
+    {#each enMusica as d (d.serial)}
+        {@const now = playing[d.serial]}
+        <div class="fila-casa">
+            <span class="art-casa">{#if now?.image}<img src={now.image} alt="" />{:else}<Speaker size={18} />{/if}</span>
+            <span class="grow datos-casa"><b>{d.name}</b><small>{[now?.title, now?.artist].filter(Boolean).join(' · ') || 'Sonando'}</small><small class="muted">Alexa</small></span>
+            <span class="chip-casa">Sonando</span>
+            <button class="round" onclick={() => mando(d.serial, 'pause')} aria-label="Pausar {d.name}" disabled={busy === 'command'}><Pause size={16} /></button>
+        </div>
+    {/each}
+{/if}
+{:else if status && !status.connected}
 <section class="panel alexa">
     <header><Speaker size={18} /><h2 class="grow">Alexa</h2></header>
     {#if status.state === 'login' && status.loginUrl}
@@ -116,7 +187,13 @@
 {:else if status?.connected && device}
 <!-- detalle de una Echo -->
 <section class="detail">
-    <div class="topbar"><button class="btn ghost" onclick={() => open = null}><ArrowLeft size={16} />Volver a equipos</button><span class="grow"></span><button class="btn ghost" onclick={load} aria-label="Actualizar"><RefreshCw size={16} /></button></div>
+    {#if !sinCabecera}
+        <div class="topbar"><button class="btn ghost" onclick={() => open = null}><ArrowLeft size={16} />Volver a equipos</button><span class="grow"></span><button class="btn ghost" onclick={load} aria-label="Actualizar"><RefreshCw size={16} /></button></div>
+        {#if !musica}
+            <h1>{device.name}</h1>
+            <Equipos equipos={[...(equiposLg ?? lg),...ecos]} actual={device.serial}/>
+        {/if}
+    {/if}
     <div class="shell" class:active={isPlaying(device.serial)}>
         <div class="hero"><span class="source">Amazon Alexa</span><div class="orb"></div><img class="big" src={echoDot} alt="Echo Dot" /></div>
         <div class="main">
@@ -166,8 +243,8 @@
     </div>
 </section>
 
-{:else if status?.connected}
-<!-- una tarjeta por Echo, junto a los aparatos LG -->
+{:else if status?.connected && !children}
+<!-- una tarjeta por Echo (sin children; en Hogar las dibuja Dispositivos en su cuadrícula) -->
 <section class="list-head">
     <h2 class="grow"><Speaker size={17} />Alexa</h2>
     <button class="btn ghost sm" onclick={load} aria-label="Actualizar"><RefreshCw size={15} /></button>
@@ -183,7 +260,7 @@
                 {#if d.online}
                     {@render track(d.serial)}
                     <div class="quick">
-                        <button class="round sm" onclick={() => act('command', { action: isPlaying(d.serial) ? 'pause' : 'play' }, null, d.serial)} aria-label={isPlaying(d.serial) ? 'Pausar' : 'Reproducir'}>{#if isPlaying(d.serial)}<Pause size={17} />{:else}<Play size={17} />{/if}</button>
+                        <button class="round sm" onclick={() => mando(d.serial, isPlaying(d.serial) ? 'pause' : 'play')} aria-label={isPlaying(d.serial) ? 'Pausar' : 'Reproducir'}>{#if isPlaying(d.serial)}<Pause size={17} />{:else}<Play size={17} />{/if}</button>
                         <span class="grow"></span>
                         <button class="btn sm" onclick={() => show(d.serial)}>Controles<ChevronRight size={15} /></button>
                     </div>
@@ -194,32 +271,38 @@
 </div>
 {/if}
 
+{/if}
 <style>
     .alexa { display:grid; gap:12px; margin-bottom:16px; }
+    .fila-casa { display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--line); min-width:0; }
+    .art-casa { width:44px; height:44px; border-radius:10px; overflow:hidden; flex:none; display:grid; place-items:center; background:var(--surface-2); color:var(--ink-3); }
+    .art-casa img { width:100%; height:100%; object-fit:cover; }
+    .datos-casa { display:grid; gap:1px; min-width:0; } .datos-casa b { font-size:14px; } .datos-casa small { font-size:12.5px; color:var(--ink-2); overflow-wrap:anywhere; } .datos-casa small.muted { color:var(--ink-3); }
+    .chip-casa { flex:none; font-size:12px; font-weight:600; padding:3px 9px; border-radius:99px; background:color-mix(in srgb,var(--good) 15%,transparent); color:var(--good-ink); }
     .alexa header, .list-head { display:flex; align-items:center; gap:8px; }
     .alexa h2, .list-head h2 { margin:0; font-size:16px; display:flex; align-items:center; gap:7px; }
     .list-head { margin:0 0 12px; }
     .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 350px), 1fr)); gap:18px; margin-bottom:22px; }
-    .card { overflow:hidden; border:1px solid var(--line); border-radius:23px; background:var(--surface); box-shadow:0 12px 35px rgba(15,23,42,.06); }
+    .card { overflow:hidden; border:1px solid var(--line); border-radius:23px; background:var(--surface); box-shadow:0 12px 35px var(--line); }
     .visual, .hero { position:relative; display:grid; place-items:center; overflow:hidden; border:0; width:100%;
-        background:linear-gradient(145deg, color-mix(in srgb, #00caff 12%, var(--surface-2)), color-mix(in srgb, #2563eb 14%, var(--surface-2))); color:#0f5fa8; }
+        background:linear-gradient(145deg, color-mix(in srgb, var(--accent) 12%, var(--surface-2)), color-mix(in srgb, var(--accent) 14%, var(--surface-2))); color:var(--accent-ink); }
     .visual { height:150px; cursor:pointer; }
-    .orb { position:absolute; width:180px; height:160px; border-radius:50%; background:color-mix(in srgb, #00caff 20%, transparent); filter:blur(24px); }
-    .active .orb { background:color-mix(in srgb, #00caff 42%, transparent); }
-    .big { position:relative; width:min(80%, 168px); filter:drop-shadow(0 12px 10px rgba(0,0,0,.35)); }
+    .orb { position:absolute; width:180px; height:160px; border-radius:50%; background:color-mix(in srgb, var(--accent) 20%, transparent); filter:blur(24px); }
+    .active .orb { background:color-mix(in srgb, var(--accent) 42%, transparent); }
+    .big { position:relative; width:min(80%, 168px); filter:drop-shadow(0 12px 10px var(--line-3)); }
     .hero .big { width:min(80%, 240px); }
     .identity { padding:16px 18px; display:grid; gap:12px; }
     .heading { display:flex; gap:12px; justify-content:space-between; align-items:flex-start; }
     .heading h2, .heading h3 { margin:3px 0 0; overflow-wrap:anywhere; } .heading h3 { font-size:18px; }
     .kind { font-size:10px; letter-spacing:.12em; color:var(--accent-ink); font-weight:750; text-transform:uppercase; }
     .state { display:flex; align-items:center; gap:6px; font-size:11px; padding:6px 9px; border-radius:999px; background:var(--surface-3); white-space:nowrap; }
-    .state i { width:7px; height:7px; border-radius:50%; background:var(--ink-3); } .state i.on { background:#16a34a; }
-    .active .state { color:#006dca; background:rgba(20,145,255,.12); } .active .state i { background:#168cff; box-shadow:0 0 0 4px rgba(22,140,255,.14); }
+    .state i { width:7px; height:7px; border-radius:50%; background:var(--ink-3); } .state i.on { background:var(--good); }
+    .active .state { color:var(--accent-ink); background:var(--accent-soft); } .active .state i { background:var(--accent); box-shadow:0 0 0 4px var(--accent-soft); }
     .quick { display:flex; align-items:center; gap:8px; }
     .detail { display:grid; gap:14px; }
     .topbar { display:flex; align-items:center; gap:8px; }
-    .shell { display:grid; grid-template-columns:minmax(0, 320px) minmax(0, 1fr); border:1px solid var(--line); border-radius:24px; overflow:hidden; background:var(--surface); }
-    .hero { min-height:260px; }
+    .shell { display:grid; grid-template-columns:minmax(0, 34%) minmax(0, 1fr); border:1px solid var(--line); border-radius:24px; overflow:hidden; background:var(--surface); }
+    .hero { min-height:260px; } .hero .big { width:min(95%,360px); }
     .source { position:absolute; top:14px; left:14px; z-index:3; font-size:11px; padding:5px 10px; border-radius:999px; background:var(--surface); color:var(--ink-2); }
     .main { padding:20px 22px; display:grid; gap:18px; min-width:0; }
     .block { display:grid; gap:10px; padding-top:16px; border-top:1px solid var(--line); }
@@ -229,16 +312,31 @@
     .now .grow { display:flex; flex-direction:column; gap:2px; min-width:0; } .now b { overflow-wrap:anywhere; }
     .controls { display:flex; justify-content:center; gap:14px; }
     .round { width:44px; height:44px; border-radius:50%; border:1px solid var(--line); background:var(--surface-2); color:var(--ink); display:grid; place-items:center; cursor:pointer; flex:none; }
-    .round.main { width:54px; height:54px; background:var(--accent); border-color:var(--accent); color:white; }
+    .round.main { width:54px; height:54px; background:var(--brand-grad); border-color:transparent; color:var(--brand-ink); }
     .volume { display:flex; align-items:center; gap:10px; } .volume input { flex:1; accent-color:var(--accent); }
     .inline { display:flex; align-items:center; gap:8px; } .inline input { flex:1; min-width:0; font-size:16px; }
     .say { display:grid; gap:8px; }
     .say textarea { width:100%; box-sizing:border-box; resize:vertical; padding:10px 12px; border-radius:12px; border:1px solid var(--line); background:var(--surface-2); color:var(--ink); font:inherit; font-size:16px; }
     .say-row, .row-line { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
-    .toggle { display:flex; align-items:center; gap:6px; font-size:13.5px; min-height:40px; }
+    .toggle { display:flex; align-items:center; gap:6px; font-size:13.5px; min-height:44px; }
     .list { list-style:none; margin:0; padding:0; display:grid; gap:8px; } .list li { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
     .chips { display:flex; flex-wrap:wrap; gap:6px; }
-    .chip-btn { min-height:40px; padding:6px 14px; border-radius:20px; border:1px solid var(--line); background:var(--surface-2); color:var(--ink); font:inherit; font-size:13.5px; cursor:pointer; }
-    .btn { min-height:40px; }
-    @media (max-width: 760px) { .shell { grid-template-columns:1fr; } .hero { min-height:170px; } .main { padding:16px; } }
+    .chip-btn { min-height:44px; padding:6px 14px; border-radius:20px; border:1px solid var(--line); background:var(--surface-2); color:var(--ink); font:inherit; font-size:13.5px; cursor:pointer; }
+    .btn { min-height:44px; }
+    @media (width < 820px) { .shell { grid-template-columns:1fr; } .hero { min-height:170px; } .main { padding:16px; } }
+    .detail,.main,.block,.alexa,.cards { min-width:0; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; }
+    .cards { grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); }
+    .quick .btn.sm { min-height:44px; }
+    .list-head { flex-wrap:wrap; }
+    .topbar { flex-wrap:wrap; }
+    @container (width < 680px) {
+        .shell,.shell .main { grid-template-columns:minmax(0,1fr); }
+        .hero { min-height:180px; }
+        .main { padding:14px; }
+    }
+    h1 { font-weight:700; }
+    @media(width >= 1100px) {
+        .main { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+        .heading { grid-column:1/-1; }
+    }
 </style>

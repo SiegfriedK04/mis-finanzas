@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { createSpotify } from '../server/spotify.mjs';
 import { sealer } from '../server/auth.mjs';
 
-function setup({ product = 'premium', secret = 'prueba', handle } = {}) {
+function setup({ product = 'premium', secret = 'prueba', handle, wait = async () => {} } = {}) {
     const settings = new Map(), calls = [];
     let time = 0, number = 0;
     const store = { getSetting: k => settings.get(k), setSetting: (k, v) => settings.set(k, v) };
@@ -20,7 +20,7 @@ function setup({ product = 'premium', secret = 'prueba', handle } = {}) {
         if (path === '/v1/me/player/devices') return Response.json({ devices: [{ id: 'tv', name: 'TV' }] });
         return new Response(null, { status: 204 });
     }
-    const spotify = createSpotify({ store, secret, env, fetchImpl, now: () => time });
+    const spotify = createSpotify({ store, secret, env, fetchImpl, now: () => time, wait });
     const params = (profile = 'a') => new URL(spotify.authUrl(profile)).searchParams;
     const connect = () => spotify.finish({ code: 'codigo', state: params().get('state') });
     return { spotify, calls, settings, params, connect, advance: ms => time += ms };
@@ -116,6 +116,7 @@ test('Controles, volumen, transferencia, búsqueda y reproducción en el disposi
     const song = { name: 'Canción', artists: [{ name: 'Artista' }] };
     const f = setup({ handle(path, options) {
         if (path.endsWith('/search')) return Response.json({ tracks: { items: [song] }, playlists: { items: [null, { name: 'Lista' }] } });
+        if (path.endsWith('/me/playlists')) return Response.json({ items: [null, { name: 'Mías', uri: 'spotify:playlist:abc', images: [{ url: 'https://i/x.jpg' }], tracks: { total: 12 } }] });
         if (path.endsWith('/player') && options.method === 'GET') return Response.json({ item: song, is_playing: true });
     } });
     await f.connect();
@@ -123,6 +124,7 @@ test('Controles, volumen, transferencia, búsqueda y reproducción en el disposi
     assert.equal((await s.nowPlaying('a')).title, 'Canción');
     assert.equal((await s.search('a', 'uno & dos')).playlists[0].title, 'Lista');
     assert.equal(new URL(f.calls.at(-1).url).searchParams.get('q'), 'uno & dos');
+    assert.deepEqual(await s.playlists('a'), [{ title: 'Mías', uri: 'spotify:playlist:abc', image: 'https://i/x.jpg', tracks: 12 }]);
     for (const op of ['play', 'pause', 'next', 'previous']) {
         await s[op]('a');
         assert.equal(f.calls.at(-1).path, '/v1/me/player/' + op);
@@ -188,6 +190,45 @@ test('compartir aparatos: solo con Spotify conectado, y solo el dueño lo apaga'
     store.setSetting('spotify:shared', { profile: 'ana' });
     assert.equal(spotify.sharedProfile(), null);   // sin sesión guardada de Ana no cuenta
     spotify.share('beto', false);                    // otro perfil no puede apagar lo que compartió Ana
-    assert.deepEqual(store.getSetting('spotify:shared', null), { profile: 'ana' });
+    assert.deepEqual(store.getSetting('spotify:shared', null), { profiles: ['ana'] });
     store.db.close();
+});
+
+test('compartir aparatos: cada perfil decide el suyo y los dos pueden compartir a la vez', async () => {
+    const { spotify, settings, connect, params } = setup({ handle: path => path === '/api/token'
+        ? Response.json({ access_token: 'acceso', refresh_token: 'renovable', expires_in: 3600 }) : null });
+    await connect();                                            // perfil a
+    await spotify.finish({ code: 'c', state: params('b').get('state') });
+    spotify.share('a', true);
+    spotify.share('b', true);
+    assert.deepEqual(spotify.sharedProfiles('a'), ['b']);
+    assert.deepEqual(spotify.sharedProfiles('b'), ['a']);
+    assert.equal(spotify.status('a').sharing, true);
+    assert.equal(spotify.status('a').houseShared, true);
+    spotify.share('a', false);                                  // apagar el propio no toca el del otro
+    assert.deepEqual(spotify.sharedProfiles(), ['b']);
+    assert.equal(spotify.status('a').sharing, false);
+    settings.set('spotify:shared', { profile: 'a' });          // formato anterior: se sigue leyendo
+    assert.deepEqual(spotify.sharedProfiles('b'), ['a']);
+});
+
+test('aparatos de la casa y personales', async () => {
+    const { isHome } = await import('../server/spotify.mjs');
+    for (const type of ['TV', 'Speaker', 'CastAudio', 'AVR']) assert.equal(isHome(type), true, type);
+    for (const type of ['Smartphone', 'Computer', 'Tablet', 'Automobile', undefined]) assert.equal(isHome(type), false, String(type));
+});
+
+test('una Echo en reposo: se despierta con la transferencia y se reintenta una sola vez', async () => {
+    let plays = 0;
+    const f = setup({ handle: (path, options) => path === '/v1/me/player/play' && ++plays === 1 ? new Response(null, { status: 404 }) : null });
+    await f.connect();
+    assert.deepEqual(await f.spotify.playPlaylist('a', 'spotify:track:abc', 'echo'), { ok: true });
+    const player = f.calls.filter(c => c.path.startsWith('/v1/me/player'));
+    assert.deepEqual(player.map(c => c.path), ['/v1/me/player/play', '/v1/me/player', '/v1/me/player/play']);
+    assert.deepEqual(JSON.parse(player[1].body), { device_ids: ['echo'], play: false });
+    plays = -10;   // sigue sin responder: el error se explica y no se reintenta otra vez
+    const g = setup({ handle: path => path === '/v1/me/player/play' ? new Response(null, { status: 404 }) : null });
+    await g.connect();
+    await assert.rejects(g.spotify.playPlaylist('a', 'spotify:track:abc', 'echo'), /Activa Spotify/);
+    assert.equal(g.calls.filter(c => c.path === '/v1/me/player/play').length, 2);
 });

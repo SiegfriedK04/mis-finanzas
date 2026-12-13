@@ -1,11 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openStore } from '../server/db.mjs';
-import { createAiRouter, isPublicSafe } from '../server/ai-router.mjs';
+import { createAiRouter, isPublicSafe, redactForFast, ROUTES } from '../server/ai-router.mjs';
 import { createOllamaAssistant } from '../server/ollama-assistant.mjs';
 
 const reply = body => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 const ollamaAnswer = text => reply({ message: { content: JSON.stringify({ answer: text, evidence: [], recommendations: [], caveat: null }) } });
+
+test('Rápido trata los signos de los apodos como texto literal y conserva los de dos letras', () => {
+    assert.equal(redactForFast('Gabo. GaboX Abi( Luz+ Gab St', ['Gabo.', 'Abi(', 'Luz+', 'Gab', 'St']),
+        '[persona] GaboX [persona] [persona] [persona] St');
+});
+
+test('Rápido limpia ambos perfiles, personas y apodos también en turnos anteriores', async t => {
+    const store = openStore(':memory:'); t.after(() => store.db.close());
+    store.people = () => [{ name: 'Nora Lagos' }];
+    store.setSetting('profile:owner', { name: 'Mario', callMe: 'Gabo.' });
+    store.setSetting('profile:member', { name: 'Julia', callMe: 'Luz+' });
+    store.setSetting('ai:privateNames', [null, 123, 'X'.repeat(33), 'St', ' Abi( ', ...Array(28).fill('Tito'), 'Fuera']);
+    const seen = [];
+    const fast = { name: 'Simulado', ask: async input => { seen.push(input); return { answer: 'Julia y Tito' }; } };
+    const router = createAiRouter({ store, assistant: {}, providers: { fast: [fast] } });
+    for (const name of ['Mario', 'Julia', 'Gabo.', 'Luz+', 'Nora', 'Lagos', 'Abi(', 'Tito']) {
+        assert.equal(router.plan({ question: 'Hola ' + name }).route, 'local');
+    }
+    const question = 'Mario Julia Gabo. Luz+ Nora Lagos Abi( Tito Gabriel Stephany St Fuera 123 dólares';
+    for (const profile of ['member', 'owner']) {
+        await router.ask({ profile, mode: 'fast', question });
+        assert.equal(seen.at(-1).question, '[persona] '.repeat(9) + 'St Fuera 123 dólares');
+        await router.ask({ profile, mode: 'fast', question: '¿Y en euros?' });
+        assert.deepEqual(seen.at(-1).history.map(turn => turn.content), [seen.at(-2).question, '[persona] y [persona]']);
+    }
+});
 
 test('only questions without household data are allowed to leave for fast models', () => {
     assert.equal(isPublicSafe('¿Qué es la inflación?'), true);
@@ -110,6 +136,8 @@ test('deep questions use the subscription CLI when available and calls are repor
     const router = createAiRouter({ store, assistant, providers: { cli: [cli] } });
     const deep = await router.ask({ profile: 'owner', question: 'Analiza mi presupuesto', month: '2026-12', module: 'presupuesto' });
     assert.equal(deep.route, 'cli');
+    assert.equal(deep.routeLabel, 'Nube · Claude/Codex');
+    assert.equal(ROUTES.cli.en, 'Cloud · Claude/Codex');
     assert.equal(deep.provider, 'Claude Code');
     await router.ask({ profile: 'owner', question: 'Registra un gasto de $10 por café', month: '2026-12' });
     const usage = router.usage({});
@@ -136,6 +164,7 @@ test('summaries go through the subscription with the given context, stay out of 
     const router = createAiRouter({ store, assistant: createOllamaAssistant({ store, fetchImpl: async () => assert.fail('Ollama no debía usarse') }), providers: { cli: [cli] } });
     const result = await router.generate({ profile: 'owner', task: 'weekly', module: 'resumen', instructions: 'Resume la semana.', context: { total: 20 }, callMe: 'Gabo' });
     assert.equal(result.route, 'cli');
+    assert.equal(result.routeLabel, 'Nube · Claude/Codex');
     assert.deepEqual(seen[0].context, { total: 20 });
     assert.equal(seen[0].question, 'Resume la semana.');
     assert.equal(seen[0].history.length, 0);

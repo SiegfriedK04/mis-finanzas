@@ -62,7 +62,7 @@
 </section>
 
 <style>
-    .atajos { display:flex; flex-direction:column; gap:12px; margin-top:var(--gap); }
+    .atajos { display:flex; flex-direction:column; gap:12px; }
     header { display:flex; align-items:center; gap:10px; }
     h2 { margin:0; }
     .mark { width:30px; height:30px; border-radius:10px; display:grid; place-items:center; background:var(--accent-soft); color:var(--accent-ink); flex:none; }
@@ -76,6 +76,6 @@
     li { display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--line); border-radius:11px; }
     li span { display:flex; flex-direction:column; min-width:0; }
     .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-    form input { flex:1; min-width:0; }
+    form input { flex:1 1 160px; min-width:0; }
     .small { font-size:13px; }
 </style>

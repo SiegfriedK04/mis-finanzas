@@ -2,6 +2,18 @@
 
 ## [Sin publicar]
 
+### Seguridad
+
+- Cada teléfono o PC que entra por Tailscale se aprueba una vez con un código: la identidad de Tailscale sola ya no da acceso (un programa de la PC podía fingirla).
+- La API rechaza nombres de host desconocidos, peticiones de otras páginas web y `Origin: null`; la página lleva CSP.
+- Codex, Claude y Ollama se ejecutan sin las variables secretas de la app; el filtro de la ruta rápida oculta nombres y apodos (las cifras y la moneda se mantienen).
+- Las respuestas que usan la suscripción (Claude/Codex) dicen «Nube · Claude/Codex».
+- Login con espera creciente; webOS no vuelve a una conexión sin cifrar; el texto completo de correos no leídos se borra al confirmar o a los 60 días.
+
+### Corregido
+
+- Agenda se quedaba en «Cargando…» por un nombre que chocaba con `$state` en Recordatorios del hogar.
+
 ### Agregado
 
 - Dos perfiles (Gabriel y Stephany) por Tailscale, con eventos, tareas e historial del asistente privados filtrados en SQLite, y vistas que cada perfil puede ocultar (#30).

@@ -54,9 +54,13 @@
         .head > .grow { display:none; }
         .t { width:100%; gap:5px; }
         h1 { font-size:34px; line-height:1.05; }
-        .acts { width:100%; display:flex; flex-wrap:wrap; gap:8px; align-items:stretch; }
-        .acts :global(> *) { flex:1 1 auto; }
-        .acts :global(> .btn) { min-height:42px; padding:8px 14px; font-size:14px; }
+        /* los botones no se estiran de borde a borde: van juntos, centrados y con el mismo ancho mínimo */
+        .acts { width:100%; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:center; }
+        .acts :global(> *) { flex:0 0 auto; }
+        .acts :global(> .btn) { min-height:44px; min-width:150px; padding:8px 14px; font-size:14px; }
+        .acts :global(> .btn.round) { min-width:0; width:44px; padding:0; border-radius:50%; }
+        /* las secciones (Calendario y tareas | Proyectos y metas) quedan justo bajo el título, como en el resto */
+        .acts :global(> .segmento) { order:-2; flex:1 0 100%; }
         .acts :global(> .mp) { flex-basis:100%; order:-1; }   /* el selector de mes arriba; los botones comparten la fila */
     }
 </style>

@@ -10,7 +10,16 @@ export async function destinosSpotify() {
     };
 }
 
-export const cuentaDestino = d => ({ deviceId: d.id, shared: !!d.shared });
+export const cuentaDestino = d => ({ deviceId: d.id, shared: !!d.shared, ...(d.owner != null ? { owner: d.owner } : {}) });
+// para controlar lo que suena: con la cuenta del perfil que comparte el aparato, si es de otro
+export const cuentaPista = pista => pista?.shared ? { shared: true, ...(pista.owner != null ? { owner: pista.owner } : {}) } : {};
+// Pasar lo que suena a otro aparato. Spotify solo mueve la reproducción dentro de la misma cuenta: si el aparato es de
+// la otra cuenta de la casa, se pone la misma canción con esa cuenta.
+export function pasarA(pista, destino) {
+    const cuenta = x => x?.shared && x.owner != null ? String(x.owner) : '';
+    if (!pista?.uri || pista.serial || cuenta(pista) === cuenta(destino)) return ['transfer', cuentaDestino(destino)];
+    return ['playlist', { uri: pista.uri, ...cuentaDestino(destino) }];
+}
 export const ponerEnTv = (tv, uri) => post('/api/spotify/tv', { entityId: tv.id, uri });
 export const ponerEnEcho = (echo, item) => post('/api/alexa/music', {
     serial: echo.serial,

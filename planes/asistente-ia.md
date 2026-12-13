@@ -23,7 +23,7 @@ Decisiones: [[ruta-rapida-sin-datos]], [[privacidad-por-perfil]], [[solo-espanol
 - [ ] Revisión visual en escritorio y a 440 px con una sesión real
 
 ## Bloque 3 · Proveedores
-- [x] Groq, Cerebras y OpenRouter con keys cifradas o en `.secrets` (`server/ai-providers.mjs`, hecho por Codex)
+- [x] Groq y OpenRouter con keys cifradas o en `.secrets` (`server/ai-providers.mjs`, hecho por Codex). Cerebras se quitó el 2026-12-13.
 - [x] Claude Code CLI sin herramientas, en carpeta vacía (probado de verdad)
 - [ ] Codex CLI como proveedor del chat: detectar la CLI de la app y pasar el modelo
 - [ ] Probar la ruta rápida real cuando haya una key

@@ -122,3 +122,15 @@ test('detalle de una Echo: modelo legible, no molestar y solo sus alarmas activa
     assert.deepEqual(calls, [['E1', false]]);
     await assert.rejects(alexa.info('OTRA'), /no existe/);
 });
+
+test('si Amazon cierra la sesión (401), deja de decir «conectada» y pide volver a entrar', async t => {
+    const { alexa, remote } = setup(t);
+    await alexa.login();
+    assert.equal(alexa.status().connected, true);
+    remote().getPlayerInfo = (serial, cb) => cb(new Error('401 Unauthorized'));
+    await assert.rejects(alexa.nowPlaying('ECHO1'), /401/);
+    assert.equal(alexa.status().connected, false);
+    assert.equal(alexa.status().state, 'error');
+    assert.match(alexa.status().problem, /Vuelve a entrar/);
+    await assert.rejects(alexa.devices(), /no está conectada/);
+});

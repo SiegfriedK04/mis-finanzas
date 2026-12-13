@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { openStore } from '../server/db.mjs';
 import { createApp } from '../server/api.mjs';
-import { profilePatch, cards } from '../server/household.mjs';
-import { SECTIONS, menuOf, pagesOf, sectionOf } from '../web/lib/secciones.js';
+import { household, profilePatch, cards } from '../server/household.mjs';
+import { SECTIONS, WIDTHS, bottomOf, normalizeCards, menuOf, pagesOf, sectionOf } from '../web/lib/secciones.js';
 
 test('El perfil acepta los bloques nuevos del Inicio y lo que se esconde del menú', () => {
     assert.doesNotThrow(() => profilePatch({ order: [...cards].reverse(), hidden: ['equipo', 'adguard'] }));
@@ -17,8 +17,8 @@ test('El perfil acepta los bloques nuevos del Inicio y lo que se esconde del men
     assert.throws(() => profilePatch({ tabsHidden: ['ajustes'] }));
 });
 
-test('El menú tiene 9 secciones y cada página antigua cae en una', () => {
-    assert.equal(SECTIONS.length, 9);
+test('El menú tiene 10 secciones y cada página antigua cae en una', () => {
+    assert.equal(SECTIONS.length, 10);
     const pages = SECTIONS.flatMap(s => s.pages);
     for (const page of ['resumen', 'ingresos', 'gastos', 'presupuesto', 'compras', 'proyectos', 'agenda', 'dispositivos', 'redes', 'asistente', 'equipo-ai', 'uso-ia', 'ajustes', 'administrador']) assert.ok(pages.includes(page), page);
     assert.equal(sectionOf('ingresos').id, 'finanzas');
@@ -52,4 +52,58 @@ test('Gastos de la semana: total, semana anterior y las categorías principales'
         assert.equal(week.previous, 40);
         assert.equal(week.categories.reduce((s, c) => s + c.total, 0), 15.5);
     } finally { srv.close(); store.db.close(); }
+});
+
+test('Inicio conserva el orden anterior, añade bloques y respeta los pagos ocultos', () => {
+    const anterior = ['lista','casa','hoy','equipo','semana','proximo','meta','adguard','atender'];
+    assert.doesNotThrow(() => profilePatch({ order: anterior }));
+    const { order, hidden } = normalizeCards(anterior, ['atender','antiguo'], false);
+    assert.deepEqual(order.slice(0, anterior.length), anterior);
+    assert.deepEqual(new Set(order), new Set(cards));
+    assert.deepEqual(hidden, ['atender','pagos']);
+    assert.deepEqual(normalizeCards(order, ['atender'], true).hidden, ['atender']);
+    assert.ok(!normalizeCards(order, cards.filter(x => x !== 'equipo'), false).hidden.includes('proximo'));
+    assert.doesNotThrow(() => profilePatch({ order, hidden, widths: WIDTHS, compact: true, menuHidden: ['entretenimiento'] }));
+    for (const widths of [{ casa: 5 }, { casa: 1.5 }, { otro: 2 }, [], null]) assert.throws(() => profilePatch({ widths }));
+    assert.throws(() => profilePatch({ compact: 1 }));
+});
+
+test('Cuatro accesos móviles independientes del menú, sin duplicados ni permisos adicionales', () => {
+    // sin «Más»: el menú completo se abre con el botón de arriba a la izquierda
+    assert.deepEqual(bottomOf().map(s => s.id), ['inicio','finanzas','agenda','hogar']);
+    assert.deepEqual(bottomOf(['inicio','finanzas','agenda','mas']).map(s => s.id), ['inicio','finanzas','agenda','hogar']);
+    const bottom = ['administrador','entretenimiento','hogar','compras'];
+    assert.doesNotThrow(() => profilePatch({ bottom }));
+    const visible = bottomOf(bottom, { admin:false, menuHidden:['hogar'], tabsHidden:['dispositivos'] });
+    assert.deepEqual(visible.map(s => s.id), ['entretenimiento','hogar','compras','inicio']);
+    assert.deepEqual(visible[1].visible, ['redes']);
+    for (const id of ['asistente','compras','otro']) assert.throws(() => profilePatch({ bottom: [...bottom.slice(1), id] }));
+    assert.throws(() => profilePatch({ bottom: ['mas'] }));
+});
+
+test('Personalizar persiste por perfil sin mezclar bloques, menú, barra ni tema', () => {
+    const store = openStore(':memory:');
+    try {
+        const home = household(store, {}, {});
+        const owner = { id:'owner' }, member = { id:'member' };
+        const first = { order:[...cards].reverse(), hidden:['pagos'], widths:{casa:4}, compact:true,
+            bottom:['mas','compras','agenda','hogar'], menuHidden:['entretenimiento'] };
+        const second = { hidden:['sonando'], compact:false, widths:{casa:1}, mode:'light' };
+        home.save(owner, {mode:'dark'});
+        home.save(owner, first);
+        home.save(member, second);
+        assert.throws(() => home.save(member, {widths:{casa:0}, compact:true}), /perfil/);
+        const reopened = household(store, {}, {});
+        assert.deepEqual(reopened.describe(owner).preferences, {...first,mode:'dark'});
+        assert.deepEqual(reopened.describe(member).preferences, second);
+    } finally { store.db.close(); }
+});
+
+test('el teléfono puede guardar su propia vista del menú y del Inicio', () => {
+    assert.doesNotThrow(() => profilePatch({ phone: { menuHidden: ['compras'], tabsHidden: ['proyectos'], order: [...cards], hidden: ['meta'], start: 'agenda' } }));
+    assert.doesNotThrow(() => profilePatch({ phone: null }));
+    assert.throws(() => profilePatch({ phone: { mode: 'light' } }), 'solo campos del menú y del Inicio');
+    assert.throws(() => profilePatch({ phone: { menuHidden: ['no-existe'] } }));
+    assert.throws(() => profilePatch({ phone: { tabsHidden: ['gastos', 'ingresos', 'presupuesto'] } }), 'una sección sin pestañas');
+    assert.throws(() => profilePatch({ phone: [] }));
 });

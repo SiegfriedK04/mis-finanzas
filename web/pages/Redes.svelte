@@ -1,4 +1,5 @@
 <script>
+    let { secciones } = $props();
     import Proteccion from './Proteccion.svelte';
     let localOpen=$state(false);
     import {session,api,post,toast} from '../lib/api.svelte.js';
@@ -22,7 +23,7 @@
     async function connect(e){e.preventDefault();busy=true;try{await post('/api/network/connect',{user:user.trim(),password});password='';reconnect=false;data=await api('/api/network');toast('AdGuard Home conectado')}catch(e){toast(e.message,true)}finally{busy=false}}
     async function protection(enabled,minutes=5){busy=true;try{data=await post('/api/network/protection',{enabled,minutes});toast(enabled?'Protección activada':'Protección pausada temporalmente')}catch(e){toast(e.message,true)}finally{busy=false}}
 </script>
-<Head title="Red y privacidad" eyebrow="TU HOGAR · CONECTIVIDAD"></Head>
+<Head title="Red y privacidad" eyebrow="TU HOGAR · CONECTIVIDAD">{@render secciones()}</Head>
 <Proteccion/>
 {#if session.admin}
 <section class="panel">

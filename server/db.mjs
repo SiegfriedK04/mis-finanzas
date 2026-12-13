@@ -70,6 +70,9 @@ export function openStore(file) {
         CREATE TABLE IF NOT EXISTS income_exception (source_id INTEGER NOT NULL REFERENCES income_source(id) ON DELETE CASCADE, date TEXT NOT NULL,
             created INTEGER NOT NULL, PRIMARY KEY (source_id, date));
         CREATE TABLE IF NOT EXISTS mail_seen (msg_id TEXT PRIMARY KEY, ts INTEGER NOT NULL, result TEXT);
+        CREATE TABLE IF NOT EXISTS net_event (
+            id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT, duration_ms INTEGER
+        );
         CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT);`);
     // Existing installations gain the optional project link without replacing their database.
     const actor=new AsyncLocalStorage();
@@ -261,11 +264,13 @@ export function openStore(file) {
     }
     function addExpense(e) {
         const x = cleanExpense(e, { draft: e.status === 'draft' });
+        const data = e.status !== 'draft' && e.data && Object.hasOwn(e.data, 'raw')
+            ? { ...e.data, raw: undefined } : e.data;
         const t = now();
         const r = db.prepare(`INSERT INTO expense (date, amount, vendor, category_id, project_id, person_id, note, method, source, status, source_key, data, created, updated)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source_key) DO NOTHING`)
             .run(x.date, x.amount, x.vendor, x.category_id, x.project_id, x.person_id, x.note, x.method, e.source || 'manual', e.status === 'draft' ? 'draft' : 'confirmed',
-                 e.source_key || null, e.data ? JSON.stringify(e.data) : null, t, t);
+                 e.source_key || null, data ? JSON.stringify(data) : null, t, t);
         return r.changes ? Number(r.lastInsertRowid) : null;          // null: that email/document was saved before
     }
     const getExpense = (id) => rowOut(db.prepare('SELECT * FROM expense WHERE id = ?').get(Number(id)));
@@ -274,11 +279,18 @@ export function openStore(file) {
         if (!old) { throw new Error('Ese gasto ya no existe'); }
         const x = cleanExpense({ ...old, ...e }, { draft: (e.status ?? old.status) === 'draft' });
         const status = e.status === 'confirmed' || e.status === 'draft' ? e.status : old.status;
-        db.prepare('UPDATE expense SET date = ?, amount = ?, vendor = ?, category_id = ?, project_id = ?, person_id = ?, note = ?, method = ?, status = ?, updated = ? WHERE id = ?')
+        db.prepare(`UPDATE expense SET date = ?, amount = ?, vendor = ?, category_id = ?, project_id = ?, person_id = ?, note = ?, method = ?, status = ?, updated = ?,
+            data = json_remove(data, '$.raw') WHERE id = ?`)
             .run(x.date, x.amount, x.vendor, x.category_id, x.project_id, x.person_id, x.note, x.method, status, now(), Number(id));
         const got = getExpense(id);
         if (old.status === 'draft' && status === 'confirmed') { markRecurringPaid(got); return getExpense(id); }
         return got;
+    }
+    function purgeReceiptRaw({ olderThanDays = 60 } = {}) {
+        if (!Number.isFinite(olderThanDays) || olderThanDays < 0) throw new Error('La antigüedad en días no es válida');
+        return db.prepare(`UPDATE expense SET data = json_remove(data, '$.raw')
+            WHERE status = 'draft' AND created < ? AND json_type(data, '$.raw') IS NOT NULL`)
+            .run(now() - olderThanDays * 86400e3).changes;
     }
     const deleteExpense = (id) => db.prepare('DELETE FROM expense WHERE id = ?').run(Number(id));
     function expenses({ month = null, from = null, to = null, category_id = null, person_id = null, status = 'confirmed', q = '' } = {}) {
@@ -694,7 +706,7 @@ export function openStore(file) {
 
     return { db, asProfile, getSetting, setSetting, categories, categoryByName, saveCategory, archiveCategory, people, savePerson, archivePerson, incomeSources, saveIncomeSource, stopIncomeSource,
         addIncome, incomes, deleteIncome, expectedIncome, incomeSchedule, syncDueIncomes, addExpense, getExpense, updateExpense, deleteExpense, expenses, drafts,
-        possibleDuplicate, setBudget, summary, lists, addList, updateList, renameList, deleteList, addItem, updateItem, deleteItem, clearDone, resetList, duplicateList, checkout, recurring, saveRecurring,
+        purgeReceiptRaw, possibleDuplicate, setBudget, summary, lists, addList, updateList, renameList, deleteList, addItem, updateItem, deleteItem, clearDone, resetList, duplicateList, checkout, recurring, saveRecurring,
         stopRecurring, resumeRecurring, payRecurring, payRecurringToday, chargeDueAutomatically, markRecurringPaid, projects, getProject, saveProject, archiveProject, addContribution, deleteContribution, saveTask, deleteTask, openTasks,
         saveCalendarEvent, updateAgendaEntry, deleteCalendarEvent, agenda, alerts, seen, markSeen };
 }

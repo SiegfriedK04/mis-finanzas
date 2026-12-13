@@ -1,4 +1,5 @@
 import dgram from 'node:dgram';
+import { isIPv4 } from 'node:net';
 import { createHash } from 'node:crypto';
 
 const SEARCH_TARGETS = ['urn:lge-com:service:webos-second-screen:1', 'urn:schemas-upnp-org:device:MediaRenderer:1', 'ssdp:all'];
@@ -11,11 +12,14 @@ function headersOf(message) {
     }
     return headers;
 }
+function privateAddress(host) {
+    return isIPv4(host) && /^(192\.168|10|172\.(1[6-9]|2\d|3[01]))\./.test(host);
+}
 function privateLocation(value) {
     try {
         const url=new URL(value);
         const host=url.hostname;
-        return url.protocol==='http:' && (/^192\.168\./.test(host)||/^10\./.test(host)||/^172\.(1[6-9]|2\d|3[01])\./.test(host)||host.endsWith('.local')) ? url.href : null;
+        return url.protocol==='http:' && (privateAddress(host)||host.endsWith('.local')) ? url.href : null;
     } catch { return null; }
 }
 function text(xml,tag) { return String(xml||'').match(new RegExp(`<${tag}[^>]*>([^<]*)</${tag}>`,'i'))?.[1]?.trim() || ''; }
@@ -29,7 +33,15 @@ export async function discoverWebOs({ timeout=2600, socketFactory=()=>dgram.crea
             for(const item of found.values()){
                 let name=item.name||'Televisor LG webOS', model=item.model||'';
                 for(const location of item.locations){
-                    try{const response=await fetchImpl(location,{signal:AbortSignal.timeout(1800)});if(response.ok){const xml=await response.text(), candidate=text(xml,'modelName')||text(xml,'modelNumber');name=text(xml,'friendlyName')||name;if(candidate && !/^(LG TV|LG Smart TV)$/i.test(candidate))model=candidate;else if(!model)model=candidate;}}catch{/* discovery data is enough */}
+                    try{
+                        const response=await fetchImpl(location,{signal:AbortSignal.timeout(1800),redirect:'error'});
+                        if(response.ok){
+                            const xml=await response.text(), candidate=text(xml,'modelName')||text(xml,'modelNumber');
+                            name=text(xml,'friendlyName')||name;
+                            if(candidate && !/^(LG TV|LG Smart TV)$/i.test(candidate))model=candidate;
+                            else if(!model)model=candidate;
+                        }
+                    }catch{/* bastan los datos del descubrimiento */}
                 }
                 // La dirección local es la identidad estable del televisor. Algunos modelos
                 // responden con varios USN y eso no debe crear tarjetas duplicadas.
@@ -39,6 +51,7 @@ export async function discoverWebOs({ timeout=2600, socketFactory=()=>dgram.crea
         };
         const timer=setTimeout(finish,timeout);
         socket.on('message',(message,remote)=>{
+            if(!privateAddress(remote.address) || !/^HTTP\/1\.[01] 200(?: |\r?\n)/i.test(message.toString('utf8')))return;
             const h=headersOf(message), haystack=`${h.server||''} ${h.st||''} ${h.usn||''} ${h.location||''}`.toLowerCase();
             if(!/(webos|lge|lg smart tv|lg tv)/.test(haystack))return;
             const location=privateLocation(h.location), key=remote.address, previous=found.get(key);

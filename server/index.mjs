@@ -5,7 +5,7 @@
 //   SYNC_MINUTES=30         cada cuánto revisa Gmail (0 = solo a mano)
 //   COOKIE_SECURE=1, ALLOWED_ORIGINS=https://…   solo si algún día se abre por https detrás de un proxy
 import { createServer } from 'node:http';
-import { mkdirSync, existsSync } from 'node:fs';
+import { mkdirSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openStore } from './db.mjs';
@@ -26,7 +26,9 @@ import { createNotifier } from './notify.mjs';
 import { createReminders } from './reminders.mjs';
 import { createBriefing } from './briefing.mjs';
 import { createMonitors } from './monitors.mjs';
-import { execFile } from 'node:child_process';
+import { createSistema } from './sistema.mjs';
+import { createRedMonitor } from './red-monitor.mjs';
+import { execFile, spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 
@@ -83,6 +85,8 @@ const guard = env.MEDIA_DOWNLOADS && env.MEDIA_LIBRARY && env.MEDIA_QUARANTINE
 const notifier = createNotifier({ store, secret: env.APP_SECRET });
 const reminders = createReminders({ db: store.db });
 const monitors = createMonitors({ store, notifier, reminders, media, backups, aiTeam });
+const red = createRedMonitor({ store, notifier });
+const sistema = createSistema({ monitors, onPower: red.power });
 const clean = name => String(name || '').replace(/[._]+/g, ' ').replace(/\s(19|20)\d\d\b.*$/, '').trim().slice(0, 80);
 const gate = createMediaGate({ media, guard, store, spaceOk: monitors.spaceOk, onEvent: e => {
     if (e.state === 'importado') void notifier.notify('descargas', { title: 'Lista para ver', body: clean(e.title) + ' ya está en la biblioteca.', tag: 'importado-' + e.title, url: '/#entretenimiento' });
@@ -90,9 +94,27 @@ const gate = createMediaGate({ media, guard, store, spaceOk: monitors.spaceOk, o
 } });
 const briefing = createBriefing({ store, reminders, alexa, gate, media });
 const gatedMedia = { ...media, gate, qbittorrent: { ...media.qbittorrent, resume: gate.resume } };
+// Reiniciar desde el teléfono (Estado › Servidor): el código del servidor solo se aplica al reiniciar el programa.
+const startedAt = Date.now();
+const reinicio = {
+    // hay cambios sin aplicar si algún archivo del servidor es más nuevo que este arranque
+    pendiente() {
+        const files = [...readdirSync(join(ROOT, 'server')).filter(f => f.endsWith('.mjs')).map(f => join(ROOT, 'server', f)), join(ROOT, 'package.json')];
+        return files.some(f => { try { return statSync(f).mtimeMs > startedAt; } catch { return false; } });
+    },
+    // Un proceso aparte espera unos segundos a que se libere el puerto y abre la app oculta, como al encender la PC.
+    // `ping` hace de pausa: `timeout` no funciona sin consola.
+    reiniciar() {
+        console.log('Reinicio pedido desde la app');
+        // ruta relativa y sin comillas: Node escapa las comillas internas con \" y cmd no lo entiende
+        spawn('cmd.exe', ['/d', '/c', 'ping -n 5 127.0.0.1 >nul & wscript.exe scripts\\arrancar-oculto.vbs'],
+            { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true }).unref();
+        setTimeout(() => process.exit(0), 500);
+    },
+};
 const app = createApp({ store, ai, assistant, aiProviders, aiTeam, devices, media: gatedMedia,
     guard: guard && { ...guard, sweep: gate.sweep, status: gate.status }, spotify, backups, alexa, gmail, pdfText, env, staticDir,
-    notifier, reminders, briefing, monitors });
+    notifier, reminders, briefing, monitors, sistema, red, reinicio });
 
 function runAutomaticCharges() {
     try {
@@ -108,12 +130,18 @@ createServer((req, res) => { app.handle(req, res).catch(e => { console.error(e);
     .listen(port, host, () => {
         gate.start();
         monitors.start();
+        sistema.start();
+        red.start();
         briefing.start();
         backups.start();
         alexa.boot();
         console.log(`Casita Hub en http://${host}:${port} · IA: ${ai.name} · datos en ${DATA}`);
         runAutomaticCharges();
         setInterval(runAutomaticCharges, 60 * 60e3).unref();
+        // el texto completo de los correos que no se pudieron leer se borra a los 60 días (y al confirmar el gasto)
+        const purgeRaw = () => { try { store.purgeReceiptRaw({ olderThanDays: 60 }); } catch { console.error('No se pudo limpiar el texto de correos viejos.'); } };
+        purgeRaw();
+        setInterval(purgeRaw, 24 * 60 * 60e3).unref();
     });
 
 // Gmail every SYNC_MINUTES (first run a minute after start)

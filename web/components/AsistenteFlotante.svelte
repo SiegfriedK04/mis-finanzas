@@ -12,7 +12,7 @@
     import { Sparkles, X, Send, Square, Mic, Maximize2, WandSparkles, Zap, Brain, CalendarDays, CalendarRange, RefreshCw } from '@lucide/svelte';
 
     const MODES = [{ id: 'auto', label: 'Auto', icon: WandSparkles }, { id: 'fast', label: 'Rápido', icon: Zap }, { id: 'deep', label: 'Profundo', icon: Brain }];
-    const HINTS = { auto: 'La app elige la ruta según la pregunta.', fast: 'Solo preguntas generales salen a la ruta rápida.', deep: 'Análisis con tu suscripción.' };
+    const HINTS = { auto: 'La app elige la ruta según la pregunta.', fast: 'Solo preguntas generales salen a la ruta rápida.', deep: 'Análisis con tu suscripción: los datos salen a Anthropic u OpenAI' };
     useProfile(session.id);
     let question = $state(''), list = $state(), input = $state(), listening = $state(null);
     const voice = vozDisponible();
@@ -23,9 +23,15 @@
             onDone: text => { listening = null; if (text.trim()) send(); } });
     }
 
-    async function open(view = 'chat') {
-        chat.open = true; chat.view = view; loadHistory();
+    export async function open(view = 'chat', draft = '', mic = false) {
+        if (ui.tab === 'asistente') {
+            document.querySelector('main .composer textarea')?.focus();
+            return;
+        }
+        if (draft) question = draft;
+        chat.open = true; chat.view = view;
         await tick(); scrollDown(); if (view === 'chat') input?.focus();
+        if (mic && voice && !listening && !chat.busy) dictate();
     }
     function scrollDown() { if (list) list.scrollTop = list.scrollHeight; }
     $effect(() => { chat.messages.length; chat.busy; if (chat.open) tick().then(scrollDown); });
@@ -44,10 +50,7 @@
 
 <svelte:window onkeydown={onWindowKey} />
 
-{#if ui.tab !== 'asistente'}
-    {#if !chat.open}
-        <button class="fab" onclick={() => open()} aria-label="Abrir asistente" title="Asistente"><Sparkles size={22} /></button>
-    {:else}
+{#if ui.tab !== 'asistente' && chat.open}
         <div class="sheet" role="dialog" aria-label="Asistente">
             <header>
                 <span class="mark"><Sparkles size={16} /></span>
@@ -99,12 +102,9 @@
                 </div>
             {/if}
         </div>
-    {/if}
 {/if}
 
 <style>
-    .fab { position:fixed; right:max(22px,env(safe-area-inset-right)); bottom:calc(22px + var(--bottom-bar,0px) + env(safe-area-inset-bottom)); z-index:55; width:54px; height:54px; border-radius:18px; border:0; display:grid; place-items:center; cursor:pointer; background:var(--brand-grad); color:var(--brand-ink); box-shadow:0 14px 34px -10px rgba(0,0,0,.45); transition:transform .15s; }
-    .fab:hover { transform:translateY(-2px); }
     .sheet { position:fixed; right:22px; bottom:22px; z-index:65; width:min(420px,calc(100vw - 44px)); height:min(640px,calc(100dvh - 44px)); display:flex; flex-direction:column; border:1px solid var(--line-2,var(--line)); border-radius:20px; overflow:hidden; background:color-mix(in srgb,var(--surface) 92%,transparent); backdrop-filter:blur(24px) saturate(1.3); -webkit-backdrop-filter:blur(24px) saturate(1.3); box-shadow:0 30px 70px -20px rgba(0,0,0,.5); }
     header { display:flex; align-items:center; gap:8px; padding:11px 12px; border-bottom:1px solid var(--line); }
     .mark { width:30px; height:30px; border-radius:10px; display:grid; place-items:center; background:var(--accent-soft); color:var(--accent-ink); flex:none; }
@@ -138,11 +138,10 @@
     .thinking span { width:6px; height:6px; border-radius:50%; background:var(--ink-3); animation:pulse 1s infinite alternate; }
     .thinking span:nth-child(2) { animation-delay:.2s; } .thinking span:nth-child(3) { animation-delay:.4s; }
     @keyframes pulse { to { opacity:.2; } }
-    @media (max-width:600px) {
-        .fab { right:max(16px,env(safe-area-inset-right)); bottom:calc(14px + var(--bottom-bar,0px) + env(safe-area-inset-bottom)); width:46px; height:46px; border-radius:15px; }
+    @media (width < 820px) {
         .sheet { inset:0; width:100%; height:100dvh; border-radius:0; border:0; padding-top:env(safe-area-inset-top); }
         .composer textarea { font-size:16px; } /* evita el zoom automático de iOS */
     }
-    /* teléfono: nada cortado y botones de al menos 40 px para el dedo (informe de npm run capturas) */
-    @media(max-width:600px){ .modes button { min-height:40px; padding:8px 12px; } header .icon, .icon { width:40px; height:40px; } }
+    @media(width < 370px){ .mark { display:none; } header { gap:4px; padding-inline:6px; } }
+    @media(width < 820px){ .modes button { min-height:44px; padding:8px 10px; } header .icon, .icon, .send { width:44px; height:44px; flex:none; } header .seg { width:auto; } header .seg button { min-height:44px; padding:4px 8px; } }
 </style>

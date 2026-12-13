@@ -21,3 +21,6 @@ tv-launcher/build-gallery-*.json
 .secret
 .secrets.*
 !.secrets.example
+
+# Referencias de diseño y registros locales
+.logs/
