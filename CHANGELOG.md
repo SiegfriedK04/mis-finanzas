@@ -4,6 +4,22 @@
 
 ### Agregado
 
+- Inicio automático de Ollama, consultas locales de vencimientos, dictado por voz y acciones confirmables para registrar gastos, completar tareas, pagar compromisos y controlar dispositivos compatibles.
+- Presupuesto rediseñado como balance mensual familiar, con distribución visual y filtros por persona, mes, categoría y tipo de movimiento; se retiró la edición de límites por categoría de la experiencia principal.
+
+- Conexión directa con la API oficial de LG ThinQ, detección de equipos, lectura de estados y controles validados por el perfil de cada modelo.
+- Descubrimiento local de televisores LG webOS sin duplicados, ficha independiente por equipo, control de volumen y apagado, lanzador de aplicaciones y envío de enlaces.
+- Acción local confirmable para registrar todos los pagos fijos con vencimiento hoy, disponible incluso cuando Ollama está apagado.
+- Ingresos habituales bisemanales configurables una sola vez, con depósitos automáticos cada 14 días y fechas visibles en la agenda.
+- Consulta de gastos por semana, mes o año, separando pagos fijos realizados, compromisos pendientes y gastos adicionales.
+- Presupuesto mensual integrado con ingresos, pagos fijos, planificación variable, gastos reales y reservas de metas.
+- Perfiles del hogar con vistas separadas para Gabriel, Stephany y Familia.
+- Fuentes de ingreso recurrentes con frecuencia semanal, quincenal, mensual, trimestral, semestral o anual.
+- Registro de ingresos recibidos e ingresos puntuales por persona.
+- Balance mensual con ingresos esperados/recibidos, saldo real, saldo proyectado y disponible ajustado.
+- Presupuestos generales y mensuales independientes por integrante del hogar.
+- Pagos recurrentes asignables, frecuencias ampliadas, pausa/reanudación e impacto automático en la proyección.
+- Reserva mensual configurable para metas y deducción de los aportes en el saldo real.
 - Servidor MCP local de solo lectura para resumen, recibos pendientes y pagos próximos.
 - Especificaciones de outcome, arquitectura, reglas de negocio, API y criterios de aceptación.
 - Modelo de datos y diagrama de arquitectura final.
@@ -25,6 +41,13 @@
 
 ### Corregido
 
+- Los depósitos bisemanales eliminados se excluyen del total previsto y no vuelven a crearse automáticamente.
+- Fuentes habituales anteriores quedan visibles y pueden desactivarse desde Ingresos.
+- Colores semánticos en Agenda: ingresos verdes, pagos pendientes amarillos, eventos azules y elementos importantes o vencidos rojos.
+- Separación visual entre títulos y detalles en Ingresos, Gastos y Presupuesto.
+- Etiquetas ambiguas de “próximos pagos” reemplazadas por “pagos fijos pendientes” o “por realizar”.
+- Eliminación de categorías mediante un diálogo propio de la aplicación en lugar de la confirmación nativa del navegador.
+- Pagos fijos visibles inmediatamente como dinero comprometido en Gastos y Presupuesto.
 - Ejecución de pruebas en Windows y versiones actuales de Node.js.
 - Advertencias de reactividad en el formulario de gastos.
 - Eliminación de listas y otros registros rechazada incorrectamente por la protección de origen.

@@ -1,4 +1,4 @@
-/* Mis Finanzas: oscuro primero, con un tema claro. Los colores salen de estas variables. */
+/* Casita Hub: oscuro primero, con un tema claro. Los colores salen de estas variables. */
 :root {
   color-scheme: dark;
   --bg: #060708; --surface: #0c0e11; --surface-2: #111317; --surface-3: #15181d; --surface-4: #1c2026; --raised: #1a1e23;
@@ -26,6 +26,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+body { min-width: 0; overflow-x: hidden; }
 h1, h2, h3 { margin: 0; font-weight: 500; letter-spacing: -.01em; }
 a { color: var(--accent-ink); }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -85,3 +86,33 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
 .toast.err { border-color: color-mix(in srgb, var(--crit) 50%, transparent); }
 dialog { border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--raised); color: var(--ink); padding: 20px; width: min(94vw, 520px); }
 dialog::backdrop { background: rgba(0,0,0,.5); }
+
+@media (max-width: 820px) {
+  :root { --radius: 16px; --gap: 12px; }
+  html { -webkit-text-size-adjust: 100%; }
+  .panel { padding: 15px; gap: 12px; }
+  .tile { padding: 11px 12px; }
+  .btn { min-height: 44px; padding: 9px 14px; }
+  input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea { min-height: 44px; font-size: 16px; }
+  .seg { width: 100%; border-radius: 13px; }
+  .seg button { min-height: 40px; flex: 1; padding: 7px 11px; }
+  dialog { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); padding: 16px; border-radius: 20px; }
+  .toast { bottom: calc(18px + env(safe-area-inset-bottom)); width: calc(100vw - 28px); }
+}
+
+/* Legibilidad y controles consistentes para ambos temas. */
+:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px; }
+main,.panel,.panel header,.grow { min-width:0; }
+main .panel > header { flex-wrap:wrap; }
+main .panel h2 { font-weight:600; letter-spacing:-.02em; }
+main .small,main .muted.small { font-size:13px; line-height:1.5; }
+main .panel .num,main .kpi b { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+main .btn.primary { background:color-mix(in srgb,var(--accent-btn) 76%,black);color:white; }
+@media(max-width:820px){
+  main .seg{flex-wrap:wrap;overflow:visible}
+  main .seg button{min-height:44px}
+  main .panel .btn.sm{min-height:40px}
+  main .panel .kpi-icon{flex-shrink:0}
+  main .list li{min-width:0}
+}
+@media(prefers-reduced-motion:reduce){ *,*::before,*::after{transition:none!important;animation-duration:.01ms!important;animation-iteration-count:1!important} }
