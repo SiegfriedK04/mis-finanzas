@@ -1,4 +1,4 @@
-# Mis Finanzas
+# Casita Hub (antes Mis Finanzas)
 
 [![Pruebas y compilación](https://github.com/SiegfriedK04/mis-finanzas/actions/workflows/ci.yml/badge.svg)](https://github.com/SiegfriedK04/mis-finanzas/actions/workflows/ci.yml)
 
@@ -60,6 +60,18 @@ La base local y sus copias contienen información de ambos perfiles y deben perm
 - **Apariencia personalizable**: tema claro predeterminado u oscuro, cuatro paletas rápidas y colores propios mediante
   selector visual o código hexadecimal. La navegación utiliza iconos Lucide consistentes y la elección visual se
   conserva solamente en el navegador local.
+
+- **Asistente enrutado**: elige entre IA local (Ollama, la única que ve datos de la casa), modo Profundo (Codex) y modelos
+  rápidos en la nube (Groq, OpenRouter, Cerebras) que solo reciben la pregunta. Para precios y viajes busca en la web y cita
+  sus fuentes. Las órdenes se confirman con un botón.
+- **Entretenimiento**: series y películas con Sonarr, Radarr, Prowlarr, Bazarr y Jellyfin; Spotify por perfil con letra
+  sincronizada y aparatos compartidos. Todo lo descargado pasa por una **puerta de seguridad**: solo video y subtítulos,
+  análisis de Windows Defender, cuarentena y qBittorrent con una cuenta de Windows limitada.
+- **Alexa**: la Echo Dot con su ficha propia (música, volumen, mensajes, no molestar, alarmas y rutinas).
+- **Avisos y resumen de la mañana**: avisos en el iPhone por perfil y por tema, y un resumen que la Echo dice a la hora que
+  elijas. Todo empieza apagado: cada persona activa solo lo que quiere.
+- **Recordatorios del hogar**: filtro del aire, agua, vacunas… en la Agenda, de la casa o propios.
+- **Administrador**: servicios, cuentas vinculadas, respaldos con copia cifrada, seguridad y espacio en disco.
 
 ### Cómo lee los recibos de Gmail
 
@@ -221,7 +233,7 @@ El agente que interpreta recibos permanece separado y continúa sin herramientas
 ## Documentación del proyecto
 
 - [Outcome](docs/specs/outcome.md)
-- [Arquitectura](docs/specs/architecture.md) y [diagrama editable](docs/architecture-final.drawio)
+- [Arquitectura](docs/specs/architecture.md): [diagrama final](docs/architecture-final.svg) y [diagrama original](docs/architecture-original.svg) ([editable](docs/architecture-original.drawio))
 - [Reglas de negocio](docs/specs/business-rules.md)
 - [API](docs/specs/api.md)
 - [Criterios de aceptación](docs/specs/acceptance-criteria.md)

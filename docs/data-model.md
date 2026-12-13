@@ -148,6 +148,123 @@ erDiagram
     }
 ```
 
+## Hogar, perfiles, IA y avisos
+
+Tablas agregadas con los perfiles (Gabriel y Stephany), el asistente enrutado, los atajos del iPhone y los recordatorios. Las preferencias de cada perfil, los avisos y el resumen de la mañana viven en `setting` con la clave del perfil.
+
+```mermaid
+erDiagram
+    INGEST_DEVICE ||--o{ INGEST_RATE : limita
+    INCOME_SOURCE ||--o{ INCOME_EXCEPTION : omite
+    HUB_ACCESS }o--|| SETTING : "perfil (profile:owner / profile:member)"
+
+    HUB_ACCESS {
+        text id PK
+        text profile
+        text device UK "hash de cuenta + IP"
+        text label
+        integer seen
+        integer blocked
+    }
+    HUB_AUDIT {
+        integer id PK
+        text profile
+        text event
+        integer stamp
+    }
+    SESSION {
+        text token_hash PK
+        integer created
+        integer expires
+    }
+    INGEST_DEVICE {
+        integer id PK
+        text profile
+        text name
+        text token_hash UK
+        integer last_used
+        integer revoked
+    }
+    INGEST_RATE {
+        integer device_id FK
+        integer stamp
+    }
+    INCOME_EXCEPTION {
+        integer source_id PK
+        text date PK
+        integer created
+    }
+    AI_MESSAGE {
+        integer id PK
+        text profile
+        text role
+        text text
+        text meta
+        text route "local / cli / fast"
+        text status
+        integer created
+    }
+    AI_INSIGHT {
+        integer id PK
+        text profile
+        text kind
+        text period
+        text module
+        text payload
+    }
+    AI_CALL {
+        integer id PK
+        integer stamp
+        text profile
+        text module
+        text provider
+        text route
+        integer private
+        integer ms
+        integer ok
+    }
+    AI_QUOTA_SNAPSHOT {
+        integer id PK
+        text agent "claude / codex"
+        text window "5h / semana"
+        real used_percent
+        integer resets_at
+    }
+    AI_QUOTA_RESET {
+        integer id PK
+        text agent
+        text window
+        integer reset_at
+        real used_before
+    }
+    HOME_REMINDER {
+        integer id PK
+        text title
+        integer every
+        text unit "dias / semanas / meses / anios"
+        text next_due
+        text owner "casa / owner / member"
+        integer notify
+        text last_done
+        integer active
+    }
+```
+
+Columnas agregadas a tablas existentes: `calendar_event.private_for` y `project_task.private_for` (solo las ve su dueño), `expense.recurring_id`, `expense.created_by` y `expense.updated_by` (quién registró o cambió el gasto, puesto por un trigger con `hub_profile()`), `recurring.person_id`, `recurring.custom_days` y `recurring.auto` (cobro automático).
+
+### Claves de `setting` usadas por las funciones nuevas
+
+| Clave | Contenido |
+| --- | --- |
+| `profile:<perfil>` | Nombre, foto, tema, bloques ocultos del Inicio, pestañas ocultas, `remindersHidden`. |
+| `notify:<perfil>` | Avisos activos, temas elegidos y horario de silencio. |
+| `notify:log:<perfil>` / `notify:sent` | Últimos 30 avisos del perfil y etiquetas ya enviadas (evita repetir). |
+| `push:vapid` / `push:subs` | Claves VAPID y suscripciones de los teléfonos, **cifradas** con `APP_SECRET`. |
+| `briefing:<perfil>` | Resumen de la mañana: hora, días, Echo, secciones, montos y tono. |
+| `backups:mirror` | Carpeta de la copia cifrada de los respaldos. |
+| `media:gate` / `media:requests` | Estado de cada descarga en la puerta de seguridad y pedidos de Stephany por aprobar. |
+| `spotify:<perfil>` / `spotify:shared` / `alexa:session` | Sesiones de Spotify y Amazon, **cifradas**; nunca se devuelven al navegador. |
+
 ## Criterios
 
 - `expense.source_key` evita duplicados provenientes de un documento conocido.
@@ -166,3 +283,8 @@ erDiagram
 - `person.scope=household` identifica la vista Familia, que consolida a todos los integrantes.
 - Las fuentes representan lo esperado; `income_entry` conserva exclusivamente dinero recibido.
 - El balance separa ingreso esperado/recibido, gasto presupuestado/real y saldo proyectado/actual.
+- `home_reminder.owner` es `casa` (lo ven los dos perfiles) o el id del perfil; marcarlo como hecho calcula la siguiente fecha (31 de enero + 1 mes = fin de febrero).
+- `hub_access` y `hub_audit` registran desde qué equipo entra cada perfil por Tailscale y permiten bloquearlo.
+- `ai_message` y `ai_insight` son de cada perfil: un perfil nunca ve el historial del asistente del otro.
+- `ai_call` mide cada llamada a un modelo (proveedor, ruta, duración, éxito) sin guardar la pregunta.
+- `ingest_device.token_hash` guarda solo el hash de la llave de cada atajo del iPhone; `ingest_rate` limita los envíos por minuto.

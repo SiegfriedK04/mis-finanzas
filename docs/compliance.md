@@ -1,29 +1,43 @@
 # Matriz final de cumplimiento
 
-Estado comprobado el 9 de diciembre de 2026. La presentación se prepara por separado y no forma parte de este repositorio en esta etapa.
+Estado comprobado el 12 de diciembre de 2026 contra la guía «Proyecto Final – Tópicos Especiales II (1GS-241)».
 
-| Entregable | Estado | Evidencia |
+## Entregables
+
+| Entregable de la guía | Estado | Evidencia |
 | --- | --- | --- |
-| Repositorio Git y ramas | Cumple | `main` y ramas integradas mediante PR, incluido #15 para planificación del hogar. |
-| Issues | Cumple | Issues técnicos y funcionales, incluidas HU-09 a HU-16 y mejora UX-14, con criterios y cierre verificable. |
-| Commits identificables | Cumple | Commit inicial de Gabriel y commits con prefijos `Agente: QA`, `Agente: Análisis` y `Agente: Arquitectura`. |
-| Pull requests y revisión | Cumple | PR #4, #5, #7 y #15, todos verificados antes del merge. |
-| Pruebas automatizadas | Cumple | 27 pruebas y workflow `.github/workflows/ci.yml`. |
-| Pruebas unitarias | Cumple | `tests/core.test.mjs`, `tests/mcp.test.mjs`. |
-| Pruebas de integración | Cumple | `tests/api.test.mjs`, `tests/mcp-server.test.mjs`. |
-| Historial de cambios | Cumple | `CHANGELOG.md`. |
-| Modelo de datos | Cumple | `docs/data-model.md`. |
-| Arquitectura final | Cumple | `docs/architecture-final.svg`, `.drawio` y spec de arquitectura. |
-| README | Cumple | Funciones, instalación, seguridad, MCP y documentación. |
-| Listas reutilizables | Cumple | Listas recurrentes o duplicables, artículos con enlace y nota, y formularios integrados. |
-| AI Development Log | Cumple | `docs/ai-development-log.md`. |
-| Asistente local | Cumple | Ollama en loopback, modelo seleccionable, indicadores calculados y salida JSON de solo lectura. |
-| Hogar y dispositivos | Cumple | API oficial LG ThinQ, token cifrado, perfiles por modelo y acciones confirmadas. |
-| Specs | Cumple | Outcome, architecture, business rules, API, acceptance criteria y MCP. |
-| Multiagentes | Cumple | Roles y convenciones en `docs/agents.md`; actividad registrada por rol. |
-| MCP | Cumple | Servidor local de solo lectura, cinco herramientas y pruebas de protocolo. |
-| Ciclo de desarrollo | Cumple | Backlog, issues, ramas, PR, tests, CI, changelog y documentación de decisiones, incluidas HU-15 y HU-16. |
-| Presentación | Pendiente por decisión | Se realizará posteriormente, fuera del alcance de esta etapa. |
+| Repositorio Git con uso de branch | Cumple | `main` y ramas por tema (`feature/*`, `docs/*`, `ci/*`) integradas mediante PR. |
+| Issues | Cumple | #1 a #39: defectos, QA, documentación e historias HU-09 a HU-24, SEC-21, OPS-25 y UX-26, con criterios de aceptación. |
+| Commits identificables (humano, agente) | Cumple | Commits de Gabriel, commits con prefijo `Agente: <rol>` y commits con la línea `Co-Authored-By: Claude`. |
+| PRs (humano y/o agente) | Cumple | 11 PR fusionados (#4 a #28), #29 y el PR de `feature/entretenimiento-seguridad-alexa`. |
+| Pruebas automatizadas | Cumple | 433 pruebas (`npm test`) y workflow `.github/workflows/ci.yml` en Windows con Node.js 24. |
+| Pruebas unitarias | Cumple | Por ejemplo `tests/core.test.mjs`, `tests/media-guard.test.mjs`, `tests/avisos.test.mjs`. |
+| Pruebas de integración | Cumple | Por ejemplo `tests/api.test.mjs`, `tests/avisos-api.test.mjs`, `tests/mcp-server.test.mjs`. |
+| Historial de cambios | Cumple | `CHANGELOG.md` enlazado con los issues. |
+| Modelo de datos | Cumple | `docs/data-model.md`: 27 tablas y claves de configuración. |
+| Diagrama de arquitectura (original y final) | Cumple | `docs/architecture-original.svg` y `docs/architecture-final.svg`, explicados en `docs/specs/architecture.md`. |
+| README | Cumple | Funciones, instalación, seguridad, MCP y enlaces a la documentación. |
+| AI Development Log | Cumple | `docs/ai-development-log.md`: roles, actividad por agente, errores encontrados y decisiones. |
+| Specs | Cumple | `docs/specs/`: outcome, architecture, business-rules, api, acceptance-criteria (AC-01 a AC-21) y mcp. |
+
+## Aspectos técnicos
+
+| Requisito | Estado | Evidencia |
+| --- | --- | --- |
+| Multiagentes con un rol cada uno | Cumple | Claude Code (arquitectura, integración, seguridad, revisión) y Codex CLI (implementación); roles en `docs/agents.md` y coordinación en `docs/agentes/TABLERO.md`. |
+| El estudiante como director | Cumple | Gabriel define prioridades, aprueba cambios y ejecuta los pasos de administrador; queda en la bitácora y los issues. |
+| LLMs a elección | Cumple | Ollama (qwen3), Codex (OpenAI), Groq, OpenRouter y Cerebras; Claude para desarrollo. |
+| IA local y en la nube | Cumple | Enrutador con ruta local para datos privados y ruta rápida en la nube sin datos de la casa. |
+| MCP | Cumple | `server/mcp.mjs`: servidor local de solo lectura con pruebas de protocolo. |
+| Skills y Markdowns | Cumple | `AGENTS.md`, `CLAUDE.md`, `docs/agentes/REGLAS.md`, `memoria/` y `planes/`. |
+| Conceptos del semestre | Cumple | `docs/course-concepts.md`. |
+| Ciclo completo | Cumple | Idea y requerimientos (`docs/specs/outcome.md`), backlog (`docs/backlog.md`), UX (capturas a 390 px), arquitectura, desarrollo, revisión entre agentes, pruebas, despliegue local, feedback del usuario y mejoras. |
+
+## Pendiente
+
+| Elemento | Estado |
+| --- | --- |
+| Presentación (máximo 5 láminas y demo) | Se prepara aparte para el 16 de diciembre. |
 
 ## Enlaces de GitHub
 

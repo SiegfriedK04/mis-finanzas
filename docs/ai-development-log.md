@@ -1,5 +1,26 @@
 # AI Development Log
 
+## 2026-12-11 a 2026-12-12 — Casita Hub con un equipo de dos agentes
+
+Desde el 11 de diciembre el desarrollo se hizo con dos agentes coordinados y Gabriel como director:
+
+- **Claude Code (Opus):** arquitectura, integración, seguridad y revisión. Escribió las tareas de Codex (`docs/agentes/codex-tarea-*.md`), revisó cada entrega antes de aceptarla y verificó en vivo contra los servicios reales.
+- **Codex CLI (gpt-6.3-astra, esfuerzo medio):** implementación en segundo plano de módulos completos con sus pruebas, en archivos reservados para él.
+- **Coordinación:** `docs/agentes/TABLERO.md` (reservas de archivos para no pisarse, bitácora) y `docs/agentes/REGLAS.md` (secretos, idioma, qué no tocar). Claude vigiló la cuota de Codex para tenerle tareas listas cuando le sobraba.
+
+Lo construido: perfiles con privacidad en SQLite, asistente enrutado (local, Codex y modelos rápidos con fuentes web), actualización en vivo entre pantallas, Entretenimiento (Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent, Jellyfin, Spotify), Alexa con cuenta de Amazon, puerta de seguridad de descargas, sección Administrador, respaldos con copia cifrada, avisos Web Push por perfil, vigilancia cada 5 minutos, recordatorios del hogar y resumen de la mañana en la Echo.
+
+Errores que encontró la revisión antes de llegar al usuario:
+
+- Un id de winget incorrecto para Bazarr en el instalador de Codex (`Bazarr.Bazarr` en vez de `Morpheus.Bazarr`).
+- La capa `--proteger-descargas` de Codex rechazaba películas reales: el patrón `*.one.*` atrapaba «Ready.Player.One». Se retiraron 151 patrones y se agregaron pruebas con títulos reales.
+- qBittorrent 5 cambió el nombre de su cookie (`SID` a `QBT_SID_8080`) y la versión 5.3 confirma el inicio de sesión con respuesta vacía; Casita y el instalador se ajustaron.
+- Jellyfin 12.4 dejó de aceptar la forma vieja de enviar la clave; el instalador además habría quitado el acceso de la TV.
+- OpenRouter retiró el modelo gratuito que usaba la app; se cambió por uno vigente.
+- Al crear las claves de avisos por primera vez se borraban las suscripciones recién guardadas (lo detectó una prueba nueva).
+
+Verificación: 433 pruebas automatizadas, compilación de producción y comprobaciones en vivo contra cada servicio. Lo que no se pudo probar en vivo (una descarga real completa, los avisos en el iPhone) quedó anotado como pendiente.
+
 ## 2026-12-10 — Correcciones de operación diaria
 
 - Eliminar un depósito programado crea una excepción persistente, actualiza el ingreso previsto y evita que el registro reaparezca.
@@ -58,6 +79,17 @@ Registro verificable del uso de agentes durante el proyecto. No incluye prompts 
 | 2026-12-11 | Agente Codex - Integración | Asistente con acciones | Se añadió arranque automático de Ollama, dictado y preparación de gastos, pagos, tareas y controles domésticos. | Las consultas deterministas funcionan sin el modelo y ninguna escritura se ejecuta sin confirmación explícita. | 36 pruebas, compilación y consulta real con `qwen3:4b` aprobadas. |
 | 2026-12-09 | Agente Codex - Desarrollo | Agenda y correcciones | Corrección de solicitudes DELETE, sustitución de emojis y ampliación del calendario. | La agenda permite crear eventos y editar los elementos del día; todas las categorías usan Lucide. | 27 pruebas, compilación y recorrido visual. |
 | 2026-12-09 | Agente Codex - Seguridad | Acceso doméstico | Restricción de Home Assistant a red local o Tailscale privado. | Se documentó Tailscale Serve y se excluyeron Funnel y el reenvío de puertos. | Pruebas de aceptación y rechazo de direcciones. |
+| 2026-12-11 | Agente Claude - Integración | Asistente enrutado | Rutas local, suscripción y rápida; contexto de Panamá; formato con viñetas; búsqueda web con fuentes. | La nube solo recibe preguntas generales. | Pruebas del enrutador y prueba en vivo con Groq. |
+| 2026-12-11 | Agente Claude - UX | Interfaz del teléfono | Revisión a 390 px de todas las secciones; dictado del teclado del iPhone en lugar del micrófono propio. | Sin textos cortados ni botones fuera de pantalla. | Capturas en tema claro y oscuro. |
+| 2026-12-11 | Agente Codex - Desarrollo | Entretenimiento (servidor) | Conectores de Sonarr, Radarr, Prowlarr, qBittorrent, Jellyfin y Bazarr; guardián de descargas; Spotify con PKCE. | Servicios solo en 127.0.0.1 y sin devolver claves. | 39 pruebas con servicios simulados; revisión de Claude. |
+| 2026-12-11 | Agente Codex - QA | Respaldos y capturas | Respaldo diario verificado; `npm run capturas` a 390 px. | La primera corrida encontró 372 avisos visuales; Claude corrigió casi todos. | Pruebas de respaldos y capturas. |
+| 2026-12-12 | Agente Codex - Desarrollo | Instalador | `npm run entretenimiento` instala con winget, lee y guarda claves y conecta los servicios. | Claude corrigió el id de Bazarr, la escritura de `.secrets`, la cookie y la clave de Jellyfin. | Simulación y corrida real por el usuario. |
+| 2026-12-12 | Agente Codex - Seguridad | Puerta de descargas | Descarga detenida, exclusiones verificadas, Defender antes de importar, cuarentena. | Ninguna importación sin revisión. | Pruebas de la puerta; Claude revisó el código que borra torrents. |
+| 2026-12-12 | Agente Claude - Seguridad | Endurecimiento | Torrents con programas se descartan; carpeta sin ejecución; qBittorrent con usuario limitado; UPnP apagado. | ASR y máquina virtual descartadas (Windows 11 Home). | Comprobación en vivo de permisos y preferencias. |
+| 2026-12-12 | Agente Claude - Integración | Alexa y Spotify | Cuenta de Amazon con sesión cifrada; aparatos de otra cuenta de Spotify; ficha de la Echo. | Librería fijada a una versión ya probada. | Pruebas con servicios simulados. |
+| 2026-12-12 | Agente Codex - UX | Pantalla de la canción | Letra sincronizada, selector de aparatos y corrección de líneas encimadas. | Estilo de reproductor a pantalla completa. | Capturas revisadas por Claude. |
+| 2026-12-12 | Agente Claude - Desarrollo | Avisos y operación | Web Push por perfil, vigilancia, recordatorios, resumen de la mañana, copia cifrada y botones de confirmación. | Todo apagado u ocultable por defecto. | 433 pruebas y compilación. |
+| 2026-12-12 | Agente Claude - Documentación | Entrega final | Arquitectura final nueva, modelo de datos, specs, AI log, issues #30–#39 y PR. | La documentación coincide con el código. | Revisión contra el código y las rutas reales. |
 
 ## Decisiones principales
 
@@ -66,7 +98,11 @@ Registro verificable del uso de agentes durante el proyecto. No incluye prompts 
 3. Requerir revisión humana para toda lectura generada por IA.
 4. Separar el MCP de consulta del agente extractor para no ampliar privilegios.
 5. Utilizar issues, ramas y PR desde esta etapa sin inventar retrospectivamente actividad que no ocurrió.
-6. Mantener Ollama como único proveedor del asistente financiero y Home Assistant como límite de confianza para Alexa.
+6. Mantener Ollama como único proveedor con datos de la casa; Home Assistant se retiró y Alexa se conecta directo con una sesión cifrada.
+7. Agregar modelos rápidos en la nube solo para preguntas generales, sin contexto de la app.
+8. Repartir el trabajo entre Claude (diseño, revisión, integración) y Codex (implementación en segundo plano) con reservas de archivos para no pisarse.
+9. Tratar todo lo descargado como no confiable: varias capas independientes antes de que un archivo llegue a la biblioteca.
+10. Hacer opcional por perfil cada aviso, resumen y sección nueva.
 
 ## Trazabilidad en GitHub
 
@@ -78,4 +114,7 @@ Registro verificable del uso de agentes durante el proyecto. No incluye prompts 
 - PR #5: documentación, arquitectura, modelo y trazabilidad.
 - PR #7: GitHub Actions para pruebas y compilación.
 - PR #15: proyectos, tareas, agenda, avisos internos y gastos vinculados.
+- Historias y tareas de Casita Hub: #30 a #39 (perfiles, asistente enrutado, entretenimiento, puerta de seguridad, Alexa, avisos, recordatorios, respaldos, confirmación y documentación).
+- PR #29: perfiles, ingresos, balance, hogar, red y asistente enrutado.
+- Rama `feature/entretenimiento-seguridad-alexa`: entretenimiento, seguridad, avisos y documentación final, con su propio PR.
 - Todos los PR fueron revisados mediante diff, pruebas locales y estado de integración antes del merge.

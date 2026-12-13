@@ -68,3 +68,43 @@
 1. Los eventos personales requieren título y fecha; la hora, nota y color son opcionales.
 2. Editar desde la agenda actualiza el registro original de una tarea, meta o pago.
 3. Solamente los eventos personales se eliminan desde el calendario; las metas y pagos conservan sus procesos de archivo o cancelación.
+
+## Perfiles y privacidad
+
+1. La casa tiene dos perfiles: Gabriel (administrador) y Stephany. Cada uno entra con su propia cuenta de Tailscale.
+2. Los eventos y tareas marcados «Solo para mí», el historial del asistente y sus resúmenes solo los ve su dueño. El filtro lo aplica SQLite con `hub_profile()`.
+3. Cada perfil puede ocultar bloques del Inicio, pestañas, la sección de recordatorios y cualquier aviso; nada de eso afecta al otro perfil.
+4. Solo el administrador conecta cuentas (Gmail, Alexa, llaves de IA), ve los servicios, los respaldos y la seguridad, y bloquea equipos.
+
+## Asistente enrutado
+
+1. La ruta local (Ollama) es la única que recibe datos de la casa.
+2. La ruta rápida en la nube recibe solo la pregunta: se retiran nombres, montos y fechas de la app antes de enviarla.
+3. Las preguntas de precios, viajes o tipos de cambio usan búsqueda web y terminan con 2 a 4 fuentes reales; si la búsqueda falla, la respuesta aclara que los precios son estimados.
+4. Toda orden con efecto (registrar gastos, pedir una película, pagar) se muestra primero con botones Confirmar y Cancelar.
+
+## Entretenimiento y descargas
+
+1. Solo entran a la biblioteca archivos de video y subtítulos, decididos por la extensión final y por el contenido real del archivo.
+2. Un torrent que trae un programa, script o acceso directo se descarta completo.
+3. Nada se importa sin el análisis completo de Windows Defender; si Defender no responde, la descarga espera.
+4. Lo sospechoso va a una carpeta de cuarentena sin permiso de ejecución.
+5. qBittorrent corre con una cuenta de Windows limitada que solo puede escribir en la carpeta de descargas, sin apertura automática de puertos (UPnP).
+6. Con menos de 15 GB libres, las descargas nuevas quedan en pausa hasta liberar espacio.
+7. Los pedidos de Stephany quedan pendientes hasta que el administrador los apruebe.
+8. Las fuentes (indexadores) las elige el administrador; la app no agrega ninguna.
+
+## Avisos, recordatorios y resumen de la mañana
+
+1. Los avisos empiezan apagados. Cada perfil los activa por teléfono y elige los temas; los temas de administración (servicios, disco, seguridad, respaldos, Codex) solo existen para el administrador.
+2. Un mismo aviso no se repite dentro de su ventana (por ejemplo, un servicio caído avisa una vez cada 6 horas) y nada suena en el horario de silencio.
+3. Las suscripciones y las claves VAPID se guardan cifradas; un teléfono que ya no existe se borra solo.
+4. Un recordatorio es de la casa o de un solo perfil. Marcarlo hecho calcula la siguiente fecha: desde hoy si estaba atrasado, desde la fecha prevista si se hizo a tiempo.
+5. El resumen de la mañana se dice una vez al día, a la hora y en los días elegidos; si la app estuvo apagada, solo se recupera dentro de los 30 minutos siguientes.
+6. El resumen no dice montos salvo que el perfil lo active, porque la Echo se oye en toda la casa.
+
+## Respaldos
+
+1. Se crea un respaldo verificado cada día a las 3:00 a. m. y se conservan 14.
+2. Si se configura otra carpeta, cada respaldo se copia ahí cifrado con AES-256-GCM; un fallo de la copia no anula el respaldo local.
+3. Restaurar exige la app apagada, escribir `RESTAURAR` y guarda antes una copia de la base actual.
