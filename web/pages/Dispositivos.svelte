@@ -2,13 +2,14 @@
     import { onDestroy } from 'svelte';
     import { session, api, post, del, toast } from '../lib/api.svelte.js';
     import Head from '../components/Head.svelte';
+    import AlexaPanel from '../components/AlexaPanel.svelte';
     import { HousePlug, RefreshCw, Settings2, WifiOff, X, ShieldCheck, Cloud, ExternalLink, Power, Wifi, Thermometer, Tv, ArrowLeft, ChevronRight, Volume1, Volume2, VolumeX, Volume, Rocket, Link2, LoaderCircle, SlidersHorizontal, ArrowUp, ArrowDown, Eye, EyeOff, Image, Download, Check } from '@lucide/svelte';
     import airImage from '../assets/devices/air-conditioner.png';
     import tvImage from '../assets/devices/webos-tv.png';
     import ua8000Image from '../assets/devices/webos-tv-ua8000.png';
 
     let status=$state(null), devices=$state([]), busy=$state(''), loading=$state(true), configuring=$state(false);
-    let query=$state(''), pending=$state(null), detailId=$state(null), apps=$state([]), launchUrl=$state('');
+    let alexaOpen=$state(null), query=$state(''), pending=$state(null), detailId=$state(null), apps=$state([]), launchUrl=$state('');
     let order=$state([]), hidden=$state([]), appsLoaded=$state(false), appsBusy=$state(false), wallpaper=$state('aurora'), customWallpaper=$state(''), editing=$state(false);
     const backgrounds={aurora:'linear-gradient(145deg,#0b1d36,#1b5162 55%,#30406e)',midnight:'linear-gradient(145deg,#0f172a,#24233b 65%,#492b5a)',sunset:'linear-gradient(150deg,#3c173d,#8b4250 65%,#ed986b)',forest:'linear-gradient(145deg,#102c2a,#324f3b 65%,#486f56)',custom:''};
     const brands=[[/crunchyroll/i,'#f47521','#fff','CR'],[/disney/i,'#132653','#fff','Disney+'],[/hbo|max/i,'#111827','#fff','HBO Max'],[/hdmi/i,'#334155','#fff','HDMI 2'],[/netflix/i,'#141414','#e50914','N'],[/prime/i,'#063b55','#fff','prime video'],[/stremio/i,'#5744bc','#fff','Stremio'],[/youtube/i,'#f90909','#fff','▶']];
@@ -158,7 +159,8 @@
     {#if !detail && session.integrations}<button class="btn {status?.connected?'ghost':'primary'} polished" onclick={()=>configuring=true}><Settings2 size={16}/>{status?.connected?'Configurar':'Conectar LG'}</button>{/if}
 </Head>
 
-{#if loading}
+{#if alexaOpen}
+{:else if loading}
     <section class="panel loading-card"><LoaderCircle size={27} class="spin"/><div><h2>Consultando tus dispositivos</h2><p class="muted">Sincronizando LG ThinQ y la red local…</p></div></section>
 {:else if !status}
     <section class="panel"><h2>No se pudo consultar el hogar</h2><button class="btn ghost" onclick={load}>Reintentar</button></section>
@@ -229,6 +231,9 @@
     <section class="overview panel" class:offline={!status.ok}><div class="overview-icon"><HousePlug size={25}/></div><div class="grow"><span class="eyebrow">ECOSISTEMA DEL HOGAR</span><h2>{status.ok?'Dispositivos conectados':'Red local'}</h2><p class="muted small">{status.detail} · Cuenta {status.country}</p></div><div class="metrics"><div><b>{devices.length}</b><span>Equipos</span></div><div><b>{onlineCount}</b><span>En línea</span></div><div><b>{localCount}</b><span>TV locales</span></div></div></section>
     {#if status.connected}<div class="toolbar"><div class="search"><HousePlug size={16}/><input bind:value={query} placeholder="Buscar por nombre o modelo…"/></div><span class="muted small"><Wifi size={14}/>{busy==='refresh'?'Explorando la red…':status.ok?'ThinQ y webOS actualizados':'Solo red local'}</span></div>{#if !visible.length}<section class="panel empty-state"><WifiOff size={27}/><h2>No se encontraron dispositivos</h2><p class="muted">Enciende la TV, comprueba que esté en la misma red y vuelve a actualizar.</p></section>{/if}<div class="devices">{#each visible as device (device.id)}<article class="device-card" class:active={isActive(device)} class:offline={!device.online}><button class="device-summary" onclick={()=>openDevice(device)}><div class="visual"><div class="orb"></div><img src={imageFor(device)} alt={device.type_name}/><span class="source">{device.source==='local'?'Red local':'LG ThinQ'}</span></div><div class="identity"><div class="title-row"><div><span class="kind">{device.type_name}</span><h2>{device.name}</h2></div><span class="status"><i></i>{waking===device.id?'Encendiendo…':device.state}</span></div><div class="quick"><span>{device.model||'Modelo no informado'}</span>{#if temperatureOf(device)}<span><Thermometer size={13}/>{temperatureOf(device)}</span>{/if}</div><div class="open-label"><SlidersHorizontal size={14}/>Abrir detalles y controles<ChevronRight size={16}/></div></div></button></article>{/each}</div>{/if}
 {/if}
+
+<!-- las Echo van después de los aparatos LG; al abrir una, su control ocupa la página -->
+{#if !detail}<AlexaPanel bind:open={alexaOpen} />{/if}
 
 {#if configuring}<dialog open><form class="modal" onsubmit={connect}><header class="row"><h2 class="grow">Conectar LG ThinQ</h2><button type="button" class="close" onclick={()=>configuring=false} aria-label="Cerrar"><X size={18}/></button></header><label class="field">País de la cuenta<select bind:value={config.country} required><option value="PA">Panamá</option><option value="US">Estados Unidos</option><option value="MX">México</option><option value="CO">Colombia</option><option value="CR">Costa Rica</option><option value="ES">España</option></select><small class="muted">Debe coincidir con el país donde registraste tu cuenta LG.</small></label><label class="field">Token personal<input bind:value={config.token} type="password" autocomplete="off" placeholder={status?.connected?'Déjalo vacío para conservar el actual':'thinqpat_…'} required={!status?.connected}/><small class="muted">Se cifra antes de guardarlo y nunca vuelve al navegador ni se incluye en GitHub.</small></label><div class="notice-box"><ShieldCheck size={17}/><span>La búsqueda y el control del televisor ocurren solamente en tu red local.</span></div><footer class="row"><button type="button" class="btn danger ghost" onclick={disconnect} disabled={!status?.connected}>Desconectar</button><span class="grow"></span><button type="button" class="btn ghost" onclick={()=>configuring=false}>Cancelar</button><button class="btn primary" disabled={busy==='connect'}>{busy==='connect'?'Comprobando…':'Conectar'}</button></footer></form></dialog>{/if}
 {#if pending}<dialog open><div class="modal"><header class="row"><h2 class="grow">Confirmar acción</h2><button class="close" onclick={()=>pending=null} aria-label="Cerrar"><X size={18}/></button></header><p>Se enviará <b>{pending.action.label}</b>{pending.action.control!=='button'?' ('+pending.action.value+')':''} a <b>{pending.device.name}</b>.</p><p class="muted small">La acción se ejecutará inmediatamente.</p><footer class="row"><span class="grow"></span><button class="btn ghost" onclick={()=>pending=null}>Cancelar</button><button class="btn primary" onclick={confirmAction}>Confirmar</button></footer></div></dialog>{/if}

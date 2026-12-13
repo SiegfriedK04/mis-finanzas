@@ -1,13 +1,19 @@
 import {session,ui,patch,toast} from './api.svelte.js';
 
-export const cardNames={finanzas:'Finanzas',agenda:'Agenda',hogar:'Dispositivos',red:'Red y privacidad',pendientes:'Pendientes',metas:'Metas'};
+export const cardNames={proximo:'Lo próximo',casa:'Casa ahora',hoy:'Hoy',atender:'Por atender',semana:'Gastos de la semana',lista:'Lista de compras',equipo:'Equipo de IA',meta:'Meta en curso',adguard:'AdGuard DNS'};
 export const preferences=$state({values:{},device:false});
 export const ledger=$state({month:new Date().toLocaleDateString('en-CA').slice(0,7),person:''});
-const defaults={detailed:false,mode:'light',primary:'#007aff',secondary:'#34c759',start:'resumen',views:{},notifications:true,hideMoney:false,hidden:[],order:Object.keys(cardNames)};
+const defaults={detailed:false,mode:'light',primary:'#007aff',secondary:'#34c759',start:'resumen',views:{},notifications:true,hideMoney:false,hidden:[],order:Object.keys(cardNames),menuHidden:[],tabsHidden:[]};
 const key=()=> 'casita.view.'+session.id;
 let shared={},overrides={},queue=Promise.resolve();
 function render(){
-    preferences.values={...defaults,...shared,...(preferences.device?overrides:{})};
+    const merged={...defaults,...shared,...(preferences.device?overrides:{})};
+    // un orden guardado con los bloques del Inicio anterior se cambia por el nuevo; los nuevos que falten van al final
+    const keys=Object.keys(cardNames);
+    const order=(Array.isArray(merged.order)?merged.order:[]).filter(k=>keys.includes(k));
+    merged.order=[...new Set([...order,...keys])];
+    merged.hidden=(Array.isArray(merged.hidden)?merged.hidden:[]).filter(k=>keys.includes(k));
+    preferences.values=merged;
     const v=preferences.values;
     document.documentElement.dataset.mode=v.mode;
     document.documentElement.style.setProperty('--user-primary',v.primary);
