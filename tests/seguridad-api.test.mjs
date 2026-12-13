@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { deviceCookies, withDevice } from './fixtures/equipos.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { openStore } from '../server/db.mjs';
@@ -35,8 +36,9 @@ async function setup(t) {
     const setup = await fetch(base + '/api/auth/setup', { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ user: 'local', password: 'testing-only-123' }) });
     assert.equal(setup.status, 200);
+    const device = deviceCookies(store);
     async function read(user = 'owner') {
-        const res = await fetch(base + '/api/media/security', { headers: { 'tailscale-user-login': user + '@example.org',
+        const res = await fetch(base + '/api/media/security', { headers: { cookie: device(user), 'tailscale-user-login': user + '@example.org',
             'x-forwarded-for': '100.65.0.1', 'x-forwarded-host': 'test.ts.net' } });
         assert.equal(res.status, user === 'owner' ? 200 : 403);
         const data = await res.text();

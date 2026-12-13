@@ -2,12 +2,12 @@
 // Decide con reglas fijas (nunca con la IA) a qué proveedor va cada pregunta:
 //   local → reglas de la app y Ollama en esta PC; pueden usar datos de la casa.
 //   cli   → Claude Code o Codex con la suscripción de Gabriel; reciben datos de la casa para análisis profundos.
-//   fast  → Groq, Cerebras u OpenRouter; NUNCA reciben datos de la app ni historial privado.
+//   fast  → Groq u OpenRouter (de respaldo); NUNCA reciben datos de la app ni historial privado.
 // Guarda la conversación por perfil (para retomar si se interrumpe) y un registro de llamadas sin contenido para reportes.
 
 export const ROUTES = {
     local: { es: 'Privado · local', en: 'Private · local' },
-    cli: { es: 'Privado · suscripción', en: 'Private · subscription' },
+    cli: { es: 'Nube · Claude/Codex', en: 'Cloud · Claude/Codex' },
     fast: { es: 'Rápido · sin datos de la app', en: 'Fast · no app data' },
 };
 const MODES = ['auto', 'fast', 'deep'];
@@ -65,7 +65,7 @@ export function redactForFast(text, names = []) {
         .replace(/\b\d{1,3}(\.\d{1,3}){3}\b/g, '[IP]')
         .replace(/\d[\d -]{5,}\d/g, match => match.replace(/\D/g, '').length >= 7 ? '[número]' : match);
     for (const name of [...new Set(names.map(n => String(n || '').trim()).filter(n => n.length >= 3))].sort((a, b) => b.length - a.length)) {
-        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\function wantsDeep(text) {');
+        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         value = value.replace(new RegExp(`(?<![\\p{L}])${escaped}(?![\\p{L}])`, 'giu'), '[persona]');
     }
     return value;
@@ -132,27 +132,39 @@ export function createAiRouter({ store, assistant = null, providers = {}, now = 
     }
 
     // Turnos previos para el modelo: los externos solo ven turnos que ya fueron externos.
-    function turns(profile, route) {
+    function turns(profile, route, names) {
         const rows = db.prepare('SELECT role,text,route FROM ai_message WHERE profile=? AND status!=\'pending\' ORDER BY id DESC LIMIT ?').all(profile, HISTORY_TURNS * 2);
         const allowed = route === 'fast' ? rows.filter((row, i) => row.route === 'fast' || (row.role === 'user' && rows[i - 1]?.route === 'fast')) : rows;
-        return allowed.reverse().map(row => ({ role: row.role === 'user' ? 'user' : 'assistant', content: short(row.text, 600) }));
+        return allowed.reverse().map(row => ({ role: row.role === 'user' ? 'user' : 'assistant',
+            content: short(route === 'fast' ? redactForFast(row.text, names) : row.text, 600) }));
     }
 
     function peopleNames() {
-        try { return store.people().flatMap(person => [person.name, ...String(person.name || '').split(/\s+/)]); } catch { return []; }
+        const names = ['Gabriel', 'Stephany'];
+        for (const profile of ['owner', 'member']) {
+            const prefs = store.getSetting('profile:' + profile, {});
+            names.push(prefs?.name, prefs?.callMe);
+        }
+        for (const person of store.people()) names.push(person.name);
+        const extra = store.getSetting('ai:privateNames', []);
+        if (Array.isArray(extra)) {
+            names.push(...extra.filter(n => typeof n === 'string').map(n => n.trim())
+                .filter(n => n.length >= 2 && n.length <= 32).slice(0, 30));
+        }
+        return names.filter(name => typeof name === 'string').flatMap(name => [name, ...name.split(/\s+/)]);
     }
 
     function sensitiveTerms() {
         const names = [];
         const add = list => { try { for (const item of list()) names.push(item.name); } catch { /* sin datos */ } };
-        add(store.people); add(store.categories); add(store.recurring); add(() => store.projects?.() || []); add(store.lists);
+        add(store.categories); add(store.recurring); add(() => store.projects?.() || []); add(store.lists);
         return names.filter(Boolean);
     }
 
     // Plan de ruta, sin llamar a nadie. Expuesto para pruebas y para mostrarlo en la interfaz.
-    function plan({ question, mode = 'auto', task = 'chat', extra = [] }) {
+    function plan({ question, mode = 'auto', task = 'chat', extra = [] }, names = peopleNames()) {
         const chosen = MODES.includes(mode) ? mode : 'auto';
-        const safe = isPublicSafe(question, [...sensitiveTerms(), 'gabriel', 'stephany', ...extra]);
+        const safe = isPublicSafe(question, [...sensitiveTerms(), ...names, ...extra]);
         if (task !== 'chat' || chosen === 'deep' || (chosen === 'auto' && wantsDeep(question) && !safe)) {
             return cli() ? { route: 'cli', reason: 'deep' } : { route: 'local', reason: 'deep-unavailable' };
         }
@@ -177,7 +189,6 @@ export function createAiRouter({ store, assistant = null, providers = {}, now = 
         const text = String(question || '').trim().slice(0, 800);
         if (text.length < 3) throw new Error(lang === 'en' ? 'Type a question for the assistant' : 'Escribe una pregunta para el asistente');
         migrate(profile);
-        const previous = { local: turns(profile, 'local'), fast: turns(profile, 'fast') };
         const userId = save(profile, 'user', text, { status: 'pending' });
         const started = now();
         let route = 'local', provider = assistant.name || 'Ollama local', reply, note = null;
@@ -187,25 +198,25 @@ export function createAiRouter({ store, assistant = null, providers = {}, now = 
                 provider = 'Reglas locales';
                 reply = rule;
             } else {
-                const decision = plan({ question: text, mode, task, extra: [callMe] });
+                const names = [...peopleNames(), callMe];
+                const decision = plan({ question: text, mode, task }, names);
                 route = decision.route; note = NOTES[decision.reason]?.[lang] || null;
-                const options = { question: text, month, lang, callMe, signal };
+                const history = turns(profile, route, names);
+                const options = { question: text, month, lang, callMe, signal, history };
                 if (route === 'fast') {
                     const target = fast(); provider = target.name;
                     // solo la pregunta, el idioma y turnos que ya eran externos: sin mes, nombre ni datos de la app
-                    const names = [...peopleNames(), 'gabriel', 'stephany', callMe];
                     // el estilo mira también la pregunta anterior: "¿y para 4 días?" sigue siendo un plan de viaje
-                    const lastUser = [...previous.fast].reverse().find(turn => turn.role === 'user')?.content || '';
+                    const lastUser = history.findLast(turn => turn.role === 'user')?.content || '';
                     const style = styleOf(text), before = styleOf(lastUser);
                     if (style.detail === 'normal' && before.detail === 'detailed') style.detail = 'detailed';
                     style.web ||= before.web && style.detail === 'detailed';
-                    reply = await target.ask({ question: redactForFast(text, names), lang, signal, style,
-                        history: previous.fast.map(turn => ({ ...turn, content: redactForFast(turn.content, names) })) });
+                    reply = await target.ask({ question: redactForFast(text, names), lang, signal, style, history });
                 } else if (route === 'cli') {
                     const target = cli(); provider = target.name;
-                    reply = await target.ask({ ...options, history: previous.local });
+                    reply = await target.ask(options);
                 } else {
-                    reply = await assistant.ask({ ...options, history: previous.local, skipRules: !!assistant.local });
+                    reply = await assistant.ask({ ...options, skipRules: !!assistant.local });
                     if (RULE_MODELS.includes(reply?.model)) provider = 'Reglas locales';
                 }
             }

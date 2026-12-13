@@ -1,13 +1,22 @@
 ---
 titulo: Entretenimiento (Spotify, series y películas)
 estado: activo
-actualizado: 2026-12-12
+actualizado: 2026-12-13
 responsable: Codex (conectores y guardián), Claude (pantallas e integración)
 ---
 
 # Plan: Entretenimiento (Spotify, series y películas) y siguientes mejoras
 
-Escrito el 2026-12-12. Servidor listo (Codex, 2026-12-12): conectores, guardián de descargas y Spotify, sin conectar todavía a la API ni a las pantallas.
+Escrito el 2026-12-12. Los conectores, el guardián y Spotify ya cuentan con API y pantallas.
+
+## Rediseño de diciembre · R4
+
+- [x] Reunir Spotify y Alexa en Música. Mostrar carátula, letra sincronizada, controles y destinos en la pantalla de canción.
+- [x] Agrupar Películas, Series, Estrenos, Pedidos y Descargas en Streaming. Mantener Descargas solo para el administrador.
+- [x] Conservar Seguir viendo y mostrar las novedades de Jellyfin aunque falten los servicios de búsqueda.
+- [x] Integrar el detalle de TV, aire y Echo con las imágenes y el selector de equipos en Hogar.
+- [ ] Exponer desde el servidor el número de indexadores habilitados en Prowlarr. La interfaz distingue cero de un estado sin verificar.
+- [ ] Comprobar en los equipos físicos el cambio de entrada, el lanzador y las órdenes de ThinQ y Alexa.
 
 ## 1. Idea general
 

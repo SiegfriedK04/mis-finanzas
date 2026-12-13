@@ -1,13 +1,13 @@
 import { spawn } from 'node:child_process';
-import { access, constants, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import { sealer } from './auth.mjs';
-import { jsonOf } from './codex.mjs';
+import { jsonOf, resolveCli, sessionEnv } from './codex.mjs';
+export { sessionEnv };
 import { compactContext } from './ollama-assistant.mjs';
 
 const services = [
-    { id: 'cerebras', name: 'Cerebras', base: 'https://api.cerebras.ai/v1', model: 'gpt-oss-120b' },
     { id: 'groq', name: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b' },
     { id: 'openrouter', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: 'nvidia/nemotron-3.5-super-vl:free' },
 ];
@@ -81,29 +81,6 @@ async function timed(signal, limit, action) {
     }
 }
 
-async function launcher(id, env) {
-    const home = env.USERPROFILE || env.HOME;
-    const folders = [home && join(home, '.local', 'bin'), env.APPDATA && join(env.APPDATA, 'npm'),
-        ...(env.PATH || env.Path || '').split(delimiter)];
-    const packageName = id === 'claude' ? ['@anthropic-ai', 'claude-code', 'cli.js'] : ['@openai', 'codex', 'bin', 'codex.js'];
-    for (const folder of new Set(folders.filter(value => value && isAbsolute(value)))) {
-        const native = join(folder, process.platform === 'win32' ? id + '.exe' : id);
-        const script = join(folder, 'node_modules', ...packageName);
-        for (const file of [native, script]) {
-            try {
-                await access(file, file === native ? constants.X_OK : constants.R_OK);
-                if ((await stat(file)).isFile()) return file === native ? [native] : [process.execPath, script];
-            } catch {}
-        }
-    }
-    return null;
-}
-
-function sessionEnv(env) {
-    const allowed = /^(path|pathext|home|userprofile|appdata|localappdata|systemroot|windir|temp|tmp|lang|codex_home|claude_config_dir|xdg_config_home)$/i;
-    return { ...Object.fromEntries(Object.entries(env).filter(([key]) => allowed.test(key))), OPENAI_API_KEY: '', NO_COLOR: '1' };
-}
-
 function run(spawnImpl, [cmd, ...prefix], args, input, cwd, env, signal, name) {
     return new Promise((resolve, reject) => {
         signal.throwIfAborted();
@@ -139,7 +116,7 @@ export function createAiProviders({ store, secret, fetchImpl = fetch, spawnImpl 
     function configured(box) {
         return !!(secret && box?.iv && box.tag && box.data && !Object.hasOwn(box, 'plain'));
     }
-    // Las keys de .secrets (GROQ_API_KEY, CEREBRAS_API_KEY, OPENROUTER_API_KEY) tienen prioridad sobre las guardadas en la app.
+    // Las keys de .secrets (GROQ_API_KEY, OPENROUTER_API_KEY) tienen prioridad sobre las guardadas en la app.
     const fromSecrets = id => {
         const value = String(env[id.toUpperCase() + '_API_KEY'] || '').trim();
         return value.length >= 20 && value.length <= 300 && !/\s/.test(value) ? value : null;
@@ -217,7 +194,7 @@ export function createAiProviders({ store, secret, fetchImpl = fetch, spawnImpl 
     let pending;
     function refresh() {
         pending ??= Promise.all(cli.map(async ({ id }) => {
-            commands.set(id, await launcher(id, env));
+            commands.set(id, await resolveCli(id, env));
         })).finally(() => { pending = null; });
         return pending;
     }

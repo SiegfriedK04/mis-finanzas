@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { enrollDevice } from '../server/household.mjs';
 import assert from 'node:assert/strict';
 import {createProtection,monthlyUsage} from '../server/protection.mjs';
 import {openStore} from '../server/db.mjs';
@@ -12,7 +13,7 @@ test('private browser feed requires an authorized session, reflects toggles and 
     await new Promise(resolve=>srv.listen(0,'127.0.0.1',resolve));
     t.after(()=>{srv.close();store.db.close()});
     const base='http://127.0.0.1:'+srv.address().port+'/api/';
-    const headers={'content-type':'application/json','tailscale-user-login':'owner@example.org'};
+    const headers={'content-type':'application/json','tailscale-user-login':'owner@example.org',cookie:enrollDevice(store.db,{login:'owner@example.org',profile:'owner'})};
     const post=(path,body)=>fetch(base+path,{method:'POST',headers:path==='auth/setup'?{'content-type':'application/json'}:headers,body:JSON.stringify(body)});
     const feed=()=>fetch(base+'network/casita.txt',{headers});
     assert.equal((await feed()).status,401);

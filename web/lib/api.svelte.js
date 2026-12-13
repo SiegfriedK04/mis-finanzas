@@ -1,6 +1,6 @@
 // fetch with JSON both ways; an error answer becomes a thrown Error with the server's message (in Spanish)
-export const session = $state({ signedIn: null, setup: false, user: null, provider: null });
-export const ui = $state({ toast: null, tab: 'resumen', refresh: 0 });
+export const session = $state({ signedIn: null, setup: false, user: null, provider: null, pending: null, blocked: false });
+export const ui = $state({ toast: null, tab: 'resumen', refresh: 0, topics: { equipos: 0, musica: 0 } });
 
 let toastTimer;
 export function toast(text, err = false) { ui.toast = { text, err }; clearTimeout(toastTimer); toastTimer = setTimeout(() => { ui.toast = null; }, err ? 6000 : 3500); }

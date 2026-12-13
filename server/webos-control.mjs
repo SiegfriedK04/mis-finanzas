@@ -99,6 +99,8 @@ export async function readTvIcon(address, rawUrl, fingerprint) {
 export function createWebOsRemote({ store, secret, WebSocketImpl = WebSocket, timeout = 45000 } = {}) {
     const sessions = new Map(), waiters = new Map(), volumeQueues = new Map(), box = sealer(secret);
     const keys = () => store.getSetting('webOsClientKeys', {});
+    // Una TV puede ofrecer TLS incluso si aún no se autorizó el emparejamiento.
+    const tlsDevices = () => store.getSetting('webOsTlsDevices', {});
     const validAddress = address => {
         const value = String(address || '').trim();
         if (!isIPv4(value) || !PRIVATE_V4.test(value)) throw new Error('La dirección del televisor no pertenece a la red local');
@@ -123,7 +125,14 @@ export function createWebOsRemote({ store, secret, WebSocketImpl = WebSocket, ti
             }
             socket.on('upgrade', response => { peer = response.socket.getPeerCertificate?.()?.fingerprint256 || null; });
             socket.on('open', () => {
+                if (settled) return;
                 opened = true;
+                if (secure) {
+                    try {
+                        const devices = tlsDevices();
+                        if (!devices[address]) store.setSetting('webOsTlsDevices', { ...devices, [address]: true });
+                    } catch { return fail('No se pudo guardar la conexión segura de la TV.'); }
+                }
                 if (secure && (!peer || (fingerprint && peer !== fingerprint && !force))) {
                     return fail('El certificado de la TV cambió. Verifica la IP y vuelve a emparejar.', false);
                 }
@@ -166,10 +175,13 @@ export function createWebOsRemote({ store, secret, WebSocketImpl = WebSocket, ti
         if (!force && current?.readyState === 1 && current.registered) return current;
         if (force) { close(current); sessions.delete(address); }
         const pending = (async () => {
-            const saved = keys()[address];
             try { return await attempt(address, true, force, background); }
             catch (error) {
-                if (!error.transport || saved?.fingerprint) throw error;
+                if (!error.transport) throw error;
+                const saved = keys()[address];
+                if (saved?.secure || saved?.fingerprint || tlsDevices()[address]) {
+                    throw new Error('La TV no respondió por conexión segura');
+                }
                 return attempt(address, false, force, background);
             }
         })().finally(() => waiters.delete(address));

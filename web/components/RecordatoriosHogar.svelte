@@ -1,66 +1,72 @@
 <script>
-    // Recordatorios que se repiten (filtro del aire, agua, vacunas…). Cada quien puede ocultar esta sección de su Agenda.
-    import { api, post, patch, del, toast, ui } from '../lib/api.svelte.js';
+    import { post, patch, del, changed } from '../lib/api.svelte.js';
     import { preferences, updatePrefs } from '../lib/profile.svelte.js';
     import { day } from '../lib/fmt.js';
-    import { BellRing, Check, Plus, Pencil, Trash2, EyeOff, Eye, Home, User } from '@lucide/svelte';
+    import { modal } from './agenda/calendario.js';
+    import { Check, Plus, EyeOff, Eye, Home, User, HousePlug, Trash2 } from '@lucide/svelte';
 
+    let { data, completar, ocupado, fallo } = $props();
     const UNITS = { dias: ['día', 'días'], semanas: ['semana', 'semanas'], meses: ['mes', 'meses'], anios: ['año', 'años'] };
-    let data = $state(null), form = $state(null), busy = $state(false);
+    let form = $state(null), busy = $state(false), error = $state('');
     const hidden = $derived(!!preferences.values.remindersHidden);
 
-    async function load() { try { data = await api('/api/reminders'); } catch (e) { toast(e.message, true); } }
-    $effect(() => { ui.refresh; if (!hidden) load(); });
-
     const every = r => r.every === 1 ? 'Cada ' + UNITS[r.unit][0] : `Cada ${r.every} ${UNITS[r.unit][1]}`;
-    const state = r => r.next_due < data.today ? 'late' : r.next_due === data.today ? 'today' : '';
+    const estado = r => r.next_due < data.today ? 'late' : r.next_due === data.today ? 'today' : '';
     const when = r => r.next_due < data.today ? 'Atrasado desde el ' + day(r.next_due) : r.next_due === data.today ? 'Hoy' : day(r.next_due);
 
-    function edit(r) { form = r ? { ...r, owner: r.shared ? 'casa' : 'propio' } : { title: '', every: 1, unit: 'meses', next_due: data.today, owner: 'casa', notify: true, note: '' }; }
-    function suggest(s) { form = { title: s.title, every: s.every, unit: s.unit, next_due: data.today, owner: 'casa', notify: true, note: '', icon: s.icon }; }
+    export function edit(r) { error = ''; form = r ? { ...r, owner: r.shared ? 'casa' : 'propio' } : { title: '', every: 1, unit: 'meses', next_due: data.today, owner: 'casa', notify: true, note: '' }; }
+    function suggest(s) { error = ''; form = { title: s.title, every: s.every, unit: s.unit, next_due: data.today, owner: 'casa', notify: true, note: '', icon: s.icon }; }
     async function save(e) {
         e.preventDefault(); busy = true;
         try {
             const body = { title: form.title, every: Number(form.every), unit: form.unit, next_due: form.next_due, owner: form.owner, notify: !!form.notify, note: form.note || null, ...(form.icon ? { icon: form.icon } : {}) };
             if (form.id) await patch('/api/reminders/' + form.id, body); else await post('/api/reminders', body);
-            form = null; await load();
-        } catch (err) { toast(err.message, true); }
+            form = null; changed();
+        } catch (err) { error = err.message; }
         busy = false;
     }
-    async function done(r) { try { const n = await post(`/api/reminders/${r.id}/done`); toast(`Hecho. El próximo: ${day(n.next_due)}`); await load(); } catch (e) { toast(e.message, true); } }
+
     async function remove() {
         if (!window.confirm(`¿Borrar «${form.title}»?`)) return;
-        try { await del('/api/reminders/' + form.id); form = null; await load(); } catch (e) { toast(e.message, true); }
+        busy = true;
+        try { await del('/api/reminders/' + form.id); form = null; changed(); }
+        catch (err) { error = err.message; }
+        finally { busy = false; }
     }
 </script>
 
 {#if hidden}
-    <button class="btn ghost show" onclick={() => updatePrefs({ remindersHidden: false })}><Eye size={15} />Mostrar recordatorios del hogar</button>
+    <button class="btn ghost mostrar" onclick={() => updatePrefs({ remindersHidden: false })}><Eye size={16}/>Mostrar recordatorios del hogar</button>
 {:else}
-<section class="panel reminders">
-    <header><span class="mark"><BellRing size={17} /></span><h2 class="grow">Recordatorios del hogar</h2>
-        <button class="icon" title="Ocultar de mi Agenda" aria-label="Ocultar recordatorios de mi Agenda" onclick={() => updatePrefs({ remindersHidden: true })}><EyeOff size={16} /></button>
-        <button class="btn" onclick={() => edit(null)} disabled={!data}><Plus size={15} />Agregar</button></header>
-    {#if !data}<p class="muted">Cargando…</p>
-    {:else if !data.items.length}
-        <p class="muted small">Cosas que se repiten y se olvidan. Toca una idea para empezar, o agrega la tuya:</p>
-        <div class="ideas">{#each data.suggestions as s (s.title)}<button class="chip" onclick={() => suggest(s)}>{s.title}</button>{/each}</div>
-    {:else}
-        <ul>
+    <section class="hogar">
+        <header>
+            <h2 class="grow">Recordatorios del hogar</h2>
+            <button title="Ocultar de mi Agenda" aria-label="Ocultar recordatorios de mi Agenda" onclick={() => updatePrefs({ remindersHidden: true })}><EyeOff size={16}/></button>
+            <button title="Agregar recordatorio" aria-label="Agregar recordatorio" onclick={() => edit(null)} disabled={!data}><Plus size={18}/></button>
+        </header>
+        {#if fallo}<p class="errline">{fallo}</p>
+        {:else if !data}<p class="muted small">Cargando…</p>
+        {:else if !data.items.length}
+            <p class="muted small">Elige una idea para empezar o agrega tu propio recordatorio.</p>
+            <div class="ideas">{#each data.suggestions as s (s.title)}<button class="btn ghost" onclick={() => suggest(s)}>{s.title}</button>{/each}</div>
+        {:else}
             {#each data.items as r (r.id)}
-                <li class={state(r)}>
-                    <span class="grow"><b>{r.title}</b><small class="muted">{every(r)} · {when(r)}{#if !r.shared} · solo tú{/if}{#if r.notify} · con aviso{/if}</small></span>
-                    {#if state(r)}<button class="btn primary sm" onclick={() => done(r)}><Check size={15} />Hecho</button>{/if}
-                    <button class="icon" aria-label="Editar {r.title}" onclick={() => edit(r)}><Pencil size={15} /></button>
-                </li>
+                <div class="elemento" class:atrasado={estado(r) === 'late'}>
+                    <button class="editar" aria-label="Editar {r.title}" onclick={() => edit(r)}>
+                        <span class="marca"><HousePlug size={17}/></span>
+                        <span class="grow">{r.title}<small>{every(r)} · {when(r)}{#if !r.shared} · solo tú{/if}{#if r.notify} · con aviso{/if}</small></span>
+                    </button>
+                    {#if estado(r)}
+                        <button class="listo" disabled={ocupado} aria-label="Hecho: {r.title}" title="Hecho" onclick={() => completar(r)}><Check size={19}/></button>
+                    {/if}
+                </div>
             {/each}
-        </ul>
-    {/if}
-</section>
+        {/if}
+    </section>
 {/if}
 
 {#if form}
-    <dialog open><form class="rem-form" onsubmit={save}>
+    <dialog use:modal aria-label="Recordatorio del hogar" oncancel={e => { if (busy) e.preventDefault(); else form = null; }}><form class="rem-form" onsubmit={save}>
         <header class="row"><h2 class="grow">{form.id ? 'Editar recordatorio' : 'Nuevo recordatorio'}</h2></header>
         <label class="field">Qué hay que hacer<input bind:value={form.title} maxlength="80" required placeholder="Cambiar el filtro del aire" /></label>
         <div class="fields">
@@ -68,31 +74,48 @@
             <label class="field">Unidad<select bind:value={form.unit}>{#each Object.entries(UNITS) as [k, [one, many]] (k)}<option value={k}>{form.every == 1 ? one : many}</option>{/each}</select></label>
             <label class="field">Próxima vez<input type="date" bind:value={form.next_due} required /></label>
         </div>
-        <div class="owner" role="radiogroup" aria-label="De quién es">
+        <div class="owner" role="group" aria-label="De quién es">
             <button type="button" class:on={form.owner === 'casa'} aria-pressed={form.owner === 'casa'} onclick={() => form.owner = 'casa'}><Home size={15} />De la casa</button>
             <button type="button" class:on={form.owner === 'propio'} aria-pressed={form.owner === 'propio'} onclick={() => form.owner = 'propio'}><User size={15} />Solo mío</button>
         </div>
         <label class="row"><input type="checkbox" bind:checked={form.notify} />Avisarme ese día (si activaste los avisos de recordatorios)</label>
         <label class="field">Nota<input bind:value={form.note} maxlength="200" placeholder="Talla del filtro, número de cliente…" /></label>
-        <footer class="row">{#if form.id}<button type="button" class="btn danger ghost" onclick={remove}><Trash2 size={15} />Borrar</button>{/if}<span class="grow"></span>
-            <button type="button" class="btn" onclick={() => form = null}>Cancelar</button><button class="btn primary" disabled={busy}>Guardar</button></footer>
+        {#if error}<p class="errline" role="alert">{error}</p>{/if}
+        <footer class="row">{#if form.id}<button type="button" class="btn danger ghost" disabled={busy} onclick={remove}><Trash2 size={15} />Borrar</button>{/if}<span class="grow"></span>
+            <button type="button" class="btn" disabled={busy} onclick={() => form = null}>Cancelar</button><button class="btn primary" disabled={busy}>Guardar</button></footer>
     </form></dialog>
 {/if}
 
+
 <style>
-    .reminders { display: grid; gap: 10px; margin-top: 16px; }
-    .show { margin-top: 12px; }
-    ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-    li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 8px; border-radius: 10px; }
-    li span { display: grid; gap: 2px; }
-    li.today { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-    li.late { background: color-mix(in srgb, #ff3b30 12%, transparent); }
-    .sm { min-height: 40px; padding: 0 12px; }
-    .ideas { display: flex; flex-wrap: wrap; gap: 8px; }
-    .ideas .chip { min-height: 40px; padding: 0 14px; border: 1px solid var(--line, #8884); background: transparent; color: inherit; border-radius: 999px; }
-    .rem-form { display: grid; gap: 12px; min-width: min(420px, 92vw); }
-    .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
-    .owner { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .owner button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line, #8884); background: transparent; color: inherit; }
-    .owner button.on { background: var(--accent); color: #fff; border-color: transparent; }
+    .hogar { background:var(--surface); border:1px solid var(--line-2); border-radius:20px; padding:8px 18px 12px; min-width:0; }
+    header, .elemento, .editar { display:flex; align-items:center; }
+    h2 { font-size:11.5px; letter-spacing:.07em; font-weight:600; text-transform:uppercase; color:var(--ink-3); }
+    header button, .listo, .editar { background:none; border:0; cursor:pointer; padding:0; }
+    header button, .listo { display:grid; place-items:center; width:36px; height:40px; color:var(--ink-3); border-radius:12px; }
+    .listo { color:var(--good-ink); }
+    header button:hover, .listo:hover { background:var(--surface-3); }
+    .elemento { border-top:1px solid var(--line); }
+    .editar { gap:12px; min-height:53px; text-align:left; min-width:0; flex:1; padding:6px 0; overflow-wrap:anywhere; font-weight:550; line-height:1.3; }
+    .editar:hover { color:var(--accent-ink); }
+    .marca { width:34px; height:34px; border-radius:11px; background:color-mix(in srgb,var(--good) 15%,transparent); color:var(--good); display:grid; place-items:center; }
+    small { display:block; font-size:12.5px; color:var(--ink-3); font-weight:400; margin-top:2px; }
+    .atrasado small { color:var(--crit-ink); }
+    /* ideas en dos columnas iguales: con seis, quedan tres y tres */
+    .ideas { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding-bottom:6px; }
+    .ideas .btn, .mostrar { white-space:normal; font-size:13px; }
+    .ideas .btn { width:100%; min-height:44px; padding:7px 10px; justify-content:center; text-align:center; line-height:1.25; }
+    dialog { max-height:92dvh; overflow:auto; }
+    .rem-form { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+    .fields { grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr)); gap:10px; }
+    .owner { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .owner button { display:flex; align-items:center; justify-content:center; gap:6px; min-height:44px; border-radius:10px; border:1px solid var(--line-2); background:transparent; cursor:pointer; }
+    .owner button.on { background:var(--brand-grad); color:var(--brand-ink); }
+    label.row { flex-wrap:nowrap; min-height:44px; }
+    input[type=checkbox] { flex:none; }
+    @media(width < 820px) {
+        header button, .listo { width:44px; height:44px; }
+        footer { gap:5px; }
+        footer .btn { padding-inline:9px; }
+    }
 </style>

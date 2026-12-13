@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {openStore} from '../server/db.mjs';
 import {createApp} from '../server/api.mjs';
+import { deviceCookies, withDevice } from './fixtures/equipos.mjs';
 
 async function setup(t){
     const store=openStore(':memory:');
@@ -13,8 +14,9 @@ async function setup(t){
     t.after(()=>{srv.close();store.db.close()});
     const base='http://127.0.0.1:'+srv.address().port+'/api/';
     let cookie='';
+    const device=deviceCookies(store);
     async function request(who,path,method='GET',body,extra={}){
-        const headers={'content-type':'application/json',cookie,...(who?{'tailscale-user-login':who+'@example.org','x-forwarded-for':who==='owner'?'100.65.0.1':'100.65.0.2','x-forwarded-host':'test.ts.net'}:{}),...extra};
+        const headers={'content-type':'application/json',cookie:withDevice(cookie,who&&device(who)),...(who?{'tailscale-user-login':who+'@example.org','x-forwarded-for':who==='owner'?'100.65.0.1':'100.65.0.2','x-forwarded-host':'test.ts.net'}:{}),...extra};
         const res=await fetch(base+path,{method,headers,body:JSON.stringify(body)});
         if(res.headers.has('set-cookie'))cookie=res.headers.get('set-cookie').split(';')[0];
         return {status:res.status,body:await res.json()};
@@ -23,12 +25,12 @@ async function setup(t){
     assert.equal((await request('owner','auth/setup','POST',a)).status,403);
     assert.equal((await request(null,'auth/setup','POST',a)).status,200);
     assert.equal((await request('member','auth/login','POST',a)).status,403);
-    return {store,request};
+    return {store,request,base};
 }
 test('allowlist, recovery, profile isolation, device revocation and least privilege',async t=>{
     const {request}=await setup(t);
     for(const id of ['home','uninvited'])assert.equal((await request(id,'summary')).status,401);
-    assert.equal((await request('member','summary','GET',undefined,{'x-forwarded-host':'another.test'})).status,401);
+    assert.equal((await request('member','summary','GET',undefined,{'x-forwarded-host':'another.test'})).status,421);
     assert.equal((await request('member','summary','GET',undefined,{'x-casita-profile':'owner'})).status,401);
     const owner=(await request('owner','auth/state')).body,member=(await request('member','auth/state')).body;
     assert.equal(owner.admin,true);assert.equal(member.admin,false);
@@ -92,4 +94,21 @@ test('extra income counts once and matched receipts keep origin and become fixed
         assert.equal(result.cashAvailable,160);assert.equal(result.scheduledRecurring,0);
         assert.throws(()=>s.payRecurring(bill,{due:date,date}),/vencimiento/);
     });
+});
+test('equipos: solicitudes con tope, tres códigos malos cancelan y la miembro no reinstala la TV',async t=>{
+    const {store,request,base}=await setup(t);
+    assert.equal((await request('member','devices/tv/gallery','POST',{})).status,403);
+    // 12 solicitudes falsas de la cuenta de Gabriel: quedan como mucho 10 abiertas
+    const pendingRows=()=>store.db.prepare('SELECT COUNT(*) n FROM hub_access WHERE approved=0').get().n;
+    const asked=[];
+    for(let i=0;i<12;i++)asked.push({body:await (await fetch(base+'auth/state',{headers:{'tailscale-user-login':'owner@example.org','x-forwarded-host':'test.ts.net'}})).json()});
+    assert.ok(asked.every(r=>r.body.pending&&/^\d{4}$/.test(r.body.pending.code)));
+    assert.ok(pendingRows()<=10);
+    const row=store.db.prepare('SELECT id,code FROM hub_access WHERE approved=0 ORDER BY created DESC').get();
+    const wrong=row.code==='0000'?'1111':'0000';
+    for(let i=0;i<3;i++)assert.equal((await request('owner','security','POST',{confirmed:true,approve:row.id,code:wrong})).status,400);
+    assert.equal(store.db.prepare('SELECT 1 FROM hub_access WHERE id=?').get(row.id),undefined);
+    // la miembro no puede aprobar equipos
+    const other=store.db.prepare('SELECT id,code FROM hub_access WHERE approved=0').get();
+    assert.equal((await request('member','security','POST',{confirmed:true,approve:other.id,code:other.code})).status,403);
 });

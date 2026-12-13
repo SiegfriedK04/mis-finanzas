@@ -4,6 +4,42 @@ import { EventEmitter } from 'node:events';
 import { createWebOsRemote, magicPacket, normalizeMac } from '../server/webos-control.mjs';
 import { openStore } from '../server/db.mjs';
 
+test('webOS recuerda TLS incluso sin emparejar y solo permite ws en otra TV sin TLS', async t => {
+    const store = openStore(':memory:'), urls = [];
+    t.after(() => store.db.close());
+    let ofreceTLS = true;
+    class Socket extends EventEmitter {
+        constructor(url) {
+            super();
+            urls.push(url);
+            queueMicrotask(() => {
+                if (url.startsWith('wss:')) {
+                    if (!ofreceTLS) return this.emit('error', new Error());
+                    this.emit('upgrade', { socket: { getPeerCertificate: () => ({ fingerprint256: 'AA:BB' }) } });
+                }
+                this.emit('open');
+            });
+        }
+        send() {
+            const respuesta = ofreceTLS ? { type: 'error', id: 'register_0' }
+                : { type: 'registered', payload: { 'client-key': 'prueba' } };
+            this.emit('message', JSON.stringify(respuesta));
+        }
+        close() {}
+    }
+    const conectar = (ip, force) => createWebOsRemote({ store, WebSocketImpl: Socket }).connect(ip, force);
+    const tv = '192.168.1.20';
+    await assert.rejects(conectar(tv), /rechazó/);
+    ofreceTLS = false;
+    const error = { message: 'La TV no respondió por conexión segura' };
+    await assert.rejects(conectar(tv, true), error);
+    store.setSetting('webOsClientKeys', { '192.168.1.21': { secure: true }, '192.168.1.22': { fingerprint: 'AA:BB' } });
+    await assert.rejects(conectar('192.168.1.21'), error);
+    await assert.rejects(conectar('192.168.1.22'), error);
+    await conectar('192.168.1.23');
+    assert.deepEqual(urls, [20, 20, 21, 22, 23].map(n => `wss://192.168.1.${n}:3001`).concat('ws://192.168.1.23:3000'));
+});
+
 test('webOS uses TLS, saves sealed key, lists launch points and rejects failed commands', async () => {
     const store = openStore(':memory:'), calls = [];
     class FakeSocket extends EventEmitter {

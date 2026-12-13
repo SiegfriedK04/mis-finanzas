@@ -5,10 +5,10 @@ import { createServer } from 'node:http';
 import { openStore } from '../server/db.mjs';
 import { createApp } from '../server/api.mjs';
 
-async function boot() {
+async function boot(extra = {}) {
     const store = openStore(':memory:');
     const gmail = { testGmail: async () => ({ ok: true }), fetchReceiptEmails: async () => [] };
-    const app = createApp({ store, ai: { name: 'Fake', ask: async () => ({}) }, gmail, pdfText: async () => '', env: { APP_SECRET: 'test-secret' }, log: { error() {} } });
+    const app = createApp({ store, ...extra, ai: { name: 'Fake', ask: async () => ({}) }, gmail, pdfText: async () => '', env: { APP_SECRET: 'test-secret' }, log: { error() {} } });
     const srv = createServer((req, res) => app.handle(req, res));
     await new Promise(r => srv.listen(0, '127.0.0.1', r));
     const base = `http://127.0.0.1:${srv.address().port}`;
@@ -32,6 +32,30 @@ async function boot() {
     return { call, listen, close: () => { srv.closeAllConnections(); srv.close(); } };
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
+
+test('Equipos devuelve el último estado mientras renueva y conserva el arreglo de Alexa', async t => {
+    const gate = Promise.withResolvers();
+    let calls = 0;
+    const app = await boot({
+        devices: { overview: async () => ++calls === 1 ? { devices: [{ state: 'A' }] } : gate.promise },
+        alexa: { status: () => ({ connected: true }), devices: async () => [{ serial: 'A' }] },
+    });
+    t.after(app.close);
+    await app.call('/api/auth/setup', { method: 'POST', body: { user: 'local', password: 'una-clave-larga' } });
+    const get = async path => (await app.call('/api/' + path)).body;
+    const first = await get('devices/overview');
+    assert.equal(first.stale, false);
+    assert.ok(first.updatedAt);
+    assert.deepEqual(await get('devices/overview'), { ...first, stale: true });
+    assert.deepEqual(await get('devices/overview'), { ...first, stale: true });
+    assert.equal(calls, 2);
+    gate.resolve({ devices: [{ state: 'B' }] });
+    assert.equal((await get('devices/overview?mode=snapshot')).devices[0].state, 'B');
+    assert.equal((await get('alexa/status')).connected, true);
+    assert.equal((await get('alexa/status')).stale, true);
+    assert.deepEqual(await get('alexa/devices'), [{ serial: 'A' }]);
+    assert.equal((await get('alexa/devices?meta')).stale, true);
+});
 
 test('Sin sesión, /api/events no se abre', async () => {
     const t = await boot();
@@ -57,6 +81,42 @@ test('Guardar un gasto avisa a las pantallas abiertas; leer no avisa', async () 
         assert.deepEqual(events.seen, ['cambio'], 'dos cambios seguidos van en un solo aviso, sin datos');
         events.stop();
     } finally { t.close(); }
+});
+
+test('El sondeo se comparte, ignora el progreso y se detiene con la última pantalla', async t => {
+    let music = 0, devices = 0, playing = true, input = 'TV', online = true;
+    const app = await boot({
+        spotify: { connected: id => id === 'member', nowPlaying: async () =>
+            ({ title: 'Canción', playing, progressMs: ++music, device: { id: 'tv' } }) },
+        devices: { overview: async () => { devices++; return { devices: [{ id: 'tv', remote: true, online: true }] }; },
+            nowPlaying: async () => ({ name: input }) },
+        alexa: { status: () => ({ connected: true }), devices: async () => [{ serial: '1', online }] },
+    });
+    t.after(app.close);
+    await app.call('/api/auth/setup', { method: 'POST', body: { user: 'local', password: 'una-clave-larga' } });
+    t.mock.timers.enable({ apis: ['setInterval'] });
+    const tick = async ms => { t.mock.timers.tick(ms); await wait(320); };
+    await tick(30000);
+    assert.deepEqual([music, devices], [0, 0]);
+    const a = await app.listen(), b = await app.listen();
+    await tick(15000);
+    assert.deepEqual([music, devices], [2, 2]);
+    assert.deepEqual(a.seen, []);
+    playing = false;
+    await tick(5000);
+    assert.deepEqual(a.seen, ['musica']);
+    input = 'HDMI';
+    await tick(10000);
+    assert.deepEqual(b.seen, ['musica', 'equipos']);
+    a.stop();
+    online = false;
+    await tick(15000);
+    assert.deepEqual(b.seen, ['musica', 'equipos', 'equipos']);
+    b.stop();
+    await wait(80);
+    const counts = [music, devices];
+    await tick(30000);
+    assert.deepEqual([music, devices], counts);
 });
 
 test('Un cambio rechazado no avisa', async () => {

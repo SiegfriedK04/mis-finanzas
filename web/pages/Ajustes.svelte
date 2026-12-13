@@ -1,220 +1,253 @@
 <script>
-    import Perfiles from "../components/Perfiles.svelte";
-    import AjustesIA from "../components/AjustesIA.svelte";
-    import AtajosIphone from "../components/AtajosIphone.svelte";
-    import AjustesAvisos from "../components/AjustesAvisos.svelte";
-    import { session, api, post, del, toast, changed } from '../lib/api.svelte.js';
-    import { ago } from '../lib/fmt.js';
-    import { appearance, applyAppearance, resetAppearance, isHex } from '../lib/appearance.svelte.js';
-    import { Sun, Moon, RotateCcw, UserRound, Palette, KeyRound, Smartphone, Mail, Bell } from '@lucide/svelte';
-    import Head from '../components/Head.svelte';
+    import { MediaQuery } from 'svelte/reactivity';
+    import { Bell, Bot, ChevronLeft, ChevronRight, KeyRound, LayoutDashboard, Palette, Search,
+        ShieldCheck, Smartphone, Sparkles, UserRound, X } from '@lucide/svelte';
+    import { session, api } from '../lib/api.svelte.js';
+    import { preferences } from '../lib/profile.svelte.js';
+    import { appearance } from '../lib/appearance.svelte.js';
+    import Perfiles from '../components/Perfiles.svelte';
+    import AjustesIA from '../components/AjustesIA.svelte';
+    import AtajosIphone from '../components/AtajosIphone.svelte';
+    import AjustesAvisos from '../components/AjustesAvisos.svelte';
+    import Apariencia, { palettes, themes, themeMode } from '../components/ajustes/Apariencia.svelte';
+    import Equipos from '../components/ajustes/Equipos.svelte';
+    import InicioMenu from '../components/ajustes/InicioMenu.svelte';
+    import Conexiones from '../components/ajustes/Conexiones.svelte';
+    import Privacidad from '../components/ajustes/Privacidad.svelte';
 
-    let s = $state(null), ai = $state(null), g = $state({ user: '', appPassword: '' }), pw = $state({ current: '', password: '', password2: '' }), busy = $state('');
-    let primaryInput = $state(appearance.primary), secondaryInput = $state(appearance.secondary);
-    const palettes = [
-        { name: 'Apple', primary: '#007aff', secondary: '#34c759' },
-        { name: 'Índigo', primary: '#5856d6', secondary: '#ff2d55' },
-        { name: 'Violeta', primary: '#af52de', secondary: '#ff9500' },
-        { name: 'Océano', primary: '#0077b6', secondary: '#00b4d8' },
-    ];
-    const load = () => api('/api/settings').then(v => { s = v; }).catch(e => toast(e.message, true));
-    if(session.integrations)load();
-    if(session.integrations)api('/api/ai/status').then(v => { ai = v; }).catch(e => { ai = { ok: false, detail: e.message }; });
-
-    async function connect(e) {
-        e.preventDefault(); busy = 'gmail';
-        try { await post('/api/gmail', g); g = { user: '', appPassword: '' }; toast('Gmail conectado: revisando tus recibos…'); await load(); changed(); }
-        catch (err) { toast(err.message, true); }
-        busy = '';
-    }
-    async function disconnect() {
-        if (!window.confirm('¿Desconectar Gmail? Los gastos que ya llegaron se quedan.')) { return; }
-        await del('/api/gmail').catch(e => toast(e.message, true)); await load();
-    }
-    async function setting(body) { try { await post('/api/settings', body); await load(); } catch (e) { toast(e.message, true); } }
-    async function sync(days) {
-        busy = 'sync';
-        try { const r = await post('/api/gmail/sync', days ? { days } : {}); toast(`Gmail: ${r.read} revisados, ${r.added} nuevos`); await load(); changed(); } catch (e) { toast(e.message, true); }
-        busy = '';
-    }
-    async function changePw(e) {
-        e.preventDefault();
-        if (pw.password !== pw.password2) { toast('Las dos contraseñas nuevas no coinciden', true); return; }
-        try { await post('/api/auth/password', { current: pw.current, password: pw.password }); pw = { current: '', password: '', password2: '' }; toast('Contraseña cambiada'); }
-        catch (err) { toast(err.message, true); }
-    }
-    function palette(primary, secondary) {
-        primaryInput = primary; secondaryInput = secondary; applyAppearance({ primary, secondary });
-    }
-    function typed(which, value) {
-        if (which === 'primary') { primaryInput = value; } else { secondaryInput = value; }
-        if (isHex(value)) { applyAppearance({ [which]: value }); }
-    }
-    // índice de la página: salta a cada grupo sin cambiar la dirección (la dirección elige la sección)
+    import { DEFAULT_BOTTOM, WIDTHS } from '../lib/secciones.js';
+    let { approvals = $bindable(0) } = $props();
+    const desktop = new MediaQuery('(min-width: 820px)');
+    const profile = $derived(preferences.values);
+    const personalized = $derived.by(() => {
+        const keys = Object.keys(WIDTHS);
+        return profile.start!=='resumen' || profile.detailed || profile.compact || profile.menuHidden.length ||
+            profile.tabsHidden.length || (profile.bottom || DEFAULT_BOTTOM).join()!==DEFAULT_BOTTOM.join() ||
+            keys.some((key,i)=>profile.order[i]!==key || (profile.widths?.[key] ?? WIDTHS[key])!==WIDTHS[key] ||
+                profile.hidden.includes(key)!==['meta','adguard','equipo'].includes(key));
+    });
+    const theme = $derived(themes.find(t => t.mode === themeMode()) || themes[0]);
+    const palette = $derived(palettes.find(p => p.primary === appearance.primary.toLowerCase()
+        && p.secondary === appearance.secondary.toLowerCase())?.name || 'Personalizada');
     const groups = $derived([
-        { id: 'aj-perfil', label: 'Perfil y hogar', icon: UserRound },
-        { id: 'aj-avisos', label: 'Avisos y resumen', icon: Bell },
-        { id: 'aj-apariencia', label: 'Apariencia', icon: Palette },
-        { id: 'aj-ia', label: 'Modelos de IA', icon: KeyRound },
-        { id: 'aj-iphone', label: 'iPhone y Atajos', icon: Smartphone },
-        ...(s && session.integrations ? [{ id: 'aj-correo', label: 'Correo y cuenta', icon: Mail }] : []),
-    ]);
-    let current = $state('aj-perfil');
-    function go(id) { current = id; document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-    function restore() { resetAppearance(); primaryInput = appearance.primary; secondaryInput = appearance.secondary; toast('Apariencia original restaurada'); }
+        { id:'perfil', label:'Mi perfil y foto', short:'Mi perfil', icon:UserRound, color:'blue', component:Perfiles,
+            keywords:'perfil y hogar nombre navegador dispositivo ocultar importes resúmenes '+(session.admin?'':'mis equipos actividad reciente') },
+        { id:'inicio', label:'Inicio y menú', icon:LayoutDashboard, color:'purple', component:InicioMenu,
+            keywords:'personalizar menú barra inferior posiciones accesos bloques pestañas abrir al entrar vista rápida detallada' },
+        { id:'avisos', label:desktop.current ? 'Avisos' : 'Avisos y resumen de la mañana', icon:Bell, color:'red', component:AjustesAvisos,
+            keywords:'notificaciones agenda teléfono resumen de la mañana echo alexa silencio horario pagos recordatorios' },
+        { id:'apariencia', label:'Apariencia', icon:Palette, color:'orange', component:Apariencia, subtitle:'Colores y tema de tu perfil',
+            keywords:'tema oscuro claro automático paleta colores principal secundario personalizado apple índigo violeta océano restaurar' },
+        { id:'equipos', section:'La casa', admin:true, label:'Equipos y permisos', icon:ShieldCheck, color:'green', component:Equipos,
+            subtitle:'Quién entra a Casita Hub y qué puede hacer', keywords:'perfil y hogar equipos y sesiones aprobar solicitud rechazar código acceso bloquear revocar habilitar integrantes Stephany actividad seguridad personas financieras vincular' },
+        { id:'iphone', section:'La casa', label:'iPhone, Siri y Wallet', short:'iPhone', icon:Smartphone, color:'blue', component:AtajosIphone,
+            keywords:'atajos apple pay llave dictado revocar' },
+        { id:'asistente', section:'La casa', label:'Casita y privacidad', short:'Casita', icon:Sparkles, color:'cyan', component:Privacidad,
+            keywords:'nombre historial conversación gastos dictados confirmar' },
+        { id:'conexiones', admin:true, label:'Conexiones', icon:KeyRound, color:'gray', component:Conexiones,
+            keywords:'cuenta correo gmail revisar sincronizar recibos facturas lectura contraseña lg alexa spotify servicios red' },
+        { id:'ia', admin:true, label:'Modelos y Equipo AI', short:'Modelos de IA', icon:Bot, color:'purple', component:AjustesIA,
+            keywords:'modelos de ia claves rápidas groq openrouter apodos nombres privados uso' },
+        { id:'administrador', admin:true, label:'Administrador', icon:ShieldCheck, color:'gray', href:'#administrador',
+            keywords:'seguridad servicios respaldos copias descargas cuentas' }
+    ].filter(g => session.admin || !g.admin));
+    const sections = ['Para ti', 'La casa', 'Solo Gabriel'];
+    const readGroup = () => new URLSearchParams(location.hash.split('?')[1]).get('grupo');
+    let requested = $state(readGroup()), search = $state(''), buscando = $state(false), campo = $state(null);
+    $effect(() => { if (buscando) campo?.focus(); });
+    const selected = $derived(groups.find(g => g.component && g.id === requested)
+        || (desktop.current ? groups.find(g => g.id === 'apariencia') : null));
+    const normalize = text => text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+    const terms = $derived(normalize(search).split(/\s+/));
+    const results = $derived(groups.filter(g => (!desktop.current || !g.href || search.trim()) && terms.every(word =>
+        normalize([g.label, g.keywords, g.section || (g.admin ? sections[2] : sections[0])].join(' ')).includes(word))));
+    let info = $state(null), failed = $state(false);
+    const pending = $derived(info?.devices.filter(d => !d.approved && !d.blocked) || []);
+    $effect(()=>{ approvals=pending.length; });
+    let request;
+    async function refresh() {
+        if (!session.admin) return;
+        request?.abort();
+        const {signal} = request = new AbortController();
+        failed = false;
+        try { info = await api('/api/security', {signal}); }
+        catch { if (!signal.aborted) failed = true; }
+    }
+    $effect(() => {
+        if (session.admin) refresh();
+        return () => request?.abort();
+    });
+    function follow() {
+        requested = readGroup();
+        if (requested === 'equipos') refresh();
+    }
 </script>
 
-<Head title="Ajustes" eyebrow={session.user} />
-<div class="settings">
-<nav class="index" aria-label="Partes de Ajustes">
-    {#each groups as item (item.id)}<button class:on={current === item.id} onclick={() => go(item.id)}><item.icon size={16} />{item.label}</button>{/each}
-</nav>
-<div class="stack">
-<div class="group" id="aj-perfil"><Perfiles/></div>
-<div class="group" id="aj-avisos"><AjustesAvisos/></div>
-<div class="group" id="aj-apariencia">
-<section class="panel appearance">
-    <header><div class="grow"><h2>Apariencia</h2><p class="muted small">Elige el tema y adapta los colores principales de toda la aplicación.</p></div><button class="btn ghost sm" onclick={restore}><RotateCcw size={15} />Restaurar</button></header>
-    <div class="appearance-grid">
-        <div class="choice">
-            <span class="eyebrow">Tema</span>
-            <div class="themes" role="group" aria-label="Tema visual">
-                <button class:on={appearance.mode === 'light'} onclick={() => applyAppearance({ mode: 'light' })}><span class="theme-icon light"><Sun size={16} /></span><b>Claro</b><small>Fondo blanco</small></button>
-                <button class:on={appearance.mode === 'dark'} onclick={() => applyAppearance({ mode: 'dark' })}><span class="theme-icon dark"><Moon size={16} /></span><b>Oscuro</b><small>Menos brillo</small></button>
-            </div>
-        </div>
-        <div class="choice">
-            <span class="eyebrow">Paletas rápidas</span>
-            <div class="presets">
-                {#each palettes as p (p.name)}
-                    <button class:active={appearance.primary === p.primary && appearance.secondary === p.secondary} onclick={() => palette(p.primary, p.secondary)} title={`Usar paleta ${p.name}`}>
-                        <span class="swatches"><i style={`background:${p.primary}`}></i><i style={`background:${p.secondary}`}></i></span>{p.name}
-                    </button>
+<svelte:window onhashchange={follow}/>
+<div class="settings" class:pc={desktop.current}>
+    {#if desktop.current}
+        <header class="cab">
+            <h1>Ajustes</h1>
+            <p>{selected?.label}{selected?.subtitle ? ' · ' + selected.subtitle : ''}</p>
+        </header>
+        <nav class="pestanas" aria-label="Partes de Ajustes">
+            <div class="tira">
+                {#each results as item (item.id)}
+                    <a href={item.href || '#ajustes?grupo='+item.id} aria-current={selected?.id===item.id?'page':undefined}>
+                        <item.icon size={16}/><span>{item.short || item.label}</span>
+                        {#if item.id==='equipos' && pending.length}<b class="badge" aria-label={pending.length+' por aprobar'}>{pending.length}</b>{/if}
+                        {#if item.id==='inicio' && personalized}<i class="punto" title="Personalizado"></i>{/if}
+                    </a>
                 {/each}
+                {#if !results.length}<p role="status" class="sin">No hay ajustes que coincidan.</p>{/if}
             </div>
-        </div>
-        <div class="choice custom">
-            <span class="eyebrow">Colores personalizados</span>
-            <div class="color-fields">
-                <label class="field">Color principal<div class="color-row"><input type="color" value={appearance.primary} oninput={(e) => palette(e.currentTarget.value, appearance.secondary)} /><input value={primaryInput} onchange={(e) => typed('primary', e.currentTarget.value)} maxlength="7" class:invalid={!isHex(primaryInput)} aria-label="Código hexadecimal principal" /></div></label>
-                <label class="field">Color complementario<div class="color-row"><input type="color" value={appearance.secondary} oninput={(e) => palette(appearance.primary, e.currentTarget.value)} /><input value={secondaryInput} onchange={(e) => typed('secondary', e.currentTarget.value)} maxlength="7" class:invalid={!isHex(secondaryInput)} aria-label="Código hexadecimal complementario" /></div></label>
-            </div>
-        </div>
-        <div class="preview" style={`--p:${appearance.primary};--s:${appearance.secondary}`}>
-            <span class="eyebrow">Vista previa</span><div class="preview-card"><span class="preview-logo">C</span><div class="grow"><b>Casita Hub</b><div class="preview-bar"><i></i></div></div><button>Acción</button></div>
-        </div>
-    </div>
-</section>
-</div>
-<div class="group" id="aj-ia"><AjustesIA/></div>
-<div class="group" id="aj-iphone"><AtajosIphone/></div>
-{#if s && session.integrations}
-<div class="cols group" id="aj-correo">
-    <section class="panel">
-        <header><h2 class="grow">Gmail</h2>{#if s.gmail?.connected}<span class="chip good">Conectado: {s.gmail.user}</span>{/if}</header>
-        {#if s.gmail?.connected}
-            <p class="muted">Cada 30 minutos busca recibos, facturas y comprobantes nuevos en tu Gmail (solo lee: no borra ni mueve nada). Los que entiende quedan en <a href="#gastos">Gastos › Por revisar</a>.</p>
-            <div class="tile small">
-                Última revisión: <b>{ago(s.lastSync)}</b>
-                {#if s.lastResult}· {s.lastResult.read} correos leídos, {s.lastResult.added} nuevos{s.lastResult.unread ? `, ${s.lastResult.unread} sin poder leer` : ''}{/if}
-                {#if s.lastResult?.error}<p class="errline">{s.lastResult.error}</p>{/if}
-            </div>
-            {#if s.lastResult && !s.lastResult.error && s.lastResult.read === 0}
-                <p class="tile small muted">La conexión funciona, pero no se encontraron recibos en los últimos {s.lastResult.days || 30} días. Puedes ampliar la búsqueda; los correos dudosos siempre quedarán pendientes de revisión.</p>
+            {#if buscando}
+                <label class="search abierta"><Search size={16}/><input type="search" placeholder="Buscar en Ajustes" aria-label="Buscar en Ajustes" bind:value={search} bind:this={campo} onkeydown={e=>{ if(e.key==='Escape'){ search=''; buscando=false; } }}/>
+                    <button class="cerrar" aria-label="Cerrar búsqueda" onclick={()=>{ search=''; buscando=false; }}><X size={15}/></button></label>
+            {:else}
+                <button class="lupa" aria-label="Buscar en Ajustes" title="Buscar en Ajustes" onclick={()=>buscando=true}><Search size={17}/></button>
             {/if}
-            <div class="row">
-                <button class="btn primary" disabled={!!busy} onclick={() => sync()}>{busy === 'sync' ? 'Revisando…' : 'Revisar ahora'}</button>
-                <button class="btn" disabled={!!busy} onclick={() => sync(90)}>Buscar los últimos 90 días</button>
-                <button class="btn" disabled={!!busy} onclick={() => sync(365)}>Buscar el último año</button>
-                <span class="grow"></span>
-                <button class="btn ghost danger" onclick={disconnect}>Desconectar</button>
-            </div>
-            <label class="row check"><input type="checkbox" checked={s.autoConfirmExact} onchange={(e) => setting({ autoConfirmExact: e.currentTarget.checked })} />
-                Confirmar solos los recibos exactos (facturas electrónicas de la DGI, Google Play, Stripe…). Los que lee la IA siempre esperan tu OK.</label>
-        {:else}
-            <ol class="steps">
-                <li>Activa la <a href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noopener"><b>verificación en 2 pasos</b></a> en la misma cuenta de Gmail que conectarás.</li>
-                <li>Abre <a href="https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fmyaccount.google.com%2Fapppasswords" target="_blank" rel="noopener">Contraseñas de aplicaciones</a>, elige expresamente esa cuenta, ponle de nombre "Casita Hub" y pulsa <b>Crear</b>.</li>
-                <li>Google te muestra 16 letras en 4 grupos: cópialas aquí abajo. Es una clave solo para esta app; tu contraseña normal no se usa.</li>
-            </ol>
-            <p class="tile small muted"><b>Si Google indica que la opción no está disponible:</b> confirma que elegiste la cuenta correcta y que la verificación en 2 pasos ya quedó activada. Google no ofrece esta clave en cuentas administradas de trabajo o estudio, con Protección Avanzada o configuradas únicamente con llaves de seguridad.</p>
-            <form class="fields" onsubmit={connect}>
-                <label class="field">Tu Gmail<input type="email" bind:value={g.user} placeholder="tu.nombre@gmail.com" required autocomplete="off" /></label>
-                <label class="field">Contraseña de aplicación<input type="password" bind:value={g.appPassword} placeholder="abcd efgh ijkl mnop" required autocomplete="off" /></label>
-                <div class="field end"><button class="btn primary" disabled={!!busy}>{busy === 'gmail' ? 'Probando…' : 'Conectar'}</button></div>
-            </form>
-            <label class="field narrow">La primera vez, buscar recibos de los últimos
-                <select value={String(s.firstDays)} onchange={(e) => setting({ firstDays: Number(e.currentTarget.value) })}>
-                    {#each [7, 30, 60, 90, 180] as d (d)}<option value={String(d)}>{d} días</option>{/each}
-                </select>
-            </label>
+        </nav>
+        {#if selected}
+            <section class="detail" aria-label={selected.label} class:framed={['apariencia','equipos'].includes(selected.id)}>
+                {#if selected.id==='equipos' && session.admin}
+                    <Equipos bind:info {pending} {refresh} {failed}/>
+                {:else}
+                    <selected.component/>
+                {/if}
+            </section>
         {/if}
-    </section>
-
-    <div class="side">
-        <section class="panel">
-            <header><h2 class="grow">Lectura de recibos</h2>{#if ai}<span class="chip {ai.ok ? 'good' : 'warn'}">{ai.ok ? 'Lista' : 'No disponible'}</span>{/if}</header>
-            <p class="muted small">Las facturas electrónicas y los formatos conocidos se leen sin IA. El resto lo lee <b>{s.ai}</b>{ai ? `: ${ai.detail}` : '…'}. Si no está disponible, el recibo llega igual como borrador para completarlo a mano o leerlo después.</p>
+    {:else}
+    {#if !selected}
+        <h1>Ajustes</h1>
+        <nav aria-label="Partes de Ajustes">
+            <a class="profile" href="#ajustes?grupo=perfil">
+                <span class="avatar">
+                    {#if profile.photo}<img alt="" src={profile.photo}/>
+                    {:else}<b>{session.user.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase()}</b>{/if}
+                </span>
+                <span class="grow"><strong>{session.user}</strong><small>{session.admin ? 'Administrador' : 'Miembro'} · {navigator.userAgent.includes('iPhone') ? 'este iPhone' : 'este equipo'}</small></span>
+                <ChevronRight size={18}/>
+            </a>
+            <label class="search"><Search size={17}/><input type="search" placeholder="Buscar en Ajustes" aria-label="Buscar en Ajustes" bind:value={search}/></label>
+            {#if !search}
+                <div class="quick">
+                    <a href="#ajustes?grupo=apariencia"><i class={theme.color}><theme.icon size={17}/></i><span>Tema<small>{theme.name}</small></span></a>
+                    <a href="#ajustes?grupo=apariencia"><i class="blue"><Palette size={17}/></i><span>Paleta<small>{palette}</small></span></a>
+                </div>
+            {/if}
+            {#each sections as title}
+                {@const rows = results.filter(g=>(g.section || (g.admin ? sections[2] : sections[0]))===title)}
+                {#if rows.length}
+                    <section>
+                        <h2 class="eyebrow">{title}</h2>
+                        <div class="rows">
+                            {#each rows as item (item.id)}
+                                <a href={item.href || '#ajustes?grupo='+item.id}>
+                                    <i class={item.color}><item.icon size={16}/></i>
+                                    <span class="grow">{item.label}</span>
+                                    {#if item.id==='equipos' && pending.length}
+                                        <b class="badge" aria-label={pending.length+' por aprobar'}>{pending.length} por aprobar</b>
+                                    {:else if item.id==='apariencia'}<small>{theme.name}</small>
+                                    {:else if item.id==='inicio' && personalized}
+                                        <small class="hint">Personalizado</small>
+                                    {:else if item.id==='conexiones'}<small class="hint">Gmail, LG, Alexa, Spotify</small>{/if}
+                                    <ChevronRight size={15}/>
+                                </a>
+                            {/each}
+                        </div>
+                    </section>
+                {/if}
+            {/each}
+            {#if !results.length}<p role="status">No hay ajustes que coincidan.</p>{/if}
+        </nav>
+    {:else}
+        <section class="detail" aria-labelledby="group-title" class:framed={['apariencia','equipos'].includes(selected.id)}>
+            <header class="row"><a class="back" href="#ajustes" aria-label="Volver a Ajustes"><ChevronLeft size={18}/></a><h1 id="group-title" class="grow">{selected.label}</h1></header>
+            {#if selected.id==='equipos' && session.admin}
+                <Equipos bind:info {pending} {refresh} {failed}/>
+            {:else}
+                <selected.component/>
+            {/if}
         </section>
-        {#if session.local && session.admin}<form class="panel" onsubmit={changePw}>
-            <header><h2>Cambiar contraseña</h2></header>
-            <label class="field">Contraseña actual<input type="password" bind:value={pw.current} required autocomplete="current-password" /></label>
-            <label class="field">Nueva (8+ caracteres)<input type="password" bind:value={pw.password} required minlength="8" autocomplete="new-password" /></label>
-            <label class="field">Repite la nueva<input type="password" bind:value={pw.password2} required autocomplete="new-password" /></label>
-            <div class="row"><span class="grow"></span><button class="btn">Cambiar</button></div>
-        </form>{/if}
-    </div>
+    {/if}
+    {/if}
 </div>
-{/if}
-</div>
-</div>
-
 
 <style>
-    .settings { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 26px; align-items: start; }
-    .index { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 2px; }
-    .index button { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 0; border-radius: 10px; background: none; color: var(--ink-2); cursor: pointer; text-align: left; font-size: 14px; }
-    .index button:hover { background: var(--surface-2); color: var(--ink); }
-    .index button.on { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
-    .stack { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
-    .group { display: flex; flex-direction: column; gap: var(--gap); scroll-margin-top: 20px; min-width: 0; }
-    .group :global(> .panel), .group :global(> section), .group :global(> form) { margin: 0 !important; }
-    @media (max-width: 900px) {
-        .settings { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-        .index { position: static; flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 4px 0 8px; }
-        .index button { flex: none; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line-2); font-size: 13px; }
+    .settings { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:18px 20px; overflow-wrap:anywhere }
+    .settings.pc { gap:16px }
+    .cab h1 { margin:0; background:var(--brand-title); -webkit-background-clip:text; background-clip:text; color:transparent; width:max-content }
+    .cab p { margin:2px 0 0; color:var(--ink-2); font-size:14px }
+    .pestanas { display:flex; align-items:center; gap:8px; padding:6px; border:1px solid var(--line-2); border-radius:16px; background:var(--surface); min-width:0 }
+    .tira { flex:1; display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; min-width:0 }
+    .tira a { flex:none; display:inline-flex; align-items:center; gap:8px; min-height:40px; padding:0 13px; border:1px solid transparent; border-radius:11px; background:none; color:var(--ink-2); font-size:14px; font-weight:500; white-space:nowrap }
+    .tira a:hover { background:var(--surface-3); color:var(--ink) }
+    .tira a[aria-current] { background:var(--accent-soft); border-color:color-mix(in srgb,var(--accent) 55%,transparent); color:var(--accent-ink); font-weight:650 }
+    .tira .punto { width:7px; height:7px; border-radius:50%; background:var(--accent) }
+    .sin { margin:0; padding:10px; color:var(--ink-3); font-size:14px }
+    .lupa { flex:none; width:40px; height:40px; border-radius:50%; border:1px solid var(--line-2); background:var(--surface-2); color:var(--ink-2); display:grid; place-items:center; cursor:pointer }
+    .lupa:hover { color:var(--ink) }
+    .search.abierta { flex:0 1 280px; min-height:40px; border-radius:11px }
+    .cerrar { border:0; background:none; color:var(--ink-3); display:grid; place-items:center; width:28px; height:28px; border-radius:50%; cursor:pointer; flex:none }
+    h1 { grid-column:1/-1; font-size:34px; font-weight:700; line-height:1.16; letter-spacing:-.03em }
+    nav,.detail { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:22px }
+    nav { container-type:inline-size }
+    a,.search { display:flex; align-items:center; gap:11px; border:1px solid var(--line-2); background:var(--surface); border-radius:var(--radius); color:var(--ink); text-decoration:none; font-weight:500; min-width:0 }
+    a:hover { background:var(--accent-soft) }
+    .search { background:var(--surface-2); border-radius:13px; min-height:44px; padding:0 12px; gap:8px; color:var(--ink-3) }
+    .search:focus-within { outline:2px solid var(--accent-ink) }
+    .settings .search input[type=search] { padding:0; outline:0; background:none; border:0; color:var(--ink); font-size:14.5px; font-weight:400 }
+    .search input::placeholder { color:var(--ink-3) }
+    .eyebrow { margin:0 4px 8px; letter-spacing:.065em }
+    .rows { background:var(--surface); border:1px solid var(--line-2); border-radius:var(--radius); overflow:hidden }
+    .rows a { background:transparent; border:0; border-radius:0; padding:10px 12px; min-height:50px; font-size:14px }
+    .rows a:hover { background:var(--surface-3) }
+    .rows a + a { border-top:1px solid var(--line) }
+    .rows a:focus-visible { outline-offset:-3px }
+    i { width:30px; height:30px; flex:none; display:grid; place-items:center; border-radius:9px; color:var(--ink) }
+    :global([data-mode=light]) i { color:var(--surface) }
+    .blue { background:var(--accent) }
+    .purple { background:color-mix(in oklch,var(--accent) 55%,var(--crit)) }
+    .orange { background:var(--warn) }
+    .green { background:var(--good) }
+    .red { background:var(--crit) }
+    .gray { background:var(--ink-3) }
+    .cyan { background:color-mix(in srgb,var(--accent),var(--good)) }
+    small { display:block; color:var(--ink-3); font-size:13px; font-weight:400 }
+    .badge { border-radius:99px; padding:2px 7px; font-weight:600; font-size:12px; background:color-mix(in srgb,var(--warn) 17%,transparent); color:var(--warn-ink) }
+    .detail { gap:var(--gap); container-type:inline-size }
+    .framed { background:var(--surface); border:1px solid var(--line-2); border-radius:22px; padding:clamp(15px,2vw,28px); gap:22px }
+    header p { margin:2px 0 0; color:var(--ink-2); font-size:14px }
+    .detail :global(.btn) { white-space:normal; text-align:center }
+    .hint { color:var(--ink-3); }
+    @container (width < 320px) {
+        .rows a:has(.hint,.badge) { display:grid; grid-template-columns:auto minmax(0,1fr) auto; row-gap:2px; }
+        .rows a :is(.hint,.badge) { grid-row:2; grid-column:2; justify-self:start; }
     }
-    .appearance header p { margin: 3px 0 0; }
-    .appearance-grid { display: grid; grid-template-columns: 1.1fr 1.2fr 1.4fr 1.2fr; gap: 18px; align-items: stretch; }
-    .choice { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-    .themes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .themes button, .presets button { border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink); border-radius: 13px; cursor: pointer; }
-    .themes button { padding: 10px; display: grid; grid-template-columns: 30px 1fr; text-align: left; align-items: center; }
-    .themes button.on, .presets button.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
-    .themes b, .themes small { grid-column: 2; }
-    .themes small { color: var(--ink-3); }
-    .theme-icon { grid-row: 1 / 3; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; }
-    .theme-icon.light { background: #fff; color: #f59e0b; border: 1px solid #ddd; }.theme-icon.dark { background: #15181d; color: #9fdcff; border: 1px solid #333; }
-    .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .presets button { padding: 8px 10px; display: flex; align-items: center; gap: 8px; }
-    .swatches { display: flex; }.swatches i { width: 17px; height: 17px; border: 2px solid var(--surface); border-radius: 50%; }.swatches i + i { margin-left: -5px; }
-    .color-fields { display: grid; gap: 8px; }
-    .color-row { display: grid; grid-template-columns: 44px 1fr; gap: 7px; }
-    .color-row input[type=color] { width: 44px; height: 39px; border: 1px solid var(--line-2); border-radius: 10px; padding: 3px; background: var(--surface-2); cursor: pointer; }
-    .color-row input.invalid { border-color: var(--crit); }
-    .preview { border-radius: 15px; padding: 12px; background: linear-gradient(145deg, color-mix(in srgb, var(--p) 10%, var(--surface-2)), var(--surface)); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
-    .preview-card { display: flex; align-items: center; gap: 9px; }.preview-logo { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; color: white; background: linear-gradient(135deg,var(--p),var(--s)); font-weight: 700; }
-    .preview-card .grow { display: flex; flex-direction: column; gap: 5px; }.preview-bar { width: 100%; height: 5px; border-radius: 5px; background: var(--surface-4); overflow: hidden; }.preview-bar i { display: block; width: 72%; height: 100%; background: linear-gradient(90deg,var(--p),var(--s)); }
-    .preview-card button { border: 0; border-radius: 999px; padding: 7px 11px; color: white; background: linear-gradient(135deg,var(--p),var(--s)); }
-    .cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
-    .side { display: flex; flex-direction: column; gap: var(--gap); }
-    @media (max-width: 1500px) { .appearance-grid { grid-template-columns: 1fr 1fr; } }
-    @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
-    @media (max-width: 620px) { .appearance-grid { grid-template-columns: 1fr; } }
-    .steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--ink-2); }
-    .check { align-items: flex-start; color: var(--ink-2); font-size: 14px; flex-wrap: nowrap; }
-    .end { justify-content: flex-end; }
-    .narrow { max-width: 320px; }
-    /* teléfono: nada cortado y botones de al menos 40 px para el dedo (informe de npm run capturas) */
-    @media(max-width:600px){ .index button { min-height:40px; } .presets button, .preview-card button { min-height:40px; } }
+    @media (width < 1000px) and (width >= 820px) { .framed { padding:12px } }
+    @media (width < 820px) {
+        .settings { grid-template-columns:minmax(0,1fr); padding:0 5px }
+        h1 { font-size:30px }
+        nav { gap:18px }
+        .rows a,.quick a { min-height:55px; padding:10px 14px; font-size:15px; gap:10px }
+        .rows a { padding-block:10px; font-weight:400 }
+        .rows { border-radius:20px }
+        .hint { font-size:13px; max-width:50% }
+        .rows a :global(> svg),.profile :global(> svg) { color:var(--ink-3); flex:none }
+        .profile { padding:16px; gap:14px; border-radius:22px; background:linear-gradient(130deg,var(--accent-soft),color-mix(in srgb,var(--user-secondary) 9%,transparent)); border-color:color-mix(in srgb,var(--accent) 34%,transparent) }
+        .profile strong { font-size:19px }
+        .avatar { display:grid; flex:none; width:60px; height:60px; padding:3px; border-radius:50%; background:var(--brand-grad) }
+        .avatar b,.avatar img { border-radius:50%; width:100%; height:100%; display:grid; place-items:center; background:var(--surface); object-fit:cover; font-size:19px }
+        .quick { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+        .quick a { min-height:64px; font-size:14px }
+        i { width:34px; height:34px; border-radius:10px }
+        .settings .search input[type=search] { font-size:16px }
+        section .eyebrow { margin-top:3px }
+        .framed { padding:0; border:0; background:none; gap:14px }
+        .back { width:44px; height:44px; justify-content:center; border-radius:50%; background:var(--surface-2) }
+        header h1 { font-size:20px }
+        .settings .detail :global(.panel .btn.sm),.detail :global(summary) { min-height:44px }
+    }
+    @media (width < 370px) { .quick a,.rows a { padding-inline:8px; gap:7px } }
 </style>

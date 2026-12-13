@@ -1,4 +1,5 @@
 import { createMcpTools } from './mcp-tools.mjs';
+import { sessionEnv } from './codex.mjs';
 import { spawn } from 'node:child_process';
 import { expenseIntent, readExpenses } from './ai-gastos.mjs';
 
@@ -83,9 +84,16 @@ async function request(fetchImpl, url, options = {}, timeout = 60_000, signal = 
 }
 const safeName = value => String(value || '').replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 32);
 
-function startLocalOllama() {
-    try { const child=spawn('ollama',['serve'],{detached:true,windowsHide:true,shell:false,stdio:'ignore'}); child.unref(); return true; }
-    catch { return false; }
+export function startLocalOllama({ spawnImpl = spawn, env = process.env } = {}) {
+    try {
+        const child = spawnImpl('ollama', ['serve'], {
+            detached: true, windowsHide: true, shell: false, stdio: 'ignore',
+            env: { ...sessionEnv(env), OLLAMA_HOST: '127.0.0.1' },
+        });
+        child.once('error', () => {}); // La comprobación de disponibilidad informa si no arrancó.
+        child.unref();
+        return true;
+    } catch { return false; }
 }
 const musicControls = [
     [/^(?:pausa|deten|para) (?:la )?(?:musica|cancion|reproduccion|spotify)$/, 'pause', 'Música en pausa.'],

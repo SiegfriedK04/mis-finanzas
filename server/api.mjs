@@ -5,7 +5,8 @@ import { applyGallery } from './tv-gallery.mjs';
 // Las rutas de la app (/api/…) y la lectura de Gmail. createApp() recibe sus piezas (base de datos, IA, Gmail, lector de
 // PDF) para que las pruebas usen versiones falsas.
 import { readFileSync, existsSync, statSync } from 'node:fs';
-import { extname, join, normalize, win32 } from 'node:path';
+import { createHash } from 'node:crypto';
+import { extname, isAbsolute, join, relative, win32 } from 'node:path';
 import { KIND_CATEGORY, isDay } from './db.mjs';
 import { readEmailReceipt, readPhotoReceipt, rereadDraft } from './receipts.mjs';
 import { auth as makeAuth, sealer } from './auth.mjs';
@@ -15,6 +16,7 @@ import { createIngest } from './ingest.mjs';
 import { parseStatement, reconcile, importMissing } from './bank-import.mjs';
 import { pickCategory } from './ai-gastos.mjs';
 import { excludedPatterns } from './media-policy.mjs';
+import { isHome } from './spotify.mjs';
 
 // protectDownloads y requireStopped escriben preferencias. El panel solo consulta.
 async function readProtection(env) {
@@ -92,13 +94,28 @@ async function mediaSecurity(media, guard, env) {
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
     '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const thisMonth = () => new Date().toLocaleDateString('en-CA').slice(0, 7);
+// Solo recursos de la propia app. Las imágenes admiten data:/blob: (fotos de perfil y recibos) y https: (carátulas de Spotify).
+// El único script en línea (tema antes de pintar, en index.html) se permite por su hash, no con 'unsafe-inline'.
+const cspFor = html => {
+    const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)]
+        .map(m => `'sha256-${createHash('sha256').update(m[1].replace(/\r\n?/g, '\n'), 'utf8').digest('base64')}'`).join(' ');
+    return `default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'${hashes ? ' ' + hashes : ''}; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`;
+};
 
 export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTeam = null, devices = null, media = null, guard = null, spotify = null, backups = null, alexa = null, gmail, pdfText, env = {}, staticDir = null, log = console,
-    notifier = null, reminders = null, briefing = null, monitors = null }) {
+    notifier = null, reminders = null, briefing = null, monitors = null, sistema = null, red = null, reinicio = null }) {
     let backupPending = null;
     const secure = env.COOKIE_SECURE === '1' || env.COOKIE_SECURE === 'true';
     // the address people open it at when a proxy in front rewrites Host: "https://finanzas.example"
     const allowed = String(env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim().replace(/\/$/, '')).filter(Boolean);
+    // Host permitidos: esta PC y el nombre de Tailscale. Cualquier otro (p. ej. un dominio que apunta a 127.0.0.1 para
+    // saltarse el navegador, «DNS rebinding») recibe 421 antes de llegar a la app.
+    const hostsOk = new Set([env.TAILSCALE_HOST, ...allowed.map(o => { try { return new URL(o).hostname; } catch { return null; } })]
+        .filter(Boolean).map(h => String(h).trim().toLowerCase()));
+    const hostAllowed = value => {
+        const name = String(value || '').toLowerCase().replace(/:\d+$/, '');
+        return ['localhost', '127.0.0.1', '[::1]'].includes(name) || hostsOk.has(name) || (!env.TAILSCALE_HOST && name.endsWith('.ts.net'));
+    };
     const auth = makeAuth(store, { secure });
     const home=household(store,env,auth);
     const box = sealer(env.APP_SECRET);
@@ -165,13 +182,17 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
     });
     function serveStatic(req, res, path) {
         if (!staticDir) { return false; }
-        const file = normalize(join(staticDir, decodeURIComponent(path === '/' ? '/index.html' : path)));
-        const target = file.startsWith(normalize(staticDir)) && existsSync(file) && statSync(file).isFile() ? file : join(staticDir, 'index.html');
+        let decoded;
+        try { decoded = decodeURIComponent(path === '/' ? '/index.html' : path); } catch { decoded = '/index.html'; }
+        const file = join(staticDir, decoded), rel = relative(staticDir, file);
+        const inside = rel && !rel.startsWith('..') && !isAbsolute(rel) && !rel.split(/[\\/]/).some(part => part.startsWith('.'));
+        const target = inside && existsSync(file) && statSync(file).isFile() ? file : join(staticDir, 'index.html');
         if (!existsSync(target)) { return false; }
-        const long = /\/assets\//.test(target.replaceAll('\\', '/'));
+        const long = /\/assets\//.test(target.replaceAll('\\', '/')), body = readFileSync(target);
         res.writeHead(200, { 'Content-Type': TYPES[extname(target)] || 'application/octet-stream', 'Cache-Control': long ? 'public, max-age=31536000, immutable' : 'no-cache',
-            'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' });
-        res.end(readFileSync(target));
+            'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
+            ...(extname(target) === '.html' ? { 'Content-Security-Policy': cspFor(body.toString('utf8')) } : {}) });
+        res.end(body);
         return true;
     }
     const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
@@ -179,12 +200,95 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
     // Cambios en vivo: cada cambio guardado (desde cualquier teléfono, la PC, Siri o Wallet) manda "cambio", sin datos,
     // a las pantallas abiertas en /api/events, y estas recargan lo que muestran. Varios cambios seguidos van en un aviso.
     const listeners = new Set();
-    let pending = null;
-    function announce() {
-        if (pending) return;
-        pending = setTimeout(() => { pending = null; for (const r of listeners) r.write('data: cambio\n\n'); }, 250);
-        pending.unref?.();
+    const notices = new Map();
+    function announce(topic = 'cambio') {
+        if (!listeners.size || notices.has(topic)) return;
+        const timer = setTimeout(() => {
+            notices.delete(topic);
+            for (const r of listeners) r.write('data: ' + topic + '\n\n');
+        }, 250);
+        timer.unref?.();
+        notices.set(topic, timer);
     }
+
+    let polls = [];
+    function startPolling() {
+        let previous;
+        function every(ms, read) {
+            let busy = false;
+            async function tick() {
+                if (busy || !listeners.size) return;
+                busy = true;
+                try { await read(); }
+                catch { log.error?.('Tiempo real · falló el sondeo'); }
+                finally { busy = false; }
+            }
+            const timer = setInterval(tick, ms);
+            timer.unref?.();
+            polls.push(timer);
+            tick();
+        }
+        every(15000, async () => {
+            const tasks = [];
+            if (devices?.overview) tasks.push(overview('force'));
+            if (alexa) tasks.push(alexaStatus('force'), alexaDevices('force'));
+            const results = await Promise.allSettled(tasks);
+            if (results.some(r => r.status === 'rejected')) log.error?.('Equipos · falló una lectura');
+        });
+        every(10000, async () => {
+            const profiles = [...new Set(['owner', 'member', ...(spotify?.sharedProfiles?.() || [])])].sort();
+            const [songs, echoes] = await Promise.all([
+                Promise.all(profiles.filter(id => home.allowed(id)).map(spotifySong)), echoSongs(),
+            ]);
+            const signature = JSON.stringify([...songs, ...echoes].map(s => s &&
+                [s.uri, s.title, s.artists, s.playing, s.device?.id, s.device?.name, s.device?.type]));
+            if (previous !== undefined && signature !== previous) announce('musica');
+            previous = signature;
+        });
+    }
+    function stopPolling() {
+        polls.forEach(clearInterval);
+        polls = [];
+        for (const timer of notices.values()) clearTimeout(timer);
+        notices.clear();
+    }
+
+    // Una lectura en curso por recurso y por instancia. Los avisos leen la foto sin iniciar otro ciclo.
+    function snapshot(load, fingerprint) {
+        let last, signature, pending;
+        function refresh() {
+            if (!pending) pending = Promise.resolve().then(load).then(value => {
+                const next = JSON.stringify(fingerprint(value));
+                const changed = last && next !== signature;
+                signature = next;
+                last = { ...value, updatedAt: Date.now(), stale: false };
+                if (changed) announce('equipos');
+                return last;
+            }).finally(() => { pending = null; });
+            return pending;
+        }
+        return (mode = '') => {
+            if (!last || mode === 'force') return refresh();
+            if (mode !== 'snapshot') refresh().catch(() => log.error?.('Equipos · falló la actualización'));
+            return Promise.resolve({ ...last, stale: true });
+        };
+    }
+    const overview = snapshot(async () => {
+        const config = devices.publicConfig?.() || { connected: true };
+        const result = config.connected ? await devices.overview() : { devices: [], cloudAvailable: false };
+        if (devices.nowPlaying) {
+            result.devices = result.devices.map(d => ({ ...d }));
+            await Promise.all(result.devices.filter(d => d.remote && d.online).map(async d => {
+                const active = await devices.nowPlaying(d.id).catch(() => null);
+                if (active) d.input = active.id || active.name;
+            }));
+        }
+        return { ...config, ...result };
+    }, data => [data.connected, data.cloudAvailable, data.devices.map(d =>
+        [d.id, d.online, d.state, d.mode, d.temperature, d.input, d.readings])]);
+    const alexaStatus = snapshot(() => alexa.status(), s => [s.connected, s.state, s.problem]);
+    const alexaDevices = snapshot(async () => ({ devices: alexa.status().connected ? await alexa.devices() : [] }),
+        data => data.devices.map(d => [d.serial, d.name, d.online, d.state]));
 
     // Pedidos de series y películas: el administrador agrega directo; los demás piden y esperan su OK.
     const requests = () => store.getSetting('media:requests', []);
@@ -195,13 +299,55 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
         // solo estos campos llegan al servicio; nunca el cuerpo que mandó el navegador
         return media[k.service].add({ [k.id]: ref, rootFolderPath: root, qualityProfileId: quality });
     }
-    // Alexa con la cuenta de Amazon: entrar y desconectar es del administrador; usarla, de cualquiera de la casa
+    // Perfiles con Spotify conectado cuyos aparatos de la casa (TV, Echo) se ven y se controlan desde otro perfil.
+    function musicProfiles(except, shared = []) {
+        const linked = ['owner', 'member'].filter(id => id !== except && home.allowed(id) && spotify?.connected?.(id));
+        return [...new Set([...shared, ...linked])].filter(id => home.allowed(id));
+    }
+    async function musicRead(label, read, fallback = null) {
+        try { return await read(); }
+        catch { log.error?.('Música · falló la consulta de ' + label); return fallback; }
+    }
+    const spotifySong = id => !spotify?.nowPlaying || spotify.connected?.(id) === false ? null
+        : musicRead('reproducción Spotify', () => spotify.nowPlaying(id));
+    // Lo último que sonó para cada perfil: cuando nada suena, Música lo muestra en vez de quedar vacía.
+    const ultimas = new Map();
+    function ultima(profile) {
+        if (!ultimas.has(String(profile))) ultimas.set(String(profile), store.getSetting('musica:ultima:' + profile, null));
+        return ultimas.get(String(profile));
+    }
+    function recordarUltima(profile, song) {
+        const previa = ultima(profile);
+        if (previa && previa.title === song.title && (previa.uri ?? null) === (song.uri ?? null)) return;
+        const guardada = { title: String(song.title).slice(0, 200), artists: (song.artists || []).slice(0, 5).map(String), album: song.album ?? null,
+            image: song.image ?? null, uri: song.uri ?? null, device: song.device?.name ?? null, at: Date.now() };
+        ultimas.set(String(profile), guardada);
+        store.setSetting('musica:ultima:' + profile, guardada);
+    }
+    async function echoSongs(filter = () => true) {
+        if (!alexa?.nowPlaying || !alexa.status().connected) return [];
+        const speakers = await musicRead('aparatos Alexa', async () => (await alexaDevices('snapshot')).devices, []);
+        const songs = await Promise.all(speakers.filter(d => d.online && filter(d)).map(async d => {
+            const info = await musicRead('reproducción Alexa', () => alexa.nowPlaying(d.serial));
+            if (!info || !['PLAYING', 'PAUSED'].includes(info.state)) return null;
+            return { ...info, title: info.title || info.source || 'Alexa', playing: info.state === 'PLAYING',
+                artists: info.artist ? [info.artist] : [], serial: d.serial,
+                device: { id: d.serial, name: d.name, type: 'Speaker', volume: info.volume } };
+        }));
+        return songs.filter(Boolean);
+    }
+
+    // Solo el administrador conecta o desconecta Alexa.
     async function alexaRoutes(req, res, url, p, m, who) {
         if (!alexa) return send(res, 503, { error: 'Alexa no está disponible.' });
         const action = p.slice('/api/alexa/'.length), serial = url.searchParams.get('serial') || '';
         try {
-            if (action === 'status' && m === 'GET') return send(res, 200, alexa.status());
-            if (action === 'devices' && m === 'GET') return send(res, 200, await alexa.devices());
+            if (action === 'status' && m === 'GET') return send(res, 200, await alexaStatus(url.searchParams.get('mode')));
+            if (action === 'devices' && m === 'GET') {
+                const result = await alexaDevices(url.searchParams.get('mode'));
+                // Los clientes anteriores esperan un arreglo.
+                return send(res, 200, url.searchParams.has('meta') ? result : result.devices);
+            }
             if (action === 'now-playing' && m === 'GET') return send(res, 200, await alexa.nowPlaying(serial));
             if (action === 'routines' && m === 'GET') return send(res, 200, await alexa.routines());
             if (action === 'info' && m === 'GET') return send(res, 200, await alexa.info(serial));
@@ -236,39 +382,77 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
                     res.writeHead(302, { Location: '/#entretenimiento?spotify=' + (ok ? 'ok' : 'error') }); return res.end();
                 }
                 if (action === 'status' && m === 'GET') return send(res, 200, { configured: !!env.SPOTIFY_CLIENT_ID, ...(await spotify.status(actor.id)) });
-                // la cuenta compartida de la casa (TV, Alexa) se usa cuando lo pide el cliente o cuando en la propia no suena nada
-                const house = spotify.sharedProfile?.(), useHouse = flag => flag && house != null && String(house) !== String(actor.id);
-                const owner = flag => useHouse(flag) ? house : actor.id;
+                // Regla de Gabriel (13-dic): los aparatos de la casa (TV, Echo, bocinas) son de todos, aunque estén en la
+                // cuenta de Spotify del otro perfil, sin tener que activar «Compartir». Los personales (teléfono,
+                // computadora, tableta) nunca se ven ni se controlan desde otro perfil: lo asegura isHome().
+                const houses = musicProfiles(actor.id, (spotify.sharedProfiles ? spotify.sharedProfiles(actor.id) : [spotify.sharedProfile?.()])
+                    .filter(h => h != null && String(h) !== String(actor.id)));
+                const owner = body => {
+                    if (body.owner != null && houses.some(h => String(h) === String(body.owner))) return houses.find(h => String(h) === String(body.owner));
+                    return body.shared === true && houses.length ? houses[0] : actor.id;
+                };
+                const sameName = (a, b) => {   // «Echo Dot de Stephany» puede aparecer con algún agregado en Spotify
+                    const x = String(a || '').trim().toLowerCase(), y = String(b || '').trim().toLowerCase();
+                    return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 8 && (x.includes(y) || y.includes(x))));
+                };
                 if (action === 'now-playing' && m === 'GET') {
-                    const own = await spotify.nowPlaying(actor.id).catch(() => null);
-                    if (own || !useHouse(true)) return send(res, 200, own || { playing: null });
-                    const shared = await spotify.nowPlaying(house).catch(() => null);
-                    return send(res, 200, shared ? { ...shared, shared: true } : { playing: null });
+                    const name = q('device');
+                    const matches = song => song && (!name || sameName(song.device?.name, name));
+                    const reply = song => {
+                        if (song?.title) { recordarUltima(actor.id, song); return send(res, 200, song); }
+                        return send(res, 200, { playing: null, last: name ? null : ultima(actor.id) });
+                    };
+                    const own = await spotifySong(actor.id);
+                    if (matches(own) && own.playing) return reply(own);
+                    const pausadas = matches(own) ? [own] : [];
+                    for (const h of houses) {
+                        const song = await spotifySong(h);
+                        if (!matches(song) || !isHome(song.device?.type)) continue;
+                        const other = { ...song, shared: true, owner: h };
+                        if (song.playing) return reply(other);
+                        pausadas.push(other);   // la TV o la Echo de la casa en pausa también se muestra (con su carátula)
+                    }
+                    const echoes = await echoSongs(d => !name || sameName(d.name, name));
+                    // Si Spotify dice que esa Echo está en pausa, manda Spotify: lo que informa Alexa puede ir atrasado
+                    const pausadaEn = e => pausadas.some(p => sameName(p.device?.name, e.device?.name));
+                    return reply(echoes.find(e => e.playing && !pausadaEn(e)) || pausadas[0] || echoes.find(e => !e.playing) || null);
                 }
                 if (action === 'devices' && m === 'GET') return send(res, 200, await spotify.devices(actor.id));
                 // dónde se puede poner música: los aparatos que Spotify ve ahora, las TV LG que pueden abrir Spotify
                 // solas y las Alexa que la red ve pero Spotify no (les falta vincular Spotify en la app Alexa)
                 if (action === 'targets' && m === 'GET') {
-                    const [found, sharedFound, echos, home, net] = await Promise.all([
-                        spotify.devices(actor.id).catch(() => []),
-                        useHouse(true) ? spotify.devices(house).catch(() => []) : [],
-                        alexa?.status().connected ? alexa.devices().catch(() => []) : [],
-                        devices?.overview ? devices.overview().catch(() => null) : null,
-                        network.status().catch(() => null),
+                    const [found, sharedLists, echos, home, net] = await Promise.all([
+                        spotify.connected?.(actor.id) === false ? [] : musicRead('aparatos Spotify', () => spotify.devices(actor.id), []),
+                        Promise.all(houses.map(async h => {
+                            const list = await musicRead('aparatos Spotify', () => spotify.devices(h), []);
+                            return list.filter(d => isHome(d.type)).map(d => ({ ...d, shared: true, owner: h }));
+                        })),
+                        alexa?.status().connected ? musicRead('aparatos Alexa', async () => (await alexaDevices('snapshot')).devices, []) : [],
+                        devices?.overview ? musicRead('equipos LG', () => overview('snapshot')) : null,
+                        musicRead('red local', () => network.status()),
                     ]);
                     const tvs = (home?.devices || []).filter(d => d.remote).map(d => ({ id: d.id, name: d.name, online: !!d.online }));
                     const echo = /\b(echo|alexa|amazon)\b/i, linked = found.filter(d => echo.test(d.name)).length;
                     const alexas = (net?.devices || []).filter(d => echo.test(d.name || '')).map(d => ({ name: d.name, active: d.active !== false }));
-                    const own = new Set(found.map(d => d.id));
-                    return send(res, 200, { devices: [...found, ...sharedFound.filter(d => !own.has(d.id)).map(d => ({ ...d, shared: true }))],
+                    const seen = new Set(found.map(d => d.id)), shared = [];
+                    for (const d of sharedLists.flat()) if (!seen.has(d.id)) { seen.add(d.id); shared.push(d); }
+                    return send(res, 200, { devices: [...found, ...shared],
                         echos: echos.filter(d => d.online), tvs, alexas: alexas.length > linked + echos.length ? alexas : [] });
                 }
                 if (action === 'search' && m === 'GET') return send(res, 200, await spotify.search(actor.id, q('term').slice(0, 100)));
+                if (action === 'playlists' && m === 'GET') return send(res, 200, spotify.playlists ? await spotify.playlists(actor.id) : []);
                 if (action === 'lyrics' && m === 'GET') return send(res, 200, await spotify.lyrics({ title: q('title'), artist: q('artist'), album: q('album') || null, durationMs: Number(q('duration')) || 0 }));
                 if (m === 'POST') {
                     const body = await readJson(req);
                     if (action === 'share') return send(res, 200, spotify.share(actor.id, body.on === true));
-                    const who = owner(body.shared === true);
+                    const who = owner(body);
+                    // con la cuenta de otro perfil solo se manejan sus aparatos de la casa, nunca su teléfono
+                    if (String(who) !== String(actor.id)) {
+                        const deviceId = body.deviceId ? String(body.deviceId) : null;
+                        const ok = deviceId ? (await spotify.devices(who).catch(() => [])).some(d => d.id === deviceId && isHome(d.type))
+                            : await spotify.nowPlaying(who).then(n => !n?.device || isHome(n.device.type)).catch(() => true);
+                        if (!ok) return send(res, 403, { error: 'Ese aparato es personal del otro perfil.' });
+                    }
                     if (['play', 'pause', 'next', 'previous'].includes(action)) return send(res, 200, await spotify[action](who));
                     if (action === 'volume') return send(res, 200, await spotify.volume(who, Number(body.pct)));
                     if (action === 'seek') return send(res, 200, await spotify.seek(who, Number(body.ms)));
@@ -372,12 +556,20 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
 
     async function handle(req, res) {
         const url = new URL(req.url, 'http://local'), p = url.pathname, m = req.method;
+        if (!hostAllowed(req.headers.host) || (req.headers['x-forwarded-host'] && !hostAllowed(req.headers['x-forwarded-host']))) {
+            return send(res, 421, { error: 'Dirección no reconocida' });
+        }
         if (!p.startsWith('/api/')) { if (m === 'GET' && serveStatic(req, res, p)) { return; } return send(res, 404, { error: 'No existe' }); }
+        // otra página web abierta en el navegador no puede llamar a la API (ni con <img> ni con fetch): el navegador marca
+        // esas peticiones como cross-site. Los atajos del iPhone no mandan esta cabecera.
+        if (req.headers['sec-fetch-site'] === 'cross-site') { return send(res, 403, { error: 'Solo desde la app' }); }
         // a change only from this app's own pages: JSON body (a form on another site can't send one) and no foreign Origin
         if (m !== 'GET') {
             const origin = req.headers.origin, hosts = [req.headers['x-forwarded-host'], req.headers.host].filter(Boolean);
-            const okOrigin = !origin || hosts.includes(new URL(origin).host) || allowed.includes(origin.replace(/\/$/, ''));
-            if (!/application\/json/.test(req.headers['content-type'] || '') || !okOrigin) { return send(res, 403, { error: 'Solo desde la app' }); }
+            let originHost = null;
+            try { originHost = origin ? new URL(origin).host : null; } catch { /* "null" u otro valor inválido */ }
+            const okOrigin = !origin || (originHost !== null && (hosts.includes(originHost) || allowed.includes(origin.replace(/\/$/, ''))));
+            if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'] || '') || !okOrigin) { return send(res, 403, { error: 'Solo desde la app' }); }
             if (!p.startsWith('/api/auth/')) res.once('finish', () => { if (res.statusCode < 300) announce(); });
         }
         try {
@@ -417,7 +609,15 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
             const local=home.local(req);
             const forbidden=()=>send(res,403,{error:'Este perfil no tiene permiso para realizar ese cambio.'});
             if (p==='/api/auth/state' && m==='GET'){
-                return send(res,200,{setup:local&&!auth.account(),local,signedIn:!!actor,user:null,...(actor?home.describe(actor):{})});
+                if(!actor){
+                    // equipo de Tailscale sin aprobar: código para que Gabriel lo apruebe (y aviso a su teléfono)
+                    const ask=home.request(req);
+                    if(ask?.created)void notifier?.notify('acceso',{title:'Equipo nuevo pide acceso',
+                        body:`${ask.created.profile==='owner'?'Gabriel':'Stephany'} · ${ask.created.label} · código ${ask.created.code}`,tag:'acceso',dedupeMs:120000,urgent:true,url:'/#ajustes'});
+                    if(ask)return send(res,200,{setup:false,local,signedIn:false,user:null,pending:ask.pending||null,blocked:!!ask.blocked},ask.cookie?{'Set-Cookie':ask.cookie}:{});
+                }
+                const renewed=actor&&home.refresh(req,actor);
+                return send(res,200,{setup:local&&!auth.account(),local,signedIn:!!actor,user:null,...(actor?home.describe(actor):{})},renewed?{'Set-Cookie':renewed}:{});
             }
             if(p.startsWith('/api/auth/')&&!local)return forbidden();
             if(p==='/api/auth/setup'&&m==='POST')return send(res,200,{ok:true},{'Set-Cookie':auth.setup(await readJson(req))});
@@ -433,8 +633,9 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
                 res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});
                 res.write('retry: 3000\n\n');
                 listeners.add(res);
+                if (listeners.size === 1) startPolling();
                 const ping=setInterval(()=>res.write(': ping\n\n'),25000);   // mantiene viva la conexión a través de proxies
-                req.on('close',()=>{clearInterval(ping);listeners.delete(res);});
+                req.on('close',()=>{clearInterval(ping);listeners.delete(res);if (!listeners.size) stopPolling();});
                 return;
             }
             const who=home.describe(actor);
@@ -447,7 +648,7 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
                 const b = await readJson(req, 2000), dir = b.dir == null || b.dir === '' ? null : String(b.dir).trim();
                 if (dir !== null) {
                     // ruta absoluta de Windows, fuera de la carpeta de datos (si no, no protege de nada)
-                    if (!win32.isAbsolute(dir) || dir.length > 240 || /[<>|"?*]/.test(dir.slice(2))) return send(res, 400, { error: 'Escribe una ruta completa, por ejemplo C:\\Users\\…\\OneDrive\\Casita\\Respaldos.' });
+                    if (!/^[a-z]:[\\/]/i.test(dir) || dir.length > 240 || /[<>|"?*]/.test(dir.slice(2))) return send(res, 400, { error: 'Escribe una ruta completa en un disco de esta PC, por ejemplo C:\\Users\\…\\OneDrive\\Casita\\Respaldos.' });
                     const data = win32.resolve(env.DATA_DIR || 'data').toLowerCase();
                     if (win32.resolve(dir).toLowerCase().startsWith(data)) return send(res, 400, { error: 'Elige una carpeta fuera de la carpeta de datos de Casita.' });
                     if (!env.APP_SECRET) return send(res, 400, { error: 'Falta APP_SECRET: sin ella la copia no se puede cifrar.' });
@@ -478,8 +679,8 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
                 if(p.startsWith('/api/network/')&&write&&!(who.dns&&['/api/network/private/list','/api/network/content','/api/network/check'].includes(p)))return forbidden();
                 if(!who.integrations&&(
                     p.startsWith('/api/gmail')||p==='/api/settings'||p==='/api/ai/status'||p==='/api/devices/connect'||
-                    (p==='/api/devices'&&write)||(write&&/^\/api\/devices\/[^/]+\/(apps|autostart)$/.test(p))||
-                    (p==='/api/assistant/status'&&url.searchParams.get('start')==='1')))return forbidden();
+                    (p==='/api/devices'&&write)||(write&&/^\/api\/devices\/[^/]+\/(apps|autostart|gallery)$/.test(p))||
+                    (p==='/api/assistant/start')))return forbidden();
             }
             if(m!=='GET'&&/^\/api\/(network|devices|settings|gmail|assistant\/model|people)(\/|$)/.test(p)&&!['/api/network/check','/api/devices/action'].includes(p)){
                 res.once('finish',()=>{if(res.statusCode<300)home.audit(actor.id,'Cambio · '+p.split('/')[2])});
@@ -504,12 +705,12 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
                 store.setSetting('ai:announced',all);
                 return send(res,200,{announced:all});
             }
-            if (p==='/api/ai/team'&&m==='GET'){
+            if (p==='/api/ai/team'&&(m==='GET'||m==='POST')){
                 if(!who.admin)return forbidden();
                 // reinicios semanales anunciados a mano (los gratis no aparecen en los datos de uso); se olvidan al pasar
                 const announced=Object.fromEntries(Object.entries(store.getSetting('ai:announced',{})||{}).filter(([,at])=>Number(at)>Date.now()));
                 if(!aiTeam)return send(res,200,{checkedAt:Date.now(),agents:[],resets:[],announced});
-                const snap=await aiTeam.snapshot({refresh:url.searchParams.get('refresh')==='1'});
+                const snap=await aiTeam.snapshot({refresh:m==='POST'});   // actualizar ejecuta PowerShell: solo por POST
                 return send(res,200,{...snap,resets:aiTeam.resets({limit:20}),announced});
             }
             /* -- resúmenes diario/semanal y Analizar con IA; caché por perfil -- */
@@ -527,6 +728,35 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
             /* -- API keys de los modelos rápidos: solo Gabriel; nunca se devuelven -- */
             /* -- Entretenimiento: Sonarr, Radarr, qBittorrent, Jellyfin y Bazarr en esta PC, y Spotify por perfil -- */
             if(p.startsWith('/api/media/')||p.startsWith('/api/spotify/'))return await entertainment(req,res,url,p,m,actor,who);
+            if (p === '/api/sistema' && m === 'GET') {
+                if (!who.admin) return forbidden();
+                return send(res, 200, { ...await sistema.snapshot(), history: sistema.history(), pendiente: !!reinicio?.pendiente?.() });
+            }
+            // Reiniciar la app desde el teléfono: primero un respaldo verificado de la base; si falla, no se reinicia.
+            if (p === '/api/sistema/reiniciar' && m === 'POST') {
+                if (!who.admin) return forbidden();
+                if (!reinicio) return send(res, 503, { error: 'El reinicio no está disponible aquí.' });
+                const body = await readJson(req);
+                if (body.confirmed !== true) return send(res, 400, { error: 'Confirma el reinicio.' });
+                if (backups) {
+                    backupPending ??= Promise.resolve(backups.run()).finally(() => { backupPending = null; });
+                    if (!(await backupPending)) return send(res, 500, { error: 'No se pudo hacer el respaldo; no se reinició.' });
+                }
+                home.audit(actor.id, 'Reinicio de la app');
+                send(res, 202, { ok: true, wait: 15 });
+                setTimeout(() => reinicio.reiniciar(), 300);
+                return;
+            }
+            if (p === '/api/red' || p.startsWith('/api/red/')) {
+                if (!who.admin) return forbidden();
+                if (p === '/api/red' && m === 'GET') return send(res, 200, red.snapshot());
+                if (p === '/api/red/eventos' && m === 'GET') return send(res, 200, red.events(url.searchParams.get('dias') || 30));
+                if (p === '/api/red/velocidad' && m === 'POST') {
+                    if (red.busy()) return send(res, 409, { error: 'Ya hay una medición en curso.' });
+                    try { return send(res, 200, await red.speed()); }
+                    catch { return send(res, 503, { error: 'No se pudo medir la velocidad. Inténtalo de nuevo.' }); }
+                }
+            }
             if (p.startsWith('/api/alexa/')) return await alexaRoutes(req, res, url, p, m, who);
             /* -- Avisos al iPhone, recordatorios del hogar y resumen de la mañana: todo por perfil -- */
             if (p.startsWith('/api/notify/') || p.startsWith('/api/reminders') || p.startsWith('/api/briefing') || p === '/api/monitor/status') {
@@ -556,8 +786,8 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
                     }
                     if (p.startsWith('/api/briefing')) {
                         if (!briefing) return send(res, 503, { error: 'El resumen no está disponible.' });
-                        if (p === '/api/briefing' && m === 'GET') return send(res, 200, { settings: briefing.settings(profile), sections: briefing.sections });
-                        if (p === '/api/briefing' && m === 'POST') return send(res, 200, { settings: briefing.save(profile, await readJson(req, 4000)), sections: briefing.sections });
+                        if (p === '/api/briefing' && m === 'GET') return send(res, 200, { settings: briefing.settings(profile), sections: briefing.sections, texts: briefing.texts });
+                        if (p === '/api/briefing' && m === 'POST') return send(res, 200, { settings: briefing.save(profile, await readJson(req, 4000)), sections: briefing.sections, texts: briefing.texts });
                         if (p === '/api/briefing/preview' && m === 'GET') return send(res, 200, { text: await briefing.compose(profile) });
                         if (p === '/api/briefing/speak' && m === 'POST') return send(res, 200, { text: await briefing.speak(profile) });
                     }
@@ -567,6 +797,18 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
                     // los mensajes propios ya están en español; los de librerías no se muestran
                     const mine = /^[A-ZÁÉÍÓÚÑ¿][^\n]{3,160}$/.test(error.message || '') && !/fetch|ECONN|status code|undefined|null/i.test(error.message);
                     return send(res, 400, { error: mine ? error.message : 'No se pudo completar la acción.' });
+                }
+            }
+            /* -- nombres y apodos que la ruta rápida siempre oculta (se suman a los de ambos perfiles) -- */
+            if (p==='/api/ai/private-names'){
+                if(m==='GET')return send(res,200,{names:store.getSetting('ai:privateNames',[])});
+                if(m==='POST'){
+                    const b=await readJson(req,4000);
+                    if(!Array.isArray(b.names)||b.names.length>60)return send(res,400,{error:'Lista no válida'});
+                    const names=[...new Set(b.names.map(x=>String(x??'').trim()).filter(x=>x.length>=3&&x.length<=32&&/^[\p{L}\p{N} .'-]+$/u.test(x)))].slice(0,30);
+                    store.setSetting('ai:privateNames',names);
+                    home.audit(actor.id,'Apodos privados de la IA actualizados');
+                    return send(res,200,{names});
                 }
             }
             if (p==='/api/ai/keys'){
@@ -819,7 +1061,8 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
             if (r&&m==='DELETE'){if(!ingest.revokeDevice({id:Number(r[1]),profile:actor.id,admin:who.admin}))throw new Error('Esa llave no existe');return send(res,200,{ok:true});}
 
             /* -- local financial assistant -- */
-            if (p === '/api/assistant/status' && m === 'GET') { return send(res, 200, assistant ? await assistant.status({ start: url.searchParams.get('start') === '1' }) : { ok: false, detail: 'Asistente no disponible' }); }
+            if (p === '/api/assistant/status' && m === 'GET') { return send(res, 200, assistant ? await assistant.status() : { ok: false, detail: 'Asistente no disponible' }); }
+            if (p === '/api/assistant/start' && m === 'POST') { return send(res, 200, assistant ? await assistant.status({ start: true }) : { ok: false, detail: 'Asistente no disponible' }); }
             if (p === '/api/assistant/model' && m === 'POST') { if (!assistant) { throw new Error('Asistente no disponible'); } return send(res, 200, await assistant.configure((await readJson(req)).model)); }
             if (p === '/api/assistant/ask' && m === 'POST') {
                 const body=await readJson(req), stop=new AbortController();
@@ -900,8 +1143,7 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
             if(p==='/api/network/disconnect'&&m==='POST')return send(res,200,network.disconnect());
             if (p === '/api/devices/status' && m === 'GET') { return send(res, 200, devices ? await devices.status() : { ok: false, connected: false, detail: 'Integración no disponible' }); }
             if (p === '/api/devices/overview' && m === 'GET' && devices) {
-                const config=devices.publicConfig();
-                return send(res,200,{...config,...(config.connected?await devices.overview():{devices:[],cloudAvailable:false})});
+                return send(res, 200, await overview(url.searchParams.get('mode')));
             }
             r = p.match(/^\/api\/devices\/([^/]+)\/power$/);
             if (r && m === 'GET' && devices) return send(res,200,await devices.tvStatus(decodeURIComponent(r[1])));

@@ -62,7 +62,7 @@ La base local y sus copias contienen información de ambos perfiles y deben perm
   conserva solamente en el navegador local.
 
 - **Asistente enrutado**: elige entre IA local (Ollama, la única que ve datos de la casa), modo Profundo (Codex) y modelos
-  rápidos en la nube (Groq, OpenRouter, Cerebras) que solo reciben la pregunta. Para precios y viajes busca en la web y cita
+  rápidos en la nube (Groq y, de respaldo, OpenRouter) que solo reciben la pregunta. Para precios y viajes busca en la web y cita
   sus fuentes. Las órdenes se confirman con un botón.
 - **Entretenimiento**: series y películas con Sonarr, Radarr, Prowlarr, Bazarr y Jellyfin; Spotify por perfil con letra
   sincronizada y aparatos compartidos. Todo lo descargado pasa por una **puerta de seguridad**: solo video y subtítulos,

@@ -10,13 +10,29 @@ const client = ({ user, appPassword }) => new ImapFlow({
     auth: { user, pass: String(appPassword || '').replace(/\s+/g, '') },          // Google shows it as "abcd efgh ijkl mnop"
     connectionTimeout: 20000, greetingTimeout: 15000, socketTimeout: 120000,
 });
-const nice = (e) => /auth|credentials|invalid/i.test(`${e.responseText || ''} ${e.message}`)
+const nice = (e) => /auth|credentials|invalid/i.test(`${e?.responseText || ''} ${e?.message}`)
     ? new Error('Gmail no aceptó el correo o la contraseña de aplicación. Revisa que sea una contraseña de APLICACIÓN (16 letras), no tu contraseña normal.')
-    : new Error(`Gmail: ${e.responseText || e.message}`);
+    : new Error('No se pudo completar la conexión con Gmail. Inténtalo de nuevo.');
 
-export async function testGmail(cfg) {
-    const c = client(cfg);
-    try { await c.connect(); await c.logout(); return { ok: true }; } catch (e) { try { c.close(); } catch { /* closed */ } throw nice(e); }
+function closeClient(c) {
+    try { c?.close(); } catch { /* ya cerrado */ }
+}
+
+async function connect(cfg, createClient) {
+    let c;
+    // ImapFlow también emite errores fuera de las promesas. Cerrar sin registrar
+    // la respuesta del servidor, que podría incluir datos de autenticación.
+    try {
+        c = createClient(cfg);
+        c.on('error', () => closeClient(c));
+        await c.connect();
+        return c;
+    } catch (e) { closeClient(c); throw nice(e); }
+}
+
+export async function testGmail(cfg, createClient = client) {
+    const c = await connect(cfg, createClient);
+    try { await c.logout(); return { ok: true }; } catch (e) { closeClient(c); throw nice(e); }
 }
 
 // the mailbox that holds everything ("[Gmail]/All Mail", "[Gmail]/Todos" in Spanish): found by its special use
@@ -26,9 +42,8 @@ async function allMail(c) {
 }
 
 // → [{ msgId, message }] for the receipt-looking emails of the last `days` days that `seen(msgId)` doesn't know yet
-export async function fetchReceiptEmails(cfg, { days = 30, seen = () => false, max = 80 } = {}) {
-    const c = client(cfg);
-    try { await c.connect(); } catch (e) { throw nice(e); }
+export async function fetchReceiptEmails(cfg, { days = 30, seen = () => false, max = 80, createClient = client } = {}) {
+    const c = await connect(cfg, createClient);
     const out = [];
     try {
         const box = await allMail(c);
@@ -57,6 +72,7 @@ export async function fetchReceiptEmails(cfg, { days = 30, seen = () => false, m
                 } });
             }
         } finally { lock.release(); }
-    } finally { await c.logout().catch(() => {}); }
+    } catch (e) { throw nice(e); }
+    finally { await c.logout().catch(() => closeClient(c)); }
     return out;
 }

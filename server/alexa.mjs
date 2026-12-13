@@ -6,7 +6,7 @@ import { sealer } from './auth.mjs';
 
 const KEY = 'alexa:session';
 const SPEAKERS = /^(ECHO|KNIGHT|ROOK|TABLET|AMAZONMOBILEMUSIC_ANDROID|THIRD_PARTY_AVS_MEDIA_DISPLAY)$/;   // sin Fire TV: no se usan como bocina
-const call = (fn, ...args) => new Promise((resolve, reject) => fn(...args, (error, result) => error ? reject(error) : resolve(result)));
+const callRaw = (fn, ...args) => new Promise((resolve, reject) => fn(...args, (error, result) => error ? reject(error) : resolve(result)));
 const MODELS = { ECHO: 'Echo', KNIGHT: 'Echo Show', ROOK: 'Echo Show', TABLET: 'Tableta Fire', FIRE_TV: 'Fire TV',
     AMAZONMOBILEMUSIC_ANDROID: 'App Alexa (teléfono)', THIRD_PARTY_AVS_MEDIA_DISPLAY: 'Pantalla con Alexa' };
 const clean = text => String(text ?? '').replace(/[\u0000-\u001f]/g, ' ').trim();
@@ -16,6 +16,16 @@ export function createAlexa({ store, secret, env = process.env, createRemote = n
     const page = env.ALEXA_AMAZON_PAGE || 'amazon.com';      // Panamá usa la tienda de EE. UU.
     const port = Number(env.ALEXA_LOGIN_PORT || 4302);
     let remote = null, state = 'off', problem = '', loginUrl = '', starting = null;
+    // Si Amazon invalida la sesión, la librería solo responde «401» a cada consulta: se marca como caída para que
+    // Dispositivos pida volver a entrar en vez de seguir diciendo «conectada» mientras todo falla.
+    const call = (...args) => callRaw(...args).catch(error => {
+        if (/\b401\b|unauthorized/i.test(String(error?.message || error)) && state === 'ready') {
+            state = 'error'; problem = 'Amazon cerró la sesión. Vuelve a entrar con tu cuenta.';
+            try { remote?.stop?.(); } catch { /* ya detenida */ }
+            remote = null;
+        }
+        throw error;
+    });
 
     async function make() {
         if (createRemote) return createRemote();

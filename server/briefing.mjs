@@ -10,9 +10,23 @@ export const SECTIONS = [
     { id: 'estrenos', label: 'Estrenos de hoy', hint: 'Episodios o películas que salen hoy.' },
 ];
 
+// Frases que cada perfil puede reescribir. Vacía = la frase de siempre (`base`). Variables: {saludo}, {nombre},
+// {lista} (lo que toca decir) y {cantidad} («un evento», «3 eventos»).
+export const TEXTS = [
+    { id: 'intro', label: 'Saludo', base: '{saludo}, {nombre}.', vars: ['saludo', 'nombre'] },
+    { id: 'agenda', label: 'Eventos de hoy', base: 'Hoy tienes {cantidad}: {lista}.', vars: ['cantidad', 'lista'] },
+    { id: 'recordatorios', label: 'Recordatorios de hoy', base: 'Para hoy: {lista}.', vars: ['lista'] },
+    { id: 'pagos', label: 'Pagos que vencen hoy', base: 'Hoy vence {lista}.', vars: ['lista'] },
+    { id: 'descargas', label: 'Descargas listas', base: 'Ya está para ver: {lista}.', vars: ['lista'] },
+    { id: 'estrenos', label: 'Estrenos de hoy', base: 'Hoy hay episodio nuevo de {lista}.', vars: ['lista'] },
+    { id: 'outro', label: 'Despedida', base: '', vars: ['nombre'] },
+];
+const TEXT_MAX = 200;
+
 export function defaultBriefing() {
     return { enabled: false, time: '07:00', days: [1, 2, 3, 4, 5], echo: null, announce: false, amounts: false, greeting: '',
-        sections: { agenda: true, recordatorios: true, pagos: true, descargas: false, estrenos: false } };
+        sections: { agenda: true, recordatorios: true, pagos: true, descargas: false, estrenos: false },
+        texts: Object.fromEntries(TEXTS.map(t => [t.id, ''])) };
 }
 
 const hhmm = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -30,7 +44,10 @@ const time12 = t => {
 };
 const listOf = items => items.length <= 1 ? items.join('') : items.slice(0, -1).join(', ') + ' y ' + items.at(-1);
 // lo que se dice en voz alta no lleva emojis ni símbolos raros
-const say = s => String(s).replace(/[\p{Extended_Pictographic}‍️]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+const clean = s => String(s).replace(/[\p{Extended_Pictographic}‍️]/gu, '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim();
+const say = s => clean(s).slice(0, 120);
+// la frase propia o la de siempre, con sus variables; una variable desconocida se calla
+const fill = (template, vars) => template.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '').replace(/\s+([,.])/g, '$1').replace(/\s+/g, ' ').trim();
 
 export function chunks(text, max = 240) {
     const out = []; let cur = '';
@@ -50,7 +67,7 @@ export function createBriefing({ store, reminders, alexa = null, gate = null, me
     function settings(profile) {
         const saved = store.getSetting('briefing:' + profile, null) || {};
         const base = defaultBriefing();
-        return { ...base, ...saved, sections: { ...base.sections, ...(saved.sections || {}) } };
+        return { ...base, ...saved, sections: { ...base.sections, ...(saved.sections || {}) }, texts: { ...base.texts, ...(saved.texts || {}) } };
     }
     function save(profile, b = {}) {
         const next = settings(profile);
@@ -61,6 +78,7 @@ export function createBriefing({ store, reminders, alexa = null, gate = null, me
         for (const k of ['announce', 'amounts']) if (typeof b[k] === 'boolean') next[k] = b[k];
         if (typeof b.greeting === 'string') next.greeting = b.greeting.trim().slice(0, 40);
         for (const [id, on] of Object.entries(b.sections || {})) if (SECTIONS.some(s => s.id === id) && typeof on === 'boolean') next.sections[id] = on;
+        for (const [id, text] of Object.entries(b.texts || {})) if (TEXTS.some(t => t.id === id) && typeof text === 'string') next.texts[id] = clean(text).slice(0, TEXT_MAX);
         if (next.enabled && !next.echo) throw new Error('Elige en qué Echo quieres oír el resumen.');
         store.setSetting('briefing:' + profile, next);
         return next;
@@ -71,18 +89,21 @@ export function createBriefing({ store, reminders, alexa = null, gate = null, me
         const prefs = store.getSetting('profile:' + profile, {}) || {};
         const name = s.greeting || prefs.callMe || prefs.name || names[profile];
         const hour = panama(at).getUTCHours();
-        const parts = [(hour < 12 ? 'Buenos días' : hour < 19 ? 'Buenas tardes' : 'Buenas noches') + ', ' + say(name) + '.'];
+        const text = id => s.texts?.[id] || TEXTS.find(t => t.id === id).base;
+        const saludo = hour < 12 ? 'Buenos días' : hour < 19 ? 'Buenas tardes' : 'Buenas noches';
+        const parts = [fill(text('intro'), { saludo, nombre: say(name) })].filter(Boolean);
+        const before = parts.length;
         const db = store.db;
         await store.asProfile(profile, async () => {
             if (s.sections.agenda) {
                 const ev = db.prepare('SELECT title, time FROM calendar_event WHERE date=? AND (private_for IS NULL OR private_for=hub_profile()) ORDER BY coalesce(time,\'99\') LIMIT 6').all(today);
-                parts.push(ev.length ? 'Hoy tienes ' + (ev.length === 1 ? 'un evento: ' : ev.length + ' eventos: ') + listOf(ev.map(e => say(e.title) + (e.time ? ' ' + time12(e.time) : ''))) + '.'
+                parts.push(ev.length ? fill(text('agenda'), { cantidad: ev.length === 1 ? 'un evento' : ev.length + ' eventos', lista: listOf(ev.map(e => say(e.title) + (e.time ? ' ' + time12(e.time) : ''))) })
                     : 'No tienes eventos en la agenda hoy.');
             }
             if (s.sections.recordatorios) {
                 const due = reminders.due(profile, today);
                 const late = due.filter(r => r.next_due < today), now_ = due.filter(r => r.next_due === today);
-                if (now_.length) parts.push('Para hoy: ' + listOf(now_.map(r => say(r.title).toLowerCase())) + '.');
+                if (now_.length) parts.push(fill(text('recordatorios'), { lista: listOf(now_.map(r => say(r.title).toLowerCase())) }));
                 if (late.length) parts.push('Atrasado: ' + listOf(late.map(r => say(r.title).toLowerCase())) + '.');
             }
             if (s.sections.pagos) {
@@ -90,24 +111,26 @@ export function createBriefing({ store, reminders, alexa = null, gate = null, me
                 const fmt = p => say(p.name) + (s.amounts && p.amount ? ' por ' + money(p.amount) : '');
                 const late = pays.filter(p => p.next_due < today), td = pays.filter(p => p.next_due === today), tm = pays.filter(p => p.next_due === tomorrow);
                 if (late.length) parts.push('Hay pagos atrasados: ' + listOf(late.map(fmt)) + '.');
-                if (td.length) parts.push('Hoy vence ' + listOf(td.map(fmt)) + '.');
+                if (td.length) parts.push(fill(text('pagos'), { lista: listOf(td.map(fmt)) }));
                 if (tm.length) parts.push('Mañana vence ' + listOf(tm.map(fmt)) + '.');
             }
         });
         if (s.sections.descargas && gate) {
             const since = at - 26 * 3600000;
             const ready = (gate.status().items || []).filter(i => i.state === 'importado' && Date.parse(i.date) >= since);
-            if (ready.length) parts.push('Ya está para ver: ' + listOf(ready.slice(0, 4).map(i => say(i.title.replace(/[._]/g, ' ').replace(/\s(19|20)\d\d.*$/, '')))) + '.');
+            if (ready.length) parts.push(fill(text('descargas'), { lista: listOf(ready.slice(0, 4).map(i => say(i.title.replace(/[._]/g, ' ').replace(/\s(19|20)\d\d.*$/, '')))) }));
         }
         if (s.sections.estrenos && media?.sonarr) {
             try {
                 const eps = await media.sonarr.calendar({ from: today, to: tomorrow });
                 const titles = [...new Set((eps || []).map(e => e.series?.title || e.title).filter(Boolean))].slice(0, 4);
-                if (titles.length) parts.push('Hoy hay episodio nuevo de ' + listOf(titles.map(say)) + '.');
+                if (titles.length) parts.push(fill(text('estrenos'), { lista: listOf(titles.map(say)) }));
             } catch { /* sin Sonarr el resumen sigue */ }
         }
-        if (parts.length === 1) parts.push('No hay nada pendiente para hoy.');
-        return parts.join(' ');
+        if (parts.length === before) parts.push('No hay nada pendiente para hoy.');
+        const outro = fill(text('outro'), { nombre: say(name) });
+        if (outro) parts.push(outro);
+        return parts.filter(Boolean).join(' ');
     }
 
     async function speak(profile) {
@@ -138,5 +161,5 @@ export function createBriefing({ store, reminders, alexa = null, gate = null, me
     }
     function start() { if (!timer) timer = setInterval(() => void tick(), 60000).unref(); }
 
-    return { settings, save, compose, speak, tick, start, sections: SECTIONS };
+    return { settings, save, compose, speak, tick, start, sections: SECTIONS, texts: TEXTS };
 }

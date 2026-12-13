@@ -26,7 +26,7 @@ Estado comprobado el 12 de diciembre de 2026 contra la guía «Proyecto Final �
 | --- | --- | --- |
 | Multiagentes con un rol cada uno | Cumple | Claude Code (arquitectura, integración, seguridad, revisión) y Codex CLI (implementación); roles en `docs/agents.md` y coordinación en `docs/agentes/TABLERO.md`. |
 | El estudiante como director | Cumple | Gabriel define prioridades, aprueba cambios y ejecuta los pasos de administrador; queda en la bitácora y los issues. |
-| LLMs a elección | Cumple | Ollama (qwen3), Codex (OpenAI), Groq, OpenRouter y Cerebras; Claude para desarrollo. |
+| LLMs a elección | Cumple | Ollama (qwen3), Codex (OpenAI), Groq y OpenRouter; Claude para desarrollo. |
 | IA local y en la nube | Cumple | Enrutador con ruta local para datos privados y ruta rápida en la nube sin datos de la casa. |
 | MCP | Cumple | `server/mcp.mjs`: servidor local de solo lectura con pruebas de protocolo. |
 | Skills y Markdowns | Cumple | `AGENTS.md`, `CLAUDE.md`, `docs/agentes/REGLAS.md`, `memoria/` y `planes/`. |

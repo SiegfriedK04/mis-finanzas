@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { createApp } from '../server/api.mjs';
 import { openStore } from '../server/db.mjs';
+import { enrollDevice } from '../server/household.mjs';
 
 const fixture = name => readFileSync(new URL('./fixtures/banco/' + name, import.meta.url), 'utf8');
 const csv = { name: 'movimientos.csv', text: fixture('movimientos.csv') };
@@ -18,10 +19,12 @@ async function boot(t, pdfText = async () => '') {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     t.after(() => { server.close(); store.db.close(); });
 
+    const devices = {};
+    const deviceFor = login => devices[login] ??= enrollDevice(store.db, { login, profile: login === env.TAILSCALE_USER ? 'owner' : 'member' });
     async function call(path, body, login = env.TAILSCALE_USER) {
         const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/' + path, {
             method: body ? 'POST' : 'GET',
-            headers: { 'Content-Type': 'application/json', ...(login && { 'Tailscale-User-Login': login }) },
+            headers: { 'Content-Type': 'application/json', ...(login && { 'Tailscale-User-Login': login, Cookie: deviceFor(login) }) },
             body: JSON.stringify(body),
         });
         return { status: response.status, body: await response.json() };

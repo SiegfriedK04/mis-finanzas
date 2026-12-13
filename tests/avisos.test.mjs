@@ -133,3 +133,21 @@ test('disco: avisa con menos de 30 GB y la puerta no reanuda con menos de 15 GB'
     assert.equal(items[0].reason, lowSpace);
     assert.ok(!qbCalls.includes('resume'));
 });
+
+test('resumen de la mañana: cada perfil puede reescribir sus frases, con variables y sin símbolos raros', async () => {
+    const store = openStore(':memory:'), reminders = createReminders({ db: store.db });
+    const db = store.db, t = Date.now();
+    db.prepare("INSERT INTO calendar_event(title,date,time,created,updated) VALUES('Cita del dentista','2026-12-14','15:30',?,?)").run(t, t);
+    const b = createBriefing({ store, reminders, now: () => Date.parse('2026-12-14T12:00:00Z') });
+    b.save('member', { texts: { intro: '¡Arriba, {nombre}! 🌞 {saludo}.', agenda: 'En tu agenda: {lista}. Son {cantidad}.', outro: 'Que tengas buen día, {nombre}. {raro}', nada: 'x' } });
+    const said = await b.compose('member');
+    assert.match(said, /^¡Arriba, Stephany! Buenos días\./);
+    assert.match(said, /En tu agenda: Cita del dentista a las 3:30 de la tarde\. Son un evento\./);
+    assert.match(said, /Que tengas buen día, Stephany\.$/);
+    assert.doesNotMatch(said, /🌞|\{raro\}/);
+    assert.equal(b.settings('member').texts.nada, undefined);
+    assert.match(await b.compose('owner'), /^Buenos días, Gabriel\. Hoy tienes un evento: /);   // el otro perfil no cambia
+    b.save('member', { texts: { intro: '', agenda: '', outro: '' } });                           // vacío vuelve a la frase de siempre
+    assert.match(await b.compose('member'), /^Buenos días, Stephany\. Hoy tienes un evento: /);
+    assert.equal(b.save('member', { texts: { intro: 'a'.repeat(500) } }).texts.intro.length, 200);
+});

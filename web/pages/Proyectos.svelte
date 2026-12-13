@@ -1,4 +1,5 @@
 <script>
+    let { secciones } = $props();
     import { api, post, patch, del, ui, toast, changed } from '../lib/api.svelte.js';
     import { money, today, day, daysUntil } from '../lib/fmt.js';
     import Head from '../components/Head.svelte';
@@ -47,7 +48,8 @@
     }
 </script>
 
-<Head title="Proyectos y metas" eyebrow={rows ? `${rows.length} proyectos del hogar` : ''}>
+<Head title="Proyectos y metas">
+    {@render secciones()}
     <button class="btn primary" onclick={() => { form = blankProject(); }}>+ Nuevo proyecto</button>
 </Head>
 

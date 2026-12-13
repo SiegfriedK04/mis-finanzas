@@ -105,7 +105,7 @@ Base local: `http://127.0.0.1:4300/api`. Las respuestas normales usan JSON. Toda
 | GET/DELETE | `/assistant/history` | Historial del perfil (nunca el del otro perfil). |
 | POST | `/assistant/actions/confirm` | Ejecutar una acción que el usuario confirmó (gastos, pagos, equipos). |
 | POST | `/ai/insights` | Resumen del día, de la semana o análisis de una sección. |
-| GET/POST/DELETE | `/ai/keys` | Estado de las llaves de Groq, OpenRouter y Cerebras (solo administrador; nunca devuelve el valor). |
+| GET/POST/DELETE | `/ai/keys` | Estado de las llaves de Groq y OpenRouter (solo administrador; nunca devuelve el valor). |
 | GET | `/ai/usage`, `/ai/team` | Uso de los modelos y cuota de Claude y Codex. |
 
 ## Hogar, Alexa y red

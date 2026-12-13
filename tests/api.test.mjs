@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { openStore } from '../server/db.mjs';
 import { createApp } from '../server/api.mjs';
+import { request } from 'node:http';
 
-async function boot({ mails = [], env = {} } = {}) {
+import { EventEmitter } from 'node:events';
+import { fetchReceiptEmails, testGmail } from '../server/gmail.mjs';
+
+async function boot({ gmail = {}, env = {} } = {}) {
     const store = openStore(':memory:');
     const asked = [];
     const ai = { name: 'Fake', ask: async ({ input }) => { asked.push(input); return { is_receipt: true, kind: 'groceries', vendor: 'Super 99', date: '2026-11-20', total: 42.1, currency: 'USD', items: [], summary: 'Compra' }; }, status: async () => ({ ok: true }) };
-    const gmail = { testGmail: async () => ({ ok: true }), fetchReceiptEmails: async (_cfg, { seen }) => mails.filter(m => !seen(m.msgId)) };
     const app = createApp({ store, ai, gmail, pdfText: async () => '', env: { APP_SECRET: 'test-secret', ...env }, log: { error() {} } });
     const srv = createServer((req, res) => app.handle(req, res));
     await new Promise(r => srv.listen(0, '127.0.0.1', r));
@@ -19,7 +22,7 @@ async function boot({ mails = [], env = {} } = {}) {
         const set = r.headers.get('set-cookie'); if (set) { cookie = set.split(';')[0]; }
         return { status: r.status, body: await r.json().catch(() => null) };
     };
-    return { store, app, call, asked, close: () => srv.close() };
+    return { store, app, call, asked, base, cookie: () => cookie, close: () => srv.close() };
 }
 
 test('first visit creates the account; everything else needs a session', async () => {
@@ -38,16 +41,56 @@ test('first visit creates the account; everything else needs a session', async (
     } finally { t.close(); }
 });
 
-test('Tailscale grants automatic access only to the configured owner through loopback', async () => {
+test('Tailscale: la cabecera sola no da acceso; el equipo nuevo espera a que Gabriel lo apruebe con su código', async () => {
     const t = await boot({ env: { TAILSCALE_USER: 'owner@example.com' } });
     try {
         await t.call('/api/auth/setup', { method: 'POST', body: { user: 'gabriel', password: 'una-clave-larga' } });
-        await t.call('/api/auth/logout', { method: 'POST', body: {} });
+        const local = t.cookie();
+        const ts = { 'Tailscale-User-Login': 'owner@example.com' };
+        // un programa local que finge la cabecera no entra: solo recibe un código que nadie va a aprobar
+        const phone = await fetch(t.base + '/api/auth/state', { headers: ts });
+        const pending = await phone.json(), device = phone.headers.get('set-cookie');
+        assert.equal(pending.signedIn, false);
+        assert.match(pending.pending.code, /^\d{4}$/);
+        assert.match(device, /^ch_device=[\w-]{40,}; Path=\/; HttpOnly; Secure; SameSite=Strict/);
+        const asPhone = { ...ts, Cookie: device.split(';')[0] };
+        assert.equal((await t.call('/api/summary', { headers: ts })).status, 401);
+        assert.equal((await fetch(t.base + '/api/summary', { headers: asPhone })).status, 401);
         assert.equal((await t.call('/api/summary', { headers: { 'Tailscale-User-Login': 'intruso@example.com' } })).status, 401);
-        const state = await t.call('/api/auth/state', { headers: { 'Tailscale-User-Login': 'owner@example.com' } });
-        assert.equal(state.body.signedIn, true);
-        assert.equal(state.body.provider, 'tailscale');
-        assert.equal((await t.call('/api/summary', { headers: { 'Tailscale-User-Login': 'owner@example.com' } })).status, 200);
+        // Gabriel aprueba desde su sesión local: el código equivocado no sirve
+        const list = (await t.call('/api/security', { headers: { Cookie: local } })).body.devices;
+        const row = list.find(d => !d.approved);
+        const approve = code => t.call('/api/security', { method: 'POST', headers: { Cookie: local }, body: { approve: row.id, code, confirmed: true } });
+        assert.equal((await approve(pending.pending.code === '0000' ? '1111' : '0000')).status, 400);
+        assert.equal((await approve(pending.pending.code)).status, 200);
+        const state = await (await fetch(t.base + '/api/auth/state', { headers: asPhone })).json();
+        assert.equal(state.signedIn, true);
+        assert.equal(state.provider, 'tailscale');
+        assert.equal((await fetch(t.base + '/api/summary', { headers: asPhone })).status, 200);
+        // la cookie de Gabriel no sirve con la cabecera de otra cuenta
+        assert.equal((await fetch(t.base + '/api/summary', { headers: { ...asPhone, 'Tailscale-User-Login': 'intruso@example.com' } })).status, 401);
+    } finally { t.close(); }
+});
+
+test('Host desconocido, otra web, Origin null y rutas raras no pasan', async () => {
+    const t = await boot();
+    try {
+        await t.call('/api/auth/setup', { method: 'POST', body: { user: 'h', password: 'una-clave-larga' } });
+        const raw = (path, headers = {}, method = 'GET', body) => new Promise((resolve, reject) => {
+            const req = request({ host: '127.0.0.1', port: new URL(t.base).port, path, method, headers: { Cookie: t.cookie(), ...headers } }, res => { res.resume(); resolve(res); });
+            req.on('error', reject); req.end(body);
+        });
+        assert.equal((await raw('/api/summary', { Host: 'evil.example' })).statusCode, 421);
+        assert.equal((await raw('/', { Host: 'evil.example:4300' })).statusCode, 421);
+        assert.equal((await raw('/api/summary')).statusCode, 200);
+        assert.equal((await raw('/api/summary', { 'Sec-Fetch-Site': 'cross-site' })).statusCode, 403);
+        assert.equal((await raw('/api/summary', { 'Sec-Fetch-Site': 'same-origin' })).statusCode, 200);
+        const json = { 'Content-Type': 'application/json' };
+        assert.equal((await raw('/api/expenses', { ...json, Origin: 'null' }, 'POST', '{"amount":1}')).statusCode, 403);
+        assert.equal((await raw('/api/expenses', { 'Content-Type': 'text/plain; x=application/json' }, 'POST', '{"amount":1}')).statusCode, 403);
+        assert.equal((await raw('/api/assistant/status?start=1')).statusCode, 200);
+        assert.notEqual((await raw('/..%5c..%5cpackage.json')).statusCode, 500);
+        assert.notEqual((await raw('/%E0%A4%A')).statusCode, 500);
     } finally { t.close(); }
 });
 
@@ -115,17 +158,36 @@ test('shopping lists delete with JSON protection and agenda events support the f
     } finally { t.close(); }
 });
 
-test('Gmail sync: AI-read receipts wait as drafts, the same email is read once, the app password is stored sealed', async () => {
-    const mails = [{ msgId: '<1@x>', message: { subject: 'Gracias por tu compra', from: [{ name: 'Super 99', address: 'facturas@super99.com' }], date: '2026-11-20', text: 'Total: 42.10', attachments: [] } }];
-    const t = await boot({ mails });
+test('Gmail con IMAP simulado crea un solo borrador, omite avisos y cifra la contraseña', async () => {
+    const downloaded = [];
+    const createClient = () => Object.assign(new EventEmitter(), {
+        async connect() {}, async logout() {}, async list() { return []; },
+        async getMailboxLock() { return { release() {} }; },
+        async search() { return [1, 2]; },
+        async *fetch() {
+            yield { uid: 1, envelope: { subject: 'Gracias por tu compra', messageId: '<1@x>' } };
+            yield { uid: 2, envelope: { subject: 'Tu pedido en camino', messageId: '<2@x>' } };
+        },
+        async fetchOne(uid) {
+            downloaded.push(uid);
+            return { source: Buffer.from('From: Super 99 <tienda@example.test>\r\nSubject: Gracias por tu compra\r\n\r\nTotal: 42.10') };
+        },
+    });
+    const t = await boot({ gmail: {
+        testGmail: cfg => testGmail(cfg, createClient),
+        fetchReceiptEmails: (cfg, opts) => fetchReceiptEmails(cfg, { ...opts, createClient }),
+    } });
     try {
         await t.call('/api/auth/setup', { method: 'POST', body: { user: 'h', password: 'una-clave-larga' } });
         assert.equal((await t.call('/api/gmail', { method: 'POST', body: { user: 'yo@gmail.com', appPassword: 'abcd efgh' } })).status, 400);
         assert.equal((await t.call('/api/gmail', { method: 'POST', body: { user: 'yo@gmail.com', appPassword: 'abcd efgh ijkl mnop' } })).status, 200);
         assert.ok(!JSON.stringify(t.store.getSetting('gmail')).includes('abcdefghijklmnop'));
-        await new Promise(r => setTimeout(r, 50));                   // the first sync starts by itself
+        for (let i = 0; i < 100 && !t.store.getSetting('gmail:lastResult'); i++) {
+            await new Promise(r => setTimeout(r, 10));
+        }
         await t.call('/api/gmail/sync', { method: 'POST', body: {} });
         const drafts = (await t.call('/api/drafts')).body;
+        assert.deepEqual(downloaded, ['1']);
         assert.equal(drafts.length, 1);
         assert.equal(drafts[0].amount, 42.1);
         assert.equal(t.asked.length, 1);
@@ -133,6 +195,25 @@ test('Gmail sync: AI-read receipts wait as drafts, the same email is read once, 
         assert.equal(c.body.status, 'confirmed');
         assert.equal((await t.call('/api/summary?month=2026-11')).body.total, 42.1);
     } finally { t.close(); }
+});
+
+test('Gmail cierra IMAP ante un fallo y no propaga la contraseña al registro', async t => {
+    const cfg = { appPassword: 'dato-simulado' };
+    const log = t.mock.method(console, 'error', () => {});
+    const createClient = () => Object.assign(new EventEmitter(), {
+        async connect() {
+            const error = new Error('Fallo ' + cfg.appPassword);
+            this.emit('error', error);
+            throw error;
+        },
+        close() { this.closed = true; },
+    });
+    for (const run of [client => testGmail(cfg, client), client => fetchReceiptEmails(cfg, { createClient: client })]) {
+        const client = createClient();
+        await assert.rejects(run(() => client), { message: 'No se pudo completar la conexión con Gmail. Inténtalo de nuevo.' });
+        assert.ok(client.closed);
+    }
+    assert.equal(log.mock.callCount(), 0);
 });
 
 test('assistant confirmations create expenses and complete only pending tasks', async () => {
@@ -191,6 +272,25 @@ test('iPhone shortcuts: a device key records Wallet payments; a revoked or fake 
     } finally { t.close(); }
 });
 
+test('Siri y Wallet comparten el límite horario de la llave y responden 429', async () => {
+    const t = await boot();
+    try {
+        await t.call('/api/auth/setup', { method: 'POST', body: { user: 'h', password: 'una-clave-larga' } });
+        const device = (await t.call('/api/atajos/devices', { method: 'POST', body: { name: 'Prueba' } })).body;
+        const send = (route, body) => t.call('/api/ingest/' + route, {
+            method: 'POST', body, headers: { Authorization: 'Bearer ' + device.token },
+        });
+        for (let amount = 1; amount <= 30; amount++) {
+            const result = await send('wallet', { amount, profile: 'member' });
+            assert.equal(result.status, 200);
+            assert.equal(t.store.getExpense(result.body.id).created_by, 'owner');
+        }
+        assert.equal((await send('dictado', { text: 'Anota un gasto' })).status, 429);
+        assert.equal((await send('wallet', { amount: 31 })).status, 429);
+        assert.equal(t.store.expenses().length, 30);
+    } finally { t.close(); }
+});
+
 test('the reviewed chat card saves edited expenses for the speaker, never for a person sent by the browser', async () => {
     const t=await boot();
     try {
@@ -205,4 +305,36 @@ test('the reviewed chat card saves edited expenses for the speaker, never for a 
         assert.notEqual((await t.call('/api/assistant/actions/confirm',{method:'POST',body:{type:'create_expenses',items:[{date:'2026-12-12',amount:0,vendor:'X'}]}})).status,200);
         assert.notEqual((await t.call('/api/assistant/actions/confirm',{method:'POST',body:{type:'create_expenses',items:[]}})).status,200);
     } finally { t.close(); }
+});
+
+test('los archivos de la página no salen de dist y el HTML lleva CSP', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const root = mkdtempSync(join(tmpdir(), 'casita-static-'));
+    const dist = join(root, 'dist');
+    mkdirSync(dist); mkdirSync(join(root, 'dist-old'));
+    writeFileSync(join(dist, 'index.html'), '<!doctype html><p>app</p>');
+    writeFileSync(join(dist, '.secreto'), 'no');
+    writeFileSync(join(root, 'dist-old', 'filtrado.txt'), 'no');
+    writeFileSync(join(root, 'privado.txt'), 'no');
+    const store = openStore(':memory:');
+    const app = createApp({ store, ai: { name: 'x' }, gmail: {}, pdfText: async () => '', env: {}, staticDir: dist, log: { error() {} } });
+    const srv = createServer((req, res) => app.handle(req, res));
+    await new Promise(r => srv.listen(0, '127.0.0.1', r));
+    const port = srv.address().port;
+    const get = path => new Promise((resolve, reject) => {
+        const req = request({ host: '127.0.0.1', port, path }, res => { let body = ''; res.on('data', c => { body += c; }); res.on('end', () => resolve({ status: res.statusCode, csp: res.headers['content-security-policy'], body })); });
+        req.on('error', reject); req.end();
+    });
+    try {
+        const home = await get('/');
+        assert.equal(home.status, 200);
+        assert.match(home.csp, /default-src 'self'/);
+        for (const path of ['/..%5cprivado.txt', '/..%5cdist-old%5cfiltrado.txt', '/.secreto', '/%2e%2e/privado.txt', '/%E0%A4%A']) {
+            const r = await get(path);
+            assert.equal(r.status, 200, path);
+            assert.match(r.body, /<p>app<\/p>/, path);   // cae en index.html, nunca en el archivo pedido
+        }
+    } finally { srv.close(); store.db.close(); rmSync(root, { recursive: true, force: true }); }
 });

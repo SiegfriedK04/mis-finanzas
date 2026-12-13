@@ -18,7 +18,6 @@
         { group: 'Inteligencia artificial', items: [
             { name: 'Groq', what: 'Asistente rápido y búsqueda web (plan gratis)', url: 'https://console.groq.com/keys', usage: 'https://console.groq.com/settings/limits', key: 'groq' },
             { name: 'OpenRouter', what: 'Respaldo del asistente rápido (modelos :free)', url: 'https://openrouter.ai/settings/keys', usage: 'https://openrouter.ai/activity', key: 'openrouter' },
-            { name: 'Cerebras', what: 'Asistente rápido (prueba de 30 días)', url: 'https://cloud.cerebras.ai', key: 'cerebras' },
         ] },
         { group: 'Música y hogar', items: [
             { name: 'Spotify for Developers', what: 'App de Casita, dirección de retorno y usuarios permitidos (User Management)', url: 'https://developer.spotify.com/dashboard', key: 'spotify' },
@@ -38,7 +37,7 @@
             api('/api/settings').then(s => !!s?.gmail?.connected).catch(() => undefined),
         ]);
         linked = {
-            groq: keys.groq?.configured, openrouter: keys.openrouter?.configured, cerebras: keys.cerebras?.configured,
+            groq: keys.groq?.configured, openrouter: keys.openrouter?.configured,
             spotify: spotify ? spotify.configured !== false : undefined,
             alexa: alexa?.connected,
             gmail,
