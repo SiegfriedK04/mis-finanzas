@@ -4,6 +4,20 @@
 
 ### Agregado
 
+- Dos perfiles (Gabriel y Stephany) por Tailscale, con eventos, tareas e historial del asistente privados filtrados en SQLite, y vistas que cada perfil puede ocultar (#30).
+- Asistente enrutado: IA local con Ollama, modo Profundo con Codex y modelos rápidos (Groq, OpenRouter, Cerebras) sin datos de la casa; respuestas con viñetas y fuentes web para precios y viajes (#31).
+- Actualización en vivo: un cambio hecho desde Siri, otro teléfono o la PC aparece en todas las pantallas abiertas.
+- Atajos de iPhone para Siri y Wallet, con una llave por equipo.
+- Sección Entretenimiento con Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent y Jellyfin, instalador `npm run entretenimiento` y pedidos con aprobación (#32).
+- Spotify por perfil: canciones y listas en una sola búsqueda, pantalla de canción con letra sincronizada y aparatos compartidos entre cuentas (#32, #34).
+- Alexa con la cuenta de Amazon: ficha de la Echo Dot con música, volumen, mensajes, no molestar, alarmas y rutinas (#34).
+- Puerta de seguridad de descargas con Defender, cuarentena, carpeta sin ejecución y qBittorrent con usuario limitado (#33).
+- Sección Administrador con servicios, cuentas vinculadas, respaldos, seguridad y espacio en disco.
+- Avisos Web Push por perfil y por tema, apagados por defecto, y vigilancia cada 5 minutos de disco, servicios, pagos, agenda y cuota de Codex (#35).
+- Recordatorios del hogar en la Agenda y resumen de la mañana en la Echo, personalizables por perfil (#36).
+- Respaldos diarios verificados con copia cifrada en otra carpeta y `npm run restaurar` (#37).
+- Botones Confirmar y Cancelar en las órdenes del asistente (#38).
+- Diagrama de arquitectura final nuevo (el anterior queda como original), modelo de datos y specs actualizados (#39).
 - Inicio automático de Ollama, consultas locales de vencimientos, dictado por voz y acciones confirmables para registrar gastos, completar tareas, pagar compromisos y controlar dispositivos compatibles.
 - Presupuesto rediseñado como balance mensual familiar, con distribución visual y filtros por persona, mes, categoría y tipo de movimiento; se retiró la edición de límites por categoría de la experiencia principal.
 
@@ -41,6 +55,10 @@
 
 ### Corregido
 
+- Las exclusiones de descargas rechazaban películas con palabras como «One» o «Run» en el título.
+- Inicio de sesión con qBittorrent 5 (cookie y respuesta nuevas) y clave de Jellyfin 12.4.
+- Modelo gratuito retirado de OpenRouter.
+- Al activar los avisos por primera vez se perdía la suscripción del teléfono.
 - Los depósitos bisemanales eliminados se excluyen del total previsto y no vuelven a crearse automáticamente.
 - Fuentes habituales anteriores quedan visibles y pueden desactivarse desde Ingresos.
 - Colores semánticos en Agenda: ingresos verdes, pagos pendientes amarillos, eventos azules y elementos importantes o vencidos rojos.

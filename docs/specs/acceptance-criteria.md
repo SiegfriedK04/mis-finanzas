@@ -109,6 +109,51 @@
 - Una meta activa utiliza su reserva manual o la sugerencia calculada según el faltante y la fecha límite.
 - El disponible ajustado resta gastos proyectados y reservas de metas al ingreso esperado.
 
+## AC-16 - Perfiles y privacidad
+
+- Gabriel y Stephany entran con su propia cuenta de Tailscale; una cuenta desconocida o un equipo bloqueado recibe 401.
+- Un evento o tarea marcado «Solo para mí» no aparece en la agenda, el asistente ni el resumen del otro perfil.
+- El historial del asistente y sus resúmenes de un perfil nunca se devuelven al otro.
+- Las rutas de administración (servicios, respaldos, seguridad, llaves de IA, disco) responden 403 a Stephany.
+
+## AC-17 - Asistente enrutado
+
+- Una pregunta sobre datos de la casa se responde con la ruta local; una general puede usar la ruta rápida.
+- La ruta rápida nunca recibe montos, nombres de personas ni datos de la app.
+- Una respuesta sobre precios o viajes termina con «Fuentes:» y de 2 a 4 enlaces https; si la búsqueda falla, aclara que son estimados.
+- Una orden con efecto muestra botones Confirmar y Cancelar; nada cambia hasta confirmar.
+
+## AC-18 - Entretenimiento, Spotify y Alexa
+
+- Cada servicio multimedia muestra si está instalado, responde y está conectado; sin configurar, la pantalla dice qué falta.
+- Buscar «Freya Skye Crushed» devuelve canciones y listas en la misma lista; las listas llevan la etiqueta «Playlist».
+- «Poner» ofrece los aparatos propios, los de una cuenta compartida, la TV LG y la Echo.
+- La sesión de Amazon y la de Spotify se guardan cifradas y no aparecen en ninguna respuesta.
+
+## AC-19 - Puerta de seguridad de descargas
+
+- Un torrent sin video, con un video de menos de 50 MB o con un programa o script se borra con sus archivos.
+- Los archivos que no son video ni subtítulo quedan con prioridad 0 antes de reanudar la descarga.
+- Una descarga completa solo se importa si el contenido real es video o subtítulo y Defender no encuentra amenazas.
+- Si Defender no responde, la descarga queda «en revisión» y no se importa.
+- Títulos como «Ready.Player.One.2018.mkv» o «Chicken.Run.2000.mkv» se aceptan.
+- Con menos de 15 GB libres, la puerta no reanuda descargas y detiene las que estaban bajando.
+
+## AC-20 - Avisos, vigilancia y respaldos
+
+- Un perfil sin avisos activados no recibe ninguno; con avisos activos, solo de los temas elegidos y fuera del horario de silencio.
+- La misma etiqueta de aviso no se envía dos veces dentro de su ventana.
+- Un servicio que falla en dos revisiones seguidas genera un aviso «no responde» y, al volver, uno «volvió».
+- Con menos de 30 GB libres llega el aviso de disco al administrador.
+- Con una carpeta externa elegida, cada respaldo se copia cifrado, la copia no es legible sin `APP_SECRET` y `--descifrar` la recupera.
+
+## AC-21 - Recordatorios y resumen de la mañana
+
+- Un recordatorio «solo mío» no aparece para el otro perfil ni puede borrarlo.
+- «Hecho» en un recordatorio atrasado calcula la siguiente fecha desde hoy; 31 de enero + 1 mes = último día de febrero.
+- El resumen incluye solo las secciones elegidas, no dice montos salvo que se active y no menciona eventos privados de otro perfil.
+- El resumen se dice una sola vez por día, a la hora elegida, en la Echo elegida, en partes de hasta 240 caracteres.
+
 ## Criterio de salida
 
 Un cambio puede integrarse cuando `npm test` y `npm run build` terminan correctamente y el PR explica el impacto y las verificaciones realizadas.
