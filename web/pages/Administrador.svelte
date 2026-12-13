@@ -45,6 +45,10 @@
         };
     }
     $effect(() => { if (session.admin) loadAccounts(); });
+    // espacio en disco y servicios: lo mide la vigilancia de cada 5 minutos
+    let monitor = $state(null);
+    const gb = b => Math.floor(b / 1024 ** 3) + ' GB';
+    $effect(() => { if (session.admin) api('/api/monitor/status').then(v => { monitor = v; }).catch(() => { monitor = null; }); });
 
     const shortcuts = [
         ['equipo-ai', 'Equipo AI', Users],
@@ -55,6 +59,7 @@
     const commands = [
         ['npm run entretenimiento -- --revisar', 'Comprueba la instalación y las conexiones de los servicios.'],
         ['npm run entretenimiento:ajustar', 'Ajusta los servicios locales de Windows. Requiere permisos de administrador.'],
+        ['npm run entretenimiento:recuperacion', 'Hace que Windows reinicie solo un servicio que se cae. Una vez, como administrador.'],
         ['npm run secreto', 'Guarda o cambia una clave con entrada oculta.'],
         ['npm run restaurar', 'Restaura una copia de seguridad con Casita cerrada.'],
         ['npm run capturas', 'Revisa las pantallas a 390 px en los temas claro y oscuro.'],
@@ -75,7 +80,13 @@
         } catch { toast('No se pudo copiar. Selecciona el comando y cópialo manualmente.', true); }
     }
 
-    let backup = $state(null), backupBusy = $state(false), backupError = $state('');
+    let backup = $state(null), backupBusy = $state(false), backupError = $state(''), mirrorDir = $state(''), mirrorEditing = $state(false);
+    async function setMirror(dir) {
+        backupBusy = true; backupError = '';
+        try { backup = await post('/api/backups/mirror', { dir }); mirrorEditing = false; toast(dir ? 'Copia cifrada guardada en la otra carpeta' : 'Copia externa desactivada'); }
+        catch (err) { backupError = err.message; }
+        finally { backupBusy = false; }
+    }
     let now = $state(Date.now());
     const zone = { timeZone: 'America/Panama' };
     const backupDay = new Intl.DateTimeFormat('es-PA', { ...zone, dateStyle: 'medium' });
@@ -115,6 +126,14 @@
 {#if session.admin}
     <Head title="Administrador" eyebrow={session.user} />
     <div class="admin">
+        {#if monitor?.disk && monitor.disk.free !== undefined}
+            <section class="panel disk" class:low={monitor.disk.low} class:stop={monitor.disk.stopped}>
+                <header><h2 class="grow">Espacio en disco</h2><span class="chip">{monitor.disk.drive.slice(0, 2)}</span></header>
+                <div class="bar" role="meter" aria-valuemin="0" aria-valuemax={monitor.disk.total} aria-valuenow={monitor.disk.total - monitor.disk.free} aria-label="Disco usado"><i style:width={Math.round((1 - monitor.disk.free / monitor.disk.total) * 100) + '%'}></i></div>
+                <p><b>{gb(monitor.disk.free)} libres</b> <span class="muted">de {gb(monitor.disk.total)}</span></p>
+                <p class="small {monitor.disk.low ? 'warnline' : 'muted'}">{monitor.disk.stopped ? 'Descargas nuevas en pausa hasta liberar espacio (menos de 15 GB).' : monitor.disk.low ? 'Queda poco: con menos de 15 GB se pausan las descargas.' : 'Aviso con menos de 30 GB; con menos de 15 GB se pausan las descargas.'}</p>
+            </section>
+        {/if}
         <section class="panel">
             <header>
                 <h2 class="grow">Servicios de Entretenimiento</h2>
@@ -173,6 +192,26 @@
                 </button>
             </div>
             <p class="small muted">Se respaldan solos cada día a las 3:00 a. m. Para restaurar, ejecuta <code>npm run restaurar</code> con la app apagada.</p>
+            {#if backup}
+                <div class="tile mirror">
+                    <strong>Copia en otra carpeta</strong>
+                    {#if backup.mirror && !mirrorEditing}
+                        <p class="small"><code>{backup.mirror.dir}</code></p>
+                        <p class="muted small">{backup.mirror.count} {backup.mirror.count === 1 ? 'copia cifrada' : 'copias cifradas'}{backup.mirror.last ? ' · la más reciente: ' + backup.mirror.last.replace('.db.cifrado', '') : ''}</p>
+                        {#if backup.mirror.failed}<p class="warnline">{backup.mirror.failed.error}</p>{/if}
+                        <div class="row"><button class="btn" disabled={backupBusy} onclick={() => { mirrorDir = backup.mirror.dir; mirrorEditing = true; }}>Cambiar carpeta</button><button class="btn ghost" disabled={backupBusy} onclick={() => setMirror(null)}>Desactivar</button></div>
+                    {:else}
+                        <p class="muted small">Si el disco de esta PC falla, los respaldos de <code>data\respaldos</code> se pierden con él. Guarda además una copia en OneDrive o en otro disco. Se cifra con la clave de la app antes de salir de Casita: OneDrive solo ve un archivo ilegible.</p>
+                        <form class="row" onsubmit={e => { e.preventDefault(); setMirror(mirrorDir.trim()); }}>
+                            <input class="grow" bind:value={mirrorDir} placeholder={backup.suggested || 'D:\\Respaldos\\Casita'} aria-label="Carpeta para la copia cifrada" />
+                            {#if backup.suggested && !mirrorDir}<button type="button" class="btn ghost" onclick={() => mirrorDir = backup.suggested}>Usar OneDrive</button>{/if}
+                            <button class="btn primary" disabled={backupBusy || !mirrorDir.trim()}>Guardar</button>
+                            {#if mirrorEditing}<button type="button" class="btn ghost" onclick={() => mirrorEditing = false}>Cancelar</button>{/if}
+                        </form>
+                    {/if}
+                    <p class="muted small">Para recuperar una copia cifrada: <code>npm run restaurar -- --descifrar "ruta\casita-….db.cifrado"</code>. Necesita la misma <code>APP_SECRET</code>: guárdala también en tu gestor de contraseñas.</p>
+                </div>
+            {/if}
         </section>
 
         <section class="panel">
@@ -222,6 +261,13 @@
 {/if}
 
 <style>
+    .disk { display: grid; gap: 8px; }
+    .disk p { margin: 0; }
+    .disk .bar { height: 10px; border-radius: 999px; background: var(--soft, #8882); overflow: hidden; }
+    .disk .bar i { display: block; height: 100%; background: var(--accent); }
+    .disk.low .bar i { background: #ff9500; }
+    .disk.stop .bar i { background: #ff3b30; }
+    .mirror { display:grid; gap:8px; margin-top:12px; } .mirror form input { min-width:0; flex-basis:240px; }
     .admin { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); overflow-wrap: anywhere; }
     .services { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 12px; }
     article { display: flex; flex-direction: column; gap: 6px; }

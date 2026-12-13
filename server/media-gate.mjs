@@ -7,7 +7,9 @@ const stopped = t => /^(stopped|paused)/i.test(t.state);
 const key = 'media:gate';
 const waiting = 'en revisión';
 
-export function createMediaGate({ media, guard, store, now = Date.now }) {
+// spaceOk: false cuando queda poco disco; onEvent avisa al importar o rechazar (para las notificaciones).
+export const lowSpace = 'Pausada: queda poco espacio en el disco (menos de 15 GB)';
+export function createMediaGate({ media, guard, store, now = Date.now, spaceOk = () => true, onEvent = () => {} }) {
     const qb = media.qbittorrent;
     const records = store.getSetting(key, {});
     let running, timer, libraryTimer, auditing, warning = '', libraryWarning = '';
@@ -20,6 +22,9 @@ export function createMediaGate({ media, guard, store, now = Date.now }) {
         const next = { ...item, date: new Date(now()).toISOString() };
         store.setSetting(key, { ...records, [t.hash]: next });
         records[t.hash] = next;
+        if (['importado', 'rechazado'].includes(state) && old?.state !== state && !extra.deleting) {
+            try { onEvent({ state, title: t.name, reason, category: t.category }); } catch { /* un aviso fallido no frena la puerta */ }
+        }
     }
 
     async function reject(t, reason) {
@@ -91,6 +96,7 @@ export function createMediaGate({ media, guard, store, now = Date.now }) {
             return save(t, waiting, 'Los archivos no pertenecen a la ruta del torrent');
         }
         if (!complete) {
+            if (!spaceOk()) return save(t, waiting, lowSpace);
             await qb.resume(hash);
             return save(t, waiting, 'Descargando archivos permitidos', { selected: true });
         }
@@ -119,6 +125,10 @@ export function createMediaGate({ media, guard, store, now = Date.now }) {
                 const arr = item.category === 'series' ? media.sonarr : media.radarr;
                 confirm({ ...item, name: item.title, added_on: item.added }, await arr.command(item.command));
             } catch { warning = 'No se pudo confirmar una importación.'; }
+        }
+        // con poco disco se detienen también las que ya bajaban; al liberar espacio se reanudan solas
+        if (!spaceOk()) for (const t of all.filter(x => managed(x) && x.progress < 1 && !stopped(x) && records[x.hash]?.selected)) {
+            try { await qb.pause(t.hash); save(t, waiting, lowSpace); } catch { /* se reintenta en el siguiente ciclo */ }
         }
         for (const t of all.filter(managed)) {
             try { await processTorrent(t, all); }

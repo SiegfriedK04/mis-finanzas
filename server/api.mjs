@@ -93,7 +93,8 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
     '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const thisMonth = () => new Date().toLocaleDateString('en-CA').slice(0, 7);
 
-export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTeam = null, devices = null, media = null, guard = null, spotify = null, backups = null, alexa = null, gmail, pdfText, env = {}, staticDir = null, log = console }) {
+export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTeam = null, devices = null, media = null, guard = null, spotify = null, backups = null, alexa = null, gmail, pdfText, env = {}, staticDir = null, log = console,
+    notifier = null, reminders = null, briefing = null, monitors = null }) {
     let backupPending = null;
     const secure = env.COOKIE_SECURE === '1' || env.COOKIE_SECURE === 'true';
     // the address people open it at when a proxy in front rewrites Host: "https://finanzas.example"
@@ -441,7 +442,21 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
             if(p==='/api/profile'&&m==='PATCH')return send(res,200,home.save(actor,await readJson(req,90000)));
             if(p==='/api/security'&&m==='GET')return send(res,200,home.security(actor));
             if(p==='/api/security'&&m==='POST')return who.admin?send(res,200,home.manage(actor,await readJson(req))):forbidden();
-            if ((p === '/api/backups/status' && m === 'GET') || (p === '/api/backups/run' && m === 'POST')) {
+            if (p === '/api/backups/mirror' && m === 'POST') {
+                if (!who.admin) return forbidden();
+                const b = await readJson(req, 2000), dir = b.dir == null || b.dir === '' ? null : String(b.dir).trim();
+                if (dir !== null) {
+                    // ruta absoluta de Windows, fuera de la carpeta de datos (si no, no protege de nada)
+                    if (!win32.isAbsolute(dir) || dir.length > 240 || /[<>|"?*]/.test(dir.slice(2))) return send(res, 400, { error: 'Escribe una ruta completa, por ejemplo C:\\Users\\…\\OneDrive\\Casita\\Respaldos.' });
+                    const data = win32.resolve(env.DATA_DIR || 'data').toLowerCase();
+                    if (win32.resolve(dir).toLowerCase().startsWith(data)) return send(res, 400, { error: 'Elige una carpeta fuera de la carpeta de datos de Casita.' });
+                    if (!env.APP_SECRET) return send(res, 400, { error: 'Falta APP_SECRET: sin ella la copia no se puede cifrar.' });
+                }
+                store.setSetting('backups:mirror', dir ? win32.resolve(dir) : null);
+                home.audit(actor.id, dir ? 'Copia externa de respaldos activada' : 'Copia externa de respaldos desactivada');
+                if (dir && backups) { backupPending ??= Promise.resolve(backups.run()).finally(() => { backupPending = null; }); await backupPending; }
+            }
+            if ((p === '/api/backups/status' && m === 'GET') || (p === '/api/backups/run' && m === 'POST') || (p === '/api/backups/mirror' && m === 'POST')) {
                 if (!who.admin) return forbidden();
                 if (!backups) return send(res, 503, { error: 'El servicio de respaldos no está disponible.' });
                 try {
@@ -449,8 +464,9 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
                         backupPending ??= Promise.resolve(backups.run()).finally(() => { backupPending = null; });
                         await backupPending;
                     }
-                    const { last, count, failed, dir } = backups.status();
-                    return send(res, 200, { last, count, failed, dir: win32.basename(dir) });
+                    const { last, count, failed, dir, mirror } = backups.status();
+                    const suggested = env.OneDrive ? win32.join(env.OneDrive, 'Casita', 'Respaldos') : null;
+                    return send(res, 200, { last, count, failed, dir: win32.basename(dir), mirror, suggested });
                 } catch {
                     return send(res, 500, { error: 'No se pudo completar la operación de respaldo.' });
                 }
@@ -512,6 +528,47 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
             /* -- Entretenimiento: Sonarr, Radarr, qBittorrent, Jellyfin y Bazarr en esta PC, y Spotify por perfil -- */
             if(p.startsWith('/api/media/')||p.startsWith('/api/spotify/'))return await entertainment(req,res,url,p,m,actor,who);
             if (p.startsWith('/api/alexa/')) return await alexaRoutes(req, res, url, p, m, who);
+            /* -- Avisos al iPhone, recordatorios del hogar y resumen de la mañana: todo por perfil -- */
+            if (p.startsWith('/api/notify/') || p.startsWith('/api/reminders') || p.startsWith('/api/briefing') || p === '/api/monitor/status') {
+                try {
+                    const profile = actor.id, today = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+                    if (p === '/api/monitor/status' && m === 'GET') return who.admin && monitors ? send(res, 200, monitors.status()) : forbidden();
+                    if (p.startsWith('/api/notify/')) {
+                        if (!notifier) return send(res, 503, { error: 'Los avisos no están disponibles.' });
+                        if (p === '/api/notify/state' && m === 'GET') return send(res, 200, notifier.view(profile));
+                        if (p === '/api/notify/prefs' && m === 'POST') return send(res, 200, notifier.setPrefs(profile, await readJson(req, 4000)));
+                        if (p === '/api/notify/subscribe' && m === 'POST') {
+                            const b = await readJson(req, 4000);
+                            const label = /iPhone/.test(req.headers['user-agent'] || '') ? 'iPhone' : /iPad/.test(req.headers['user-agent'] || '') ? 'iPad' : /Windows/.test(req.headers['user-agent'] || '') ? 'PC' : 'Equipo';
+                            return send(res, 200, notifier.subscribe(profile, b.subscription, label));
+                        }
+                        if (p === '/api/notify/unsubscribe' && m === 'POST') return send(res, 200, notifier.unsubscribe(profile, String((await readJson(req, 1000)).id || '')));
+                        if (p === '/api/notify/test' && m === 'POST') return send(res, 200, await notifier.test(profile));
+                    }
+                    if (p.startsWith('/api/reminders')) {
+                        if (!reminders) return send(res, 503, { error: 'Los recordatorios no están disponibles.' });
+                        const id = p.match(/^\/api\/reminders\/(\d+)(?:\/(done))?$/);
+                        if (p === '/api/reminders' && m === 'GET') return send(res, 200, { items: reminders.list(profile), suggestions: reminders.suggestions(), today });
+                        if (p === '/api/reminders' && m === 'POST') return send(res, 200, reminders.create(profile, await readJson(req, 4000)));
+                        if (id && id[2] && m === 'POST') return send(res, 200, reminders.done(profile, id[1], today));
+                        if (id && !id[2] && m === 'PATCH') return send(res, 200, reminders.update(profile, id[1], await readJson(req, 4000)));
+                        if (id && !id[2] && m === 'DELETE') { reminders.remove(profile, id[1]); return send(res, 200, { ok: true }); }
+                    }
+                    if (p.startsWith('/api/briefing')) {
+                        if (!briefing) return send(res, 503, { error: 'El resumen no está disponible.' });
+                        if (p === '/api/briefing' && m === 'GET') return send(res, 200, { settings: briefing.settings(profile), sections: briefing.sections });
+                        if (p === '/api/briefing' && m === 'POST') return send(res, 200, { settings: briefing.save(profile, await readJson(req, 4000)), sections: briefing.sections });
+                        if (p === '/api/briefing/preview' && m === 'GET') return send(res, 200, { text: await briefing.compose(profile) });
+                        if (p === '/api/briefing/speak' && m === 'POST') return send(res, 200, { text: await briefing.speak(profile) });
+                    }
+                    return send(res, 404, { error: 'Esa dirección no existe en Casita Hub.' });
+                } catch (error) {
+                    if (error.code === 413 || error.code === 400) throw error;
+                    // los mensajes propios ya están en español; los de librerías no se muestran
+                    const mine = /^[A-ZÁÉÍÓÚÑ¿][^\n]{3,160}$/.test(error.message || '') && !/fetch|ECONN|status code|undefined|null/i.test(error.message);
+                    return send(res, 400, { error: mine ? error.message : 'No se pudo completar la acción.' });
+                }
+            }
             if (p==='/api/ai/keys'){
                 if(!who.admin||!aiProviders.keys)return forbidden();
                 if(m==='GET')return send(res,200,aiProviders.keys.status());

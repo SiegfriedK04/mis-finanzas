@@ -2,10 +2,11 @@
     import Perfiles from "../components/Perfiles.svelte";
     import AjustesIA from "../components/AjustesIA.svelte";
     import AtajosIphone from "../components/AtajosIphone.svelte";
+    import AjustesAvisos from "../components/AjustesAvisos.svelte";
     import { session, api, post, del, toast, changed } from '../lib/api.svelte.js';
     import { ago } from '../lib/fmt.js';
     import { appearance, applyAppearance, resetAppearance, isHex } from '../lib/appearance.svelte.js';
-    import { Sun, Moon, RotateCcw, UserRound, Palette, KeyRound, Smartphone, Mail } from '@lucide/svelte';
+    import { Sun, Moon, RotateCcw, UserRound, Palette, KeyRound, Smartphone, Mail, Bell } from '@lucide/svelte';
     import Head from '../components/Head.svelte';
 
     let s = $state(null), ai = $state(null), g = $state({ user: '', appPassword: '' }), pw = $state({ current: '', password: '', password2: '' }), busy = $state('');
@@ -52,6 +53,7 @@
     // índice de la página: salta a cada grupo sin cambiar la dirección (la dirección elige la sección)
     const groups = $derived([
         { id: 'aj-perfil', label: 'Perfil y hogar', icon: UserRound },
+        { id: 'aj-avisos', label: 'Avisos y resumen', icon: Bell },
         { id: 'aj-apariencia', label: 'Apariencia', icon: Palette },
         { id: 'aj-ia', label: 'Modelos de IA', icon: KeyRound },
         { id: 'aj-iphone', label: 'iPhone y Atajos', icon: Smartphone },
@@ -69,6 +71,7 @@
 </nav>
 <div class="stack">
 <div class="group" id="aj-perfil"><Perfiles/></div>
+<div class="group" id="aj-avisos"><AjustesAvisos/></div>
 <div class="group" id="aj-apariencia">
 <section class="panel appearance">
     <header><div class="grow"><h2>Apariencia</h2><p class="muted small">Elige el tema y adapta los colores principales de toda la aplicación.</p></div><button class="btn ghost sm" onclick={restore}><RotateCcw size={15} />Restaurar</button></header>

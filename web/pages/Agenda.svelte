@@ -3,6 +3,7 @@
     import { thisMonth, monthName, today, day, money } from '../lib/fmt.js';
     import Head from '../components/Head.svelte';
     import MonthPicker from '../components/MonthPicker.svelte';
+    import RecordatoriosHogar from '../components/RecordatoriosHogar.svelte';
     import { CalendarPlus, Pencil, X, Clock3, Trash2 } from '@lucide/svelte';
 
     let month = $state(thisMonth()), data = $state(null), selectedDay = $state(null), form = $state(null), busy = $state(false);
@@ -79,6 +80,8 @@
         {/each}
     </div>
 </section>
+
+<RecordatoriosHogar />
 
 {#if selectedDay && !form}
     <dialog open><div class="day-detail"><header class="row"><div class="grow"><span class="eyebrow">Agenda del día</span><h2>{day(selectedDay)}</h2></div><button class="close" onclick={()=>selectedDay=null} aria-label="Cerrar"><X size={18}/></button></header>

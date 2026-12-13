@@ -328,7 +328,7 @@ export function createOllamaAssistant({ store, env = {}, fetchImpl = fetch, devi
         }
         if (!order.confirmed) {
             rememberTitle(profile, { service: order.service, item });
-            return `¿Agrego «${display(item)}» y busco la descarga? Responde «confirmo» para continuar.`;
+            return `¿Agrego «${display(item)}» y busco la descarga? Toca Confirmar o responde «confirmo» para continuar.`;
         }
         const prefix = order.service.toUpperCase();
         const rootFolderPath = env[prefix + '_ROOT_FOLDER'], qualityProfileId = Number(env[prefix + '_QUALITY_PROFILE']);
@@ -377,7 +377,9 @@ export function createOllamaAssistant({ store, env = {}, fetchImpl = fetch, devi
             pending.delete(profile);
             return null;
         }
-        const reply = answer => ({ answer, evidence: [], recommendations: [], caveat: null, model: 'Acción local', month });
+        // si la respuesta pide confirmar, el chat muestra botones en vez de obligar a escribir «confirmo»
+        const reply = answer => ({ answer, evidence: [], recommendations: [], caveat: null, model: 'Acción local', month,
+            ...(/«confirmo»/.test(answer) ? { choices: [{ label: 'Confirmar', text: 'confirmo', primary: true }, { label: 'Cancelar', text: 'cancelar' }] } : {}) });
         if (!profile) return reply('Abre tu perfil para usar Entretenimiento.');
         if (!order.service) return reply(order.answer);
         pending.delete(profile);
