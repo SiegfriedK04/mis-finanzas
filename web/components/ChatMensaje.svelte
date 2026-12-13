@@ -2,11 +2,14 @@
     // Un mensaje del asistente: pregunta, respuesta con su ruta, evidencia, recomendaciones y acción por confirmar.
     import { money } from '../lib/fmt.js';
     import { blocks } from '../lib/formato.js';
-    import { chat, execute, catalog, ROUTE_LABELS } from '../lib/chat.svelte.js';
+    import { chat, execute, catalog, ask, ROUTE_LABELS } from '../lib/chat.svelte.js';
     import { Bot, Database, Lightbulb, Lock, Globe, X } from '@lucide/svelte';
     let { message, compact = false } = $props();
     const total = items => Math.round(items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0) * 100) / 100;
     const remove = index => { message.action.items.splice(index, 1); };
+    // los botones solo sirven en la última respuesta: después de elegir, desaparecen
+    const isLast = $derived(chat.messages.at(-1) === message);
+    function choose(choice) { message.chosen = choice.label; ask(choice.text, { month: message.month }); }
 </script>
 
 {#if message.role === 'user'}<article class="bubble user">{message.text}</article>
@@ -31,6 +34,9 @@
         </div>
         {#if message.evidence?.length}<div class="list"><span class="eyebrow">Datos utilizados</span><ul>{#each message.evidence as item}<li><Database size={14} />{item}</li>{/each}</ul></div>{/if}
         {#if message.recommendations?.length}<div class="list"><span class="eyebrow">Recomendaciones</span><ul>{#each message.recommendations as item}<li><Lightbulb size={14} />{item}</li>{/each}</ul></div>{/if}
+        {#if message.choices?.length && !message.chosen && isLast}
+            <div class="choices">{#each message.choices as c (c.text)}<button class="btn {c.primary ? 'primary' : 'ghost'}" disabled={chat.busy} onclick={() => choose(c)}>{c.label}</button>{/each}</div>
+        {:else if message.chosen}<small class="muted chosen">Elegiste: {message.chosen}</small>{/if}
         {#if message.action?.type === 'create_expenses' && !message.executed}
             <div class="draft">
                 {#each message.action.items as item, index}
@@ -60,6 +66,8 @@
 {/if}
 
 <style>
+    .choices { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; } .choices .btn { min-height:42px; min-width:110px; }
+    .chosen { display:block; margin-top:8px; }
     .bubble { max-width:82%; padding:10px 13px; border-radius:15px; overflow-wrap:anywhere; }
     .bubble.user { align-self:flex-end; background:var(--accent-soft); border:1px solid color-mix(in srgb,var(--accent) 25%,transparent); }
     .bubble.error { display:flex; flex-direction:column; color:var(--crit-ink); background:color-mix(in srgb,var(--crit) 8%,var(--surface-2)); }

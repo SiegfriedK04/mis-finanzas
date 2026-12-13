@@ -13,7 +13,7 @@ const invalid = () => {throw Object.assign(Error('Revisa los ajustes del perfil.
 const bool = v => typeof v==='boolean';
 const color = v => typeof v==='string' && /^#[a-f0-9]{6}$/i.test(v);
 const fields = {
-    detailed:bool, hideMoney:bool, notifications:bool, primary:color, secondary:color,
+    detailed:bool, hideMoney:bool, notifications:bool, remindersHidden:bool, primary:color, secondary:color,
     mode:v=>['dark','light'].includes(v), start:v=>sections.includes(v),
     order:v=>Array.isArray(v)&&v.length===cards.length&&cards.every(c=>v.includes(c)),
     hidden:v=>list(v,cards,cards.length-1),

@@ -160,3 +160,31 @@ test('lista, exige confirmación y permite recuperar la base anterior sin borrar
     assert.equal(count(join(options.dir, file)), 1);
     assert.equal(count(join(options.dir, before)), 2);
 });
+
+test('copia externa cifrada: se crea, se poda, no se lee sin la clave y se recupera', async t => {
+    const { mkdtempSync, readdirSync, readFileSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const sqlite = (await import('node:sqlite')).default;
+    const { createBackups, decryptBackup } = await import('../server/backups.mjs');
+    const { bringBack } = await import('../scripts/restaurar.mjs');
+    const base = mkdtempSync(join(tmpdir(), 'espejo-'));
+    t.after(() => rmSync(base, { recursive: true, force: true }));
+    const dbFile = join(base, 'finanzas.db'), dir = join(base, 'respaldos'), mirror = join(base, 'nube');
+    const db = new sqlite.DatabaseSync(dbFile); db.exec("CREATE TABLE gasto(monto REAL); INSERT INTO gasto VALUES (12.5)"); db.close();
+    let at = Date.parse('2026-12-01T08:00:00Z');
+    const b = createBackups({ dbFile, dir, keep: 2, now: () => at, log: { log() {}, error() {} }, secret: 'clave-prueba', mirror: () => mirror });
+    for (let i = 0; i < 3; i++) { await b.run(); at += 86400000; }
+    const copies = readdirSync(mirror);
+    assert.equal(copies.length, 2);
+    assert.ok(copies.every(f => f.endsWith('.db.cifrado')));
+    const raw = readFileSync(join(mirror, copies[0]));
+    assert.ok(!raw.includes(Buffer.from('SQLite format')));
+    assert.throws(() => decryptBackup(raw, 'otra-clave'), /no coincide/);
+    assert.equal(b.status().mirror.count, 2);
+    const local = join(base, 'restaurar');
+    bringBack({ dbFile, dir: local, source: join(mirror, copies[0]), secret: 'clave-prueba', log() {} });
+    const back = new sqlite.DatabaseSync(join(local, copies[0].replace('.cifrado', '')), { readOnly: true });
+    assert.equal(back.prepare('SELECT monto FROM gasto').get().monto, 12.5);
+    back.close();
+});

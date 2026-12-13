@@ -33,7 +33,7 @@ test('solo el administrador consulta y ejecuta respaldos, sin exponer la ruta', 
     const failed = { at: last.at + 86400000, error: 'Sin espacio disponible.' };
     let calls = 0;
     const { request } = await setup(t, { status: () => ({ ...state, failed }), run: () => calls++ });
-    assert.deepEqual(await request('status'), { status: 200, body: { ...state, failed, dir: 'copias' } });
+    assert.deepEqual(await request('status'), { status: 200, body: { ...state, failed, dir: 'copias', suggested: null } });
     for (const action of ['status', 'run']) assert.equal((await request(action, 'member')).status, 403);
     assert.equal(calls, 0);
 });
@@ -49,7 +49,7 @@ test('dos pedidos juntos esperan una sola copia y reciben el estado actualizado'
     srv.on('request', () => { if (++arrivals === 2) setImmediate(gate.resolve); });
     const results = await Promise.all([request('run'), request('run')]);
     assert.equal(calls, 1);
-    for (const result of results) assert.deepEqual(result, { status: 200, body: { ...state, count: 1, dir: 'copias' } });
+    for (const result of results) assert.deepEqual(result, { status: 200, body: { ...state, count: 1, dir: 'copias', suggested: null } });
     assert.equal((await request('run')).body.count, 2);
 });
 

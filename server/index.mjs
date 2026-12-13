@@ -22,6 +22,10 @@ import { createMediaGate } from './media-gate.mjs';
 import { createMediaGuard } from './media-guard.mjs';
 import { createSpotify } from './spotify.mjs';
 import { createAiTeam } from './ai-team.mjs';
+import { createNotifier } from './notify.mjs';
+import { createReminders } from './reminders.mjs';
+import { createBriefing } from './briefing.mjs';
+import { createMonitors } from './monitors.mjs';
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -31,7 +35,7 @@ const env = process.env;
 const DATA = resolve(env.DATA_DIR || join(ROOT, 'data'));
 mkdirSync(DATA, { recursive: true });
 const store = openStore(join(DATA, 'finanzas.db'));
-const backups = createBackups({ dbFile: join(DATA, 'finanzas.db') });
+const backups = createBackups({ dbFile: join(DATA, 'finanzas.db'), secret: env.APP_SECRET, mirror: () => store.getSetting('backups:mirror', null) });
 const ai = aiProvider(env);
 const devices = createThinQ({ store, secret: env.APP_SECRET });
 async function autoTick(){
@@ -75,10 +79,20 @@ if (!staticDir) { console.warn('No está la página compilada: corre "npm run bu
 // Entretenimiento: los servicios se configuran con npm run secreto; sin configurar, la pantalla explica qué falta.
 const guard = env.MEDIA_DOWNLOADS && env.MEDIA_LIBRARY && env.MEDIA_QUARANTINE
     ? createMediaGuard({ downloadsDir: env.MEDIA_DOWNLOADS, libraryDir: env.MEDIA_LIBRARY, quarantineDir: env.MEDIA_QUARANTINE }) : null;
-const gate = createMediaGate({ media, guard, store });
+// Avisos por perfil (cada quien elige si los recibe y de qué temas) y vigilancia cada 5 minutos.
+const notifier = createNotifier({ store, secret: env.APP_SECRET });
+const reminders = createReminders({ db: store.db });
+const monitors = createMonitors({ store, notifier, reminders, media, backups, aiTeam });
+const clean = name => String(name || '').replace(/[._]+/g, ' ').replace(/\s(19|20)\d\d\b.*$/, '').trim().slice(0, 80);
+const gate = createMediaGate({ media, guard, store, spaceOk: monitors.spaceOk, onEvent: e => {
+    if (e.state === 'importado') void notifier.notify('descargas', { title: 'Lista para ver', body: clean(e.title) + ' ya está en la biblioteca.', tag: 'importado-' + e.title, url: '/#entretenimiento' });
+    else void notifier.notify('seguridad', { title: 'Descarga rechazada', body: clean(e.title) + ': ' + String(e.reason || '').slice(0, 120), tag: 'rechazado-' + e.title, urgent: true, url: '/#administrador' });
+} });
+const briefing = createBriefing({ store, reminders, alexa, gate, media });
 const gatedMedia = { ...media, gate, qbittorrent: { ...media.qbittorrent, resume: gate.resume } };
 const app = createApp({ store, ai, assistant, aiProviders, aiTeam, devices, media: gatedMedia,
-    guard: guard && { ...guard, sweep: gate.sweep, status: gate.status }, spotify, backups, alexa, gmail, pdfText, env, staticDir });
+    guard: guard && { ...guard, sweep: gate.sweep, status: gate.status }, spotify, backups, alexa, gmail, pdfText, env, staticDir,
+    notifier, reminders, briefing, monitors });
 
 function runAutomaticCharges() {
     try {
@@ -93,6 +107,8 @@ const port = Number(env.PORT || 4300), host = env.HOST || '127.0.0.1';
 createServer((req, res) => { app.handle(req, res).catch(e => { console.error(e); try { res.writeHead(500); res.end(); } catch { /* sent */ } }); })
     .listen(port, host, () => {
         gate.start();
+        monitors.start();
+        briefing.start();
         backups.start();
         alexa.boot();
         console.log(`Casita Hub en http://${host}:${port} · IA: ${ai.name} · datos en ${DATA}`);
