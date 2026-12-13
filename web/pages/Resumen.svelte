@@ -1,118 +1,148 @@
 <script>
-    // The month at a glance: spent vs budget, what's waiting for review, what's due in the next 2 weeks, each
-    // category's bar, and the last 6 months.
-    import { api, ui } from '../lib/api.svelte.js';
-    import { money, thisMonth, monthName, shortMonth, day, daysUntil, ago } from '../lib/fmt.js';
+    import {onMount} from 'svelte';
+    import {api,ui,session,toast} from '../lib/api.svelte.js';
+    import {ledger,preferences,detailed,personFor,selectPerson} from '../lib/profile.svelte.js';
+    import {money,monthName,shortMonth,day,today} from '../lib/fmt.js';
+    import {WalletCards,CalendarDays,HousePlug,ShieldCheck,ListChecks,Target,ArrowUpRight,SlidersHorizontal,Plus,Tv,Wind,LockKeyhole} from '@lucide/svelte';
     import Head from '../components/Head.svelte';
     import MonthPicker from '../components/MonthPicker.svelte';
     import ExpenseForm from '../components/ExpenseForm.svelte';
-    import CategoryIcon from '../components/CategoryIcon.svelte';
-
-    let month = $state(thisMonth()), s = $state(null), err = $state(''), adding = $state(false), cats = $state([]), projects = $state([]);
-    $effect(() => { ui.refresh; const m = month; api(`/api/summary?month=${m}`).then(v => { s = v; err = ''; }).catch(e => { err = e.message; }); });
-    $effect(() => { api('/api/categories').then(v => { cats = v; }).catch(() => {}); api('/api/projects').then(v => { projects = v; }).catch(() => {}); });
-    const pct = (a, b) => b ? Math.min(100, Math.round(a / b * 100)) : 0;
-    const tone = (a, b) => !b ? '' : a > b ? 'crit' : a > b * 0.8 ? 'warn' : '';
-    // how far through the month we are: spending ahead of that pace is worth a look
-    const pace = $derived.by(() => { if (month !== thisMonth()) { return 1; } const d = new Date(); return d.getDate() / new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); });
-    const used = $derived(s ? s.categories.filter(c => c.spent > 0 || c.budget).sort((a, b) => b.spent - a.spent) : []);
-    const maxTrend = $derived(s ? Math.max(1, ...s.trend.map(t => t.total)) : 1);
+    const cards={
+        finanzas:[WalletCards,'Finanzas','presupuesto'],agenda:[CalendarDays,'Agenda','agenda'],
+        hogar:[HousePlug,'Hogar','dispositivos'],red:[ShieldCheck,'Red y privacidad','redes'],
+        pendientes:[ListChecks,'Pendientes','gastos?vista=revisar'],metas:[Target,'Metas','proyectos']
+    };
+    const dateLabel=()=>new Date().toLocaleDateString('es-PA',{weekday:'long',day:'numeric',month:'long'});
+    const greeting=()=>new Date().getHours()<12?'Buenos días':new Date().getHours()<18?'Buenas tardes':'Buenas noches';
+    const time=at=>new Date(at).toLocaleTimeString('es-PA',{hour:'2-digit',minute:'2-digit'});
+    let s=$state(null),people=$state([]),agenda=$state(null),home=$state(null),dns=$state(null);
+    let adding=$state(false),projects=$state([]),cats=$state([]),error=$state(''),date=$state(today());
+    const visible=$derived(preferences.values.order.filter(k=>!preferences.values.hidden.includes(k)));
+    const full=$derived(detailed()),limit=$derived(full?8:3);
+    const person=$derived(personFor(people));
+    const max=$derived(Math.max(1,...(s?.trend||[]).map(t=>t.total)));
+    async function add(){
+        try{[cats,projects]=await Promise.all([api('/api/categories'),api('/api/projects')]);adding=true}
+        catch(e){toast(e.message,true)}
+    }
+    onMount(()=>{
+        api('/api/people').then(v=>people=v).catch(e=>error=e.message);
+        const timer=setInterval(()=>{if(!document.hidden)date=today()},60000);
+        return ()=>clearInterval(timer);
+    });
+    $effect(()=>{
+        ui.refresh;date;
+        if(!person)return;
+        let current=true;
+        s=null;error='';
+        api('/api/summary?month='+ledger.month+'&person='+person).then(v=>{if(current)s=v}).catch(e=>{if(current)error=e.message});
+        return ()=>{current=false};
+    });
+    $effect(()=>{
+        ui.refresh;date;let current=true;
+        api('/api/home/today').then(v=>{if(current)agenda=v}).catch(()=>{if(current)agenda={unavailable:true}});
+        return ()=>{current=false};
+    });
+    $effect(()=>{
+        const equipment=visible.includes('hogar'),network=visible.includes('red');
+        let current=true;
+        const load=(path,set)=>api('/api/home/'+path).catch(()=>({unavailable:true})).then(v=>{if(current)set(v)});
+        function update(){
+            if(equipment)load('devices',v=>home=v);
+            if(network)load('dns',v=>dns=v);
+        }
+        update();
+        const timer=setInterval(()=>{if(!document.hidden)update()},60000);
+        return ()=>{current=false;clearInterval(timer)};
+    });
 </script>
-
-<Head title="Resumen" eyebrow={s ? `${monthName(month)} · ${money(s.total)} gastado${s.budget ? ` de ${money(s.budget)}` : ''}` : ''}>
-    <MonthPicker bind:value={month} />
-    <button class="btn primary" onclick={() => { adding = true; }}>+ Gasto</button>
+<Head title={greeting()+', '+session.user} eyebrow={dateLabel()}>
+    <a class="btn ghost" href="#ajustes"><SlidersHorizontal size={16}/>Personalizar</a>
+    <button class="btn primary" onclick={add}><Plus size={17}/>Gasto</button>
 </Head>
-{#if adding}<ExpenseForm categories={cats} {projects} onclose={() => { adding = false; }} />{/if}
-{#if err}<p class="errline">{err}</p>{/if}
-
-{#if s}
-    <div class="kpis">
-        <div class="panel kpi">
-            <span class="eyebrow">Gastado</span><b class="num">{money(s.total)}</b>
-            {#if s.budget}
-                <div class="bar {tone(s.total, s.budget)}"><i style="width:{pct(s.total, s.budget)}%"></i></div>
-                <small class="muted">{s.total <= s.budget ? `Quedan ${money(s.budget - s.total)}` : `Te pasaste ${money(s.total - s.budget)}`}{month === thisMonth() && s.total > s.budget * pace * 1.1 ? ' · vas más rápido que el mes' : ''}</small>
-            {:else}<small class="muted">Pon un presupuesto en <a href="#presupuesto">Presupuesto</a></small>{/if}
-        </div>
-        <a class="panel kpi" href="#gastos">
-            <span class="eyebrow">Por revisar</span><b class="num">{s.drafts}</b>
-            <small class="muted">{s.drafts ? 'Recibos de Gmail o fotos esperando tu OK' : 'Nada pendiente'}</small>
-        </a>
-        <a class="panel kpi" href="#pagos">
-            <span class="eyebrow">Próximos pagos</span><b class="num">{money(s.upcoming.reduce((a, r) => a + (r.amount || 0), 0))}</b>
-            <small class="muted">{s.upcoming.length ? `${s.upcoming.length} en las próximas 2 semanas` : 'Nada en 2 semanas'}</small>
-        </a>
-        <a class="panel kpi" href="#agenda">
-            <span class="eyebrow">Tareas próximas</span><b class="num">{s.alerts.count}</b>
-            <small class="muted">{s.alerts.overdue.length ? `${s.alerts.overdue.length} vencidas · revisa la agenda` : 'Hoy y próximos 7 días'}</small>
-        </a>
-        <div class="panel kpi">
-            <span class="eyebrow">Gmail</span><b class="sm">{s.sync ? ago(s.sync.ts) : '—'}</b>
-            <small class="muted">{s.sync ? (s.sync.error ? s.sync.error : `${s.sync.added} nuevos en la última revisión`) : 'Conéctalo en Ajustes'}</small>
-        </div>
-    </div>
-
-    <div class="cols">
-        <section class="panel">
-            <header><h2 class="grow">Por categoría</h2><a class="small" href="#presupuesto">Presupuestos</a></header>
-            {#if !used.length}<p class="empty">Todavía no hay gastos este mes.</p>{/if}
-            <ul class="list">
-                {#each used as c (c.id)}
-                    <li class="cat">
-                        <CategoryIcon name={c.name} color={c.color} />
-                        <div class="grow">
-                            <div class="row"><span class="grow">{c.name}</span><b class="num">{money(c.spent)}</b>{#if c.budget}<span class="muted small num">/ {money(c.budget)}</span>{/if}</div>
-                            {#if c.budget}<div class="bar {tone(c.spent, c.budget)}"><i style="width:{pct(c.spent, c.budget)}%"></i></div>{/if}
-                        </div>
-                    </li>
+{#if adding}<ExpenseForm categories={cats} {projects} {people} onclose={()=>adding=false}/>{/if}
+{#if error}<p class="errline">{error}</p>{/if}
+<div class="dashboard">
+    {#each visible as key (key)}
+        {@const [Icon,label,link]=cards[key]}
+        <section class="panel tile" class:finance={key==='finanzas'}>
+            <header><span class="glyph"><Icon size={19}/></span><h2 class="grow">{label}</h2><a class="open" aria-label={'Abrir '+label} href={'#'+link}><ArrowUpRight size={18}/></a></header>
+            {#if key==='finanzas'}
+                <div class="tools"><MonthPicker bind:value={ledger.month}/><select aria-label="Vista financiera" value={person} onchange={e=>selectPerson(e.currentTarget.value)}>{#each people as p}<option value={String(p.id)}>{p.name}</option>{/each}</select></div>
+                {#if s}
+                    <div><small>Disponible proyectado · {monthName(ledger.month)}</small>
+                    <strong class:critical={s.cashAvailable<0}>{money(s.cashAvailable)}</strong></div>
+                    <div class="pair"><a href="#ingresos"><small>Recibido</small><b>{money(s.incomesReceived)}</b></a><a href="#gastos"><small>Gastado</small><b>{money(s.total)}</b></a><a href="#pagos"><small>Por pagar</small><b>{money(s.scheduledRecurring)}</b></a></div>
+                    {#if full}
+                        <div class="item">Saldo actual <b>{money(s.realBalance)}</b></div>
+                        <div class="item">Reservado para metas <b>{money(s.goalReserve)}</b></div>
+                        <small>Gastos de los últimos seis meses</small>
+                        <div class="trend">{#each s.trend as t}<div title={money(t.total)}><i style:height={Math.max(2,50*t.total/max)+'px'}></i>{shortMonth(t.month)}</div>{/each}</div>
+                    {/if}
+                {:else}<small>{error||'Calculando el saldo…'}</small>{/if}
+            {:else if key==='agenda'}
+                {#if agenda?.events}
+                    <div class="item"><b>Próximos siete días</b><span class="chip">{agenda.events.filter(e=>e.date===date).length} hoy</span></div>
+                    {#each agenda.events.slice(0,limit) as e}
+                        <a class="item" href="#agenda"><div class="grow"><b>{e.title}</b><small>{day(e.date)}{e.time?' · '+e.time:''}</small></div>{#if e.private}<LockKeyhole size={14}/>{/if}</a>
+                    {:else}<p class="quiet">Tienes la semana libre.</p>{/each}
+                    {#if s?.alerts.overdue.length}<a href="#agenda" class="critical">{s.alerts.overdue.length} tareas vencidas</a>{/if}
+                {:else}<small>{agenda?'Agenda sin conexión':'Buscando próximos eventos…'}</small>{/if}
+            {:else if key==='hogar'}
+                {#if home?.items}
+                    {#each home.items.slice(0,limit) as d}
+                        <a class="item" href={'#dispositivos?equipo='+encodeURIComponent(d.id)}>
+                            {#if d.type==='DEVICE_TV'}<Tv size={19}/>{:else}<Wind size={19}/>{/if}
+                            <span class="grow">{d.name}</span>
+                            <b class:good={d.online}>{d.state}{d.temperature?' · '+d.temperature:''}</b>
+                        </a>
+                    {:else}<small>No hay equipos disponibles.</small>{/each}
+                    <small>{home.cloudAvailable?'Actualizado':'Solo red local'} · {time(home.at)}</small>
+                {:else}<small>{!home?'Consultando los equipos…':home.unavailable?'Sin respuesta de los equipos':'Conecta LG ThinQ en Dispositivos.'}</small>{/if}
+            {:else if key==='red'}
+                {#if dns?.configured}
+                    <div class="item"><b class:good={dns.enabled&&dns.limits?.remaining!==0}>{dns.limits?.remaining===0?'Cuota agotada':dns.enabled?'Protección activa':'Protección pausada'}</b><small>AdGuard DNS</small></div>
+                    {#if dns.limits}
+                        <div class="item"><span>Consumo mensual</span><b>{dns.limits.percent} %</b></div>
+                        <div class="track"><i class:warn={dns.limits.percent>=80} style:width={Math.min(100,dns.limits.percent)+'%'}></i></div>
+                        <small>{dns.limits.remaining.toLocaleString('es-PA')} disponibles · Reinicio previsto el {day(dns.limits.renewal)}</small>
+                    {/if}
+                    {#if dns.totals?.queries}<div class="item">Consultas bloqueadas · 24 h <b>{(dns.totals.blocked*100/dns.totals.queries).toFixed(1)} %</b></div>{/if}
+                    {#if full}<small>{dns.totals?.blocked??'—'} bloqueadas · Actualizado a las {time(dns.at)}</small>{/if}
+                {:else}<small>{!dns?'Consultando la protección…':dns.unavailable?'AdGuard no responde':'AdGuard DNS pendiente de vinculación'}</small>{/if}
+            {:else if key==='pendientes' && s}
+                <a class="item" href="#gastos?vista=revisar">Recibos por revisar <b>{s.drafts}</b></a>
+                <a class="item" href="#compras">Artículos por comprar <b>{agenda?.count??'—'}</b></a>
+                <a class="item" href="#pagos">Vencidos y próximos 14 días <b>{s.upcoming.length}</b></a>
+                {#each s.upcoming.slice(0,full?6:2) as bill}
+                    <a class="item" href="#pagos"><span class="grow">{bill.name}<small class:critical={bill.next_due<date}>{day(bill.next_due)}</small></span><b>{money(bill.amount)}</b></a>
                 {/each}
-            </ul>
+            {:else if key==='metas' && s}
+                {#each s.projects.filter(p=>p.status==='active').slice(0,limit) as project}
+                    <a href="#proyectos" class="item">{project.name}<b>{project.progress} %</b></a>
+                    <div class="track"><i style:width={Math.min(100,project.progress)+'%'}></i></div>
+                {:else}<a href="#proyectos">Crear una meta familiar</a>{/each}
+            {:else}<small>{error||'Preparando el resumen…'}</small>{/if}
         </section>
-        <div class="side">
-            <section class="panel">
-                <header><h2 class="grow">Vence pronto</h2><a class="small" href="#pagos">Todos</a></header>
-                {#if !s.upcoming.length}<p class="empty">Nada en las próximas 2 semanas.</p>{/if}
-                <ul class="list">
-                    {#each s.upcoming as r (r.id)}
-                        {@const d = daysUntil(r.next_due)}
-                        <li><span class="grow">{r.name}</span><span class="chip {d < 0 ? 'crit' : d <= 3 ? 'warn' : ''}">{d < 0 ? `vencido ${-d} d` : d === 0 ? 'hoy' : `en ${d} d`}</span><b class="num">{money(r.amount)}</b></li>
-                    {/each}
-                </ul>
-            </section>
-            <section class="panel">
-                <header><h2>Últimos 6 meses</h2></header>
-                <div class="trend">
-                    {#each s.trend as t (t.month)}
-                        <div class="tb" title="{monthName(t.month)}: {money(t.total)}"><i style="height:{Math.max(2, t.total / maxTrend * 100)}%" class:now={t.month === month}></i><small>{shortMonth(t.month)}</small></div>
-                    {/each}
-                </div>
-            </section>
-            <section class="panel">
-                <header><h2 class="grow">Metas activas</h2><a class="small" href="#proyectos">Todas</a></header>
-                {#if !s.projects.length}<p class="empty">Crea una meta para organizar proyectos futuros.</p>{/if}
-                <ul class="list">
-                    {#each s.projects as p (p.id)}<li><span class="pdot" style={`background:${p.color}`}></span><div class="grow"><div class="row"><span class="grow">{p.name}</span><b>{p.progress}%</b></div><div class="bar"><i style={`width:${p.progress}%;background:${p.color}`}></i></div></div></li>{/each}
-                </ul>
-            </section>
-        </div>
-    </div>
-{/if}
-
+    {/each}
+</div>
 <style>
-    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--gap); margin-bottom: var(--gap); }
-    .kpi { gap: 6px; text-decoration: none; color: inherit; }
-    a.kpi:hover { border-color: var(--line-3); }
-    .kpi b { font-size: 30px; font-weight: 500; letter-spacing: -.02em; }
-    .kpi b.sm { font-size: 22px; }
-    .cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
-    .side { display: flex; flex-direction: column; gap: var(--gap); }
-    @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
-    .cat .grow { display: flex; flex-direction: column; gap: 6px; }
-    .trend { display: flex; align-items: flex-end; gap: 10px; height: 140px; }
-    .tb { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; }
-    .tb i { width: 100%; max-width: 38px; border-radius: 8px 8px 3px 3px; background: color-mix(in srgb, var(--accent) 35%, transparent); }
-    .tb i.now { background: var(--brand-grad); }
-    .tb small { color: var(--ink-3); text-transform: capitalize; }
-    .pdot { width:9px; height:9px; border-radius:50%; flex:none; }
+.dashboard{display:grid;gap:var(--gap);grid-template-columns:repeat(2,minmax(0,1fr));font-variant-numeric:tabular-nums}
+.tile{min-width:0;display:flex;flex-direction:column;gap:13px;padding:clamp(16px,2vw,24px);overflow-wrap:anywhere}
+.tile:only-child{grid-column:1/-1}
+.tile header,.item,.tools{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.tile header{margin:0}.tile h2{font-weight:620;font-size:18px}.item{font-size:14px;min-height:30px}
+a.item{min-height:39px;border-top:1px solid var(--line);padding-top:9px}
+.tile a{text-decoration:none;color:var(--ink)}.tile a:hover{color:var(--accent-ink)}
+.glyph,.tile .open{display:grid;place-items:center;border-radius:12px;width:36px;height:36px;color:var(--accent-ink);background:var(--accent-soft)}
+.tile .open{background:var(--surface-2);color:var(--ink-2)}
+.finance{background:linear-gradient(125deg,var(--accent-soft),transparent 65%),var(--surface)}
+.tools{flex-wrap:wrap}.tools select{max-width:100%;min-width:0;flex:1 1 110px}
+small,.quiet{display:block;color:var(--ink-3);font-size:13px}
+strong{display:block;font-weight:650;letter-spacing:-.04em;font-size:clamp(30px,3vw,42px)}
+.pair{display:flex;gap:15px;flex-wrap:wrap}.pair a{flex:1 1 84px}.pair b{font-size:17px}
+.track{border-radius:12px;height:8px;background:var(--surface-3);overflow:hidden}.track i,.trend i{display:block;height:100%;border-radius:10px;background:var(--brand-grad)}
+.track i.warn{background:var(--warn)}.tile .critical{color:var(--crit-ink)}.good{color:var(--good-ink)}
+.trend{display:flex;gap:8px;align-items:end;text-align:center;font-size:12px;color:var(--ink-2)}.trend div{flex:1}.trend i{margin-bottom:6px}
+@media(max-width:1020px){.dashboard{grid-template-columns:minmax(0,1fr)}}@media(max-width:480px){.tools>*{width:100%}.pair{gap:10px}.pair b{font-size:15px}}
 </style>

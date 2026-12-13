@@ -18,7 +18,7 @@ Estado comprobado el 9 de diciembre de 2026. La presentación se prepara por sep
 | Listas reutilizables | Cumple | Listas recurrentes o duplicables, artículos con enlace y nota, y formularios integrados. |
 | AI Development Log | Cumple | `docs/ai-development-log.md`. |
 | Asistente local | Cumple | Ollama en loopback, modelo seleccionable, indicadores calculados y salida JSON de solo lectura. |
-| Hogar y dispositivos | Cumple | Home Assistant, token cifrado, acciones confirmadas y puente Alexa Devices. |
+| Hogar y dispositivos | Cumple | API oficial LG ThinQ, token cifrado, perfiles por modelo y acciones confirmadas. |
 | Specs | Cumple | Outcome, architecture, business rules, API, acceptance criteria y MCP. |
 | Multiagentes | Cumple | Roles y convenciones en `docs/agents.md`; actividad registrada por rol. |
 | MCP | Cumple | Servidor local de solo lectura, cinco herramientas y pruebas de protocolo. |

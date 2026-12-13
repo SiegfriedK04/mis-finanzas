@@ -1,5 +1,40 @@
 # AI Development Log
 
+## 2026-12-10 — Correcciones de operación diaria
+
+- Eliminar un depósito programado crea una excepción persistente, actualiza el ingreso previsto y evita que el registro reaparezca.
+- Ingresos muestra fuentes antiguas o asignadas a Familia para permitir su desactivación explícita.
+- El asistente reconoce la orden de registrar los pagos de hoy sin depender de Ollama y solicita confirmación antes de modificar movimientos.
+- La Agenda incorporó colores distintos por tipo y una alerta roja para elementos importantes o vencidos.
+- Se ajustaron espaciados y nombres para diferenciar claramente dinero por recibir de compromisos por pagar.
+- La verificación final aprobó 32 pruebas y la compilación de producción.
+
+## 2026-12-10 — Flujo financiero unificado
+
+- Los salarios habituales se configuran una vez por integrante con monto por depósito y primera fecha; el calendario calcula las siguientes fechas cada 14 días.
+- Al llegar una fecha programada, el depósito se registra una sola vez y permanece en el historial de ingresos.
+- Gastos permite revisar movimientos semanales, mensuales o anuales y distingue pagos fijos realizados de gastos adicionales.
+- Los pagos pendientes se muestran como compromisos sin contarlos como gastos reales antes de ser pagados.
+- Presupuesto reúne ingresos, compromisos, planificación variable, movimientos reales y metas en un cálculo mensual común.
+- La eliminación de categorías utiliza un diálogo interno y conserva el historial asociado.
+- La verificación final aprobó 31 pruebas y la compilación de producción.
+
+## 2026-12-10 — Personas, ingresos y balance familiar
+
+- Se extendió SQLite mediante migraciones aditivas; ningún gasto, presupuesto o proyecto anterior fue reemplazado.
+- Los registros existentes se asignan a Familia y la vista consolidada incluye también los movimientos personales.
+- Se agregaron fuentes de ingreso, entradas recibidas, perfiles del hogar y filtros por persona.
+- El resumen ahora calcula por separado ingreso esperado, ingreso recibido, gasto real, presupuesto, saldo real, saldo proyectado y disponible ajustado.
+- Se incorporaron pruebas de dominio y API para comprobar los cálculos y la persistencia.
+
+## 2026-12-10 — Presupuesto personal y compromisos
+
+- Se conservaron los presupuestos familiares existentes y se añadió una tabla independiente para límites personales.
+- Los pagos fijos incorporaron responsable, frecuencias ampliadas, pausa y reanudación.
+- La proyección mensual ahora reserva pagos pendientes sin duplicar montos ya cubiertos por el presupuesto.
+- Las metas permiten definir una reserva mensual; los aportes reales se descuentan del saldo actual.
+- El contexto de Ollama recibió los nuevos indicadores calculados por la aplicación.
+
 Registro verificable del uso de agentes durante el proyecto. No incluye prompts privados, credenciales ni datos financieros.
 
 | Fecha | Responsable | Fase | Actividad | Resultado / decisión | Verificación |
@@ -18,6 +53,9 @@ Registro verificable del uso de agentes durante el proyecto. No incluye prompts 
 | 2026-12-09 | Agente Codex - Desarrollo | Asistente financiero | Integración de Ollama local con indicadores calculados y un esquema de respuesta estricto. | El modelo explica presupuesto, gastos, metas y compromisos sin internet, herramientas ni permisos de escritura. | Prueba automatizada y consulta real con `qwen3:4b`. |
 | 2026-12-09 | Agente Codex - Integración | Hogar conectado | Incorporación de Home Assistant como puente para dispositivos y Alexa Devices. | El token queda cifrado, las entidades se filtran y toda acción exige confirmación. | Prueba de integración simulada y revisión visual de configuración. |
 | 2026-12-09 | Agente Codex - QA | Validación final | Revisión del asistente y la sección de dispositivos en tema claro. | Se ajustó el contrato para evitar recálculos contradictorios y se centraron los diálogos de conexión. | 24 pruebas y compilación de producción aprobadas. |
+| 2026-12-10 | Agente Codex - Integración | Control local LG webOS | Se migró la identidad de televisores a dirección de red estable, se eliminó la duplicación histórica y se añadió una ficha independiente con control remoto y lanzador. | El emparejamiento y las claves webOS permanecen en la PC; no se exponen puertos ni se envían datos a servicios externos. | 34 pruebas y compilación de producción aprobadas. |
+| 2026-12-11 | Agente Codex - Diseño funcional | Presupuesto familiar | Se reemplazó la edición de topes por categoría por una lectura mensual de ingresos, gastos realizados, compromisos, metas y disponible. | Se reutilizaron los cálculos y datos existentes; se agregaron filtros por persona, mes, categoría y tipo sin migraciones destructivas. | 34 pruebas y compilación de producción aprobadas. |
+| 2026-12-11 | Agente Codex - Integración | Asistente con acciones | Se añadió arranque automático de Ollama, dictado y preparación de gastos, pagos, tareas y controles domésticos. | Las consultas deterministas funcionan sin el modelo y ninguna escritura se ejecuta sin confirmación explícita. | 36 pruebas, compilación y consulta real con `qwen3:4b` aprobadas. |
 | 2026-12-09 | Agente Codex - Desarrollo | Agenda y correcciones | Corrección de solicitudes DELETE, sustitución de emojis y ampliación del calendario. | La agenda permite crear eventos y editar los elementos del día; todas las categorías usan Lucide. | 27 pruebas, compilación y recorrido visual. |
 | 2026-12-09 | Agente Codex - Seguridad | Acceso doméstico | Restricción de Home Assistant a red local o Tailscale privado. | Se documentó Tailscale Serve y se excluyeron Funnel y el reenvío de puertos. | Pruebas de aceptación y rechazo de direcciones. |
 

@@ -57,7 +57,15 @@ export function auth(store, { secure = false } = {}) {
         store.db.prepare('DELETE FROM session').run();                 // every other device signs in again
         return newSession();
     }
-    return { account: () => (account() ? { user: account().user } : null), signedIn, setup, login, logout, changePassword };
+    const sessionId = req => sha('public:'+sha(tokenOf(req))).slice(0,32);
+    const active = () => store.db.prepare('SELECT token_hash,created,expires FROM session WHERE expires>?').all(Date.now());
+    const publicId = row => sha('public:'+row.token_hash).slice(0,32);
+    function sessions(){return active().map(r=>({id:publicId(r),created:r.created,expires:r.expires}))}
+    function revoke(id){
+        const row=active().find(r=>publicId(r)===id);
+        return row && store.db.prepare('DELETE FROM session WHERE token_hash=?').run(row.token_hash).changes;
+    }
+    return { sessionId, sessions, revoke, account: () => (account() ? { user: account().user } : null), signedIn, setup, login, logout, changePassword };
 }
 
 // secrets kept by the app (the Gmail app password), encrypted with APP_SECRET; without it they're stored as-is

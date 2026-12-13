@@ -20,5 +20,11 @@
 | HU-16 | Como usuario quiero controlar los equipos del hogar desde la aplicación para centralizar acciones cotidianas. | Home Assistant, puente Alexa, token cifrado y confirmación previa. | Implementada |
 | HU-17 | Como usuario quiero gestionar eventos desde el calendario para organizar compromisos sin cambiar de sección. | Crear eventos por día y editar eventos, tareas, metas o pagos desde la agenda. | Implementada |
 | UX-18 | Como usuario quiero categorías visualmente coherentes para reconocerlas sin depender de emojis. | Iconos Lucide automáticos y color configurable. | Implementada |
+| HU-19 | Como familia queremos registrar varias fuentes de ingreso para conocer cuánto esperamos y cuánto recibimos realmente. | Fuentes con persona, monto, frecuencia y registro de entradas puntuales. | Implementada |
+| HU-20 | Como usuario quiero alternar entre vistas personales y familiares para entender cada aporte sin perder el consolidado del hogar. | Gabriel y Stephany filtran ingresos/gastos; Familia consolida todo. | Implementada |
+| HU-21 | Como usuario quiero distinguir saldo real, proyectado y disponible ajustado para no confundir gasto registrado con dinero comprometido. | Los cálculos se muestran separados y se obtienen en el servidor. | Implementada |
+| HU-22 | Como integrante quiero definir mis propios límites por categoría sin alterar el presupuesto familiar. | Presupuesto general o mensual por persona. | Implementada |
+| HU-23 | Como usuario quiero que los pagos fijos pendientes afecten la proyección para no gastar dinero ya comprometido. | Frecuencias completas, persona, pausa y cálculo sin duplicar el presupuesto. | Implementada |
+| HU-24 | Como familia queremos reservar una cantidad mensual para cada meta y verla descontada del disponible. | Reserva sugerida o manual, aportes reales y responsable. | Implementada |
 
 Los issues de GitHub registran el trabajo de corrección, documentación e integración realizado desde la auditoría final. No se inventan issues retrospectivos para aparentar actividad anterior.

@@ -16,11 +16,17 @@ Base local: `http://127.0.0.1:4300/api`. Las respuestas normales usan JSON. Toda
 
 | Método | Ruta | Uso |
 | --- | --- | --- |
-| GET | `/summary?month=YYYY-MM` | Resumen, tendencia, borradores y próximos pagos. |
+| GET | `/summary?month=YYYY-MM&person=:id` | Balance real/proyectado, tendencia, borradores y próximos pagos; `person` es opcional. |
+| GET/POST | `/people` | Listar personas del hogar o agregar una. |
+| PATCH/DELETE | `/people/:id` | Editar o archivar una persona; sus registros pasan a Familia. |
+| GET/POST | `/income-sources` | Consultar o crear fuentes de ingreso recurrentes. |
+| PATCH/DELETE | `/income-sources/:id` | Editar o desactivar una fuente de ingreso. |
+| GET/POST | `/incomes` | Consultar por mes/persona o registrar un ingreso recibido. |
+| DELETE | `/incomes/:id` | Eliminar un ingreso recibido. |
 | GET/POST | `/categories` | Listar o crear/actualizar categorías. |
 | DELETE | `/categories/:id` | Archivar categoría. |
-| POST | `/budget` | Guardar presupuesto general o mensual. |
-| GET/POST | `/expenses` | Consultar o crear gastos. Admite `month`, `category` y `q`. |
+| POST | `/budget` | Guardar presupuesto general o mensual para Familia o una persona. |
+| GET/POST | `/expenses` | Consultar o crear gastos. Admite `month`, `category`, `person` y `q`. |
 | PATCH/DELETE | `/expenses/:id` | Actualizar o eliminar gasto. |
 | GET | `/drafts` | Recibos pendientes. |
 | POST | `/expenses/:id/reread` | Reintentar lectura con Codex. |
@@ -54,8 +60,9 @@ Base local: `http://127.0.0.1:4300/api`. Las respuestas normales usan JSON. Toda
 | PATCH/DELETE | `/items/:id` | Actualizar o eliminar artículo y sus referencias. |
 | POST | `/lists/:id/checkout` | Convertir seleccionados en gasto. |
 | POST | `/lists/:id/clear` | Limpiar artículos marcados. |
-| GET/POST | `/recurring` | Consultar o guardar pago recurrente. |
-| DELETE | `/recurring/:id` | Desactivar pago. |
+| GET/POST | `/recurring` | Consultar o guardar pago recurrente; `all=1` incluye los pausados. |
+| PATCH | `/recurring/:id` | Pausar o reanudar un pago. |
+| DELETE | `/recurring/:id` | Compatibilidad: pausa el pago. |
 | POST | `/recurring/:id/pay` | Registrar pago y avanzar vencimiento. |
 
 ## Integraciones
@@ -74,11 +81,11 @@ Base local: `http://127.0.0.1:4300/api`. Las respuestas normales usan JSON. Toda
 | GET | `/assistant/status` | Disponibilidad de Ollama, modelo seleccionado y modelos instalados. |
 | POST | `/assistant/model` | Seleccionar un modelo ya instalado en Ollama. |
 | POST | `/assistant/ask` | Consultar un mes con contexto financiero calculado y respuesta JSON validada. |
-| GET | `/devices/status` | Estado público de la conexión con Home Assistant; nunca devuelve el token. |
-| POST/DELETE | `/devices/connect`, `/devices` | Conectar o eliminar la configuración cifrada de Home Assistant. |
-| GET | `/devices` | Listar únicamente dominios domésticos admitidos. |
+| GET | `/devices/status` | Estado público de la conexión con LG ThinQ; nunca devuelve el token. |
+| POST/DELETE | `/devices/connect`, `/devices` | Conectar o eliminar la configuración cifrada de LG ThinQ. |
+| GET | `/devices` | Listar equipos LG, estados y controles autorizados por sus perfiles. |
 | POST | `/devices/action` | Ejecutar una acción permitida después de confirmación explícita. |
-| POST | `/devices/alexa` | Enviar un comando confirmado mediante `alexa_devices.send_text_command`. |
+| GET | `/devices/:id/apps` | Emparejar una TV webOS local y listar las aplicaciones instaladas. |
 
 ## Estados relevantes
 

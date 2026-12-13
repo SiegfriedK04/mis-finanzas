@@ -92,6 +92,23 @@
 - Todas las solicitudes de eliminación conservan la validación JSON y de origen de la API.
 - Las categorías se representan mediante iconos Lucide derivados de su nombre, sin emojis en formularios o listados.
 
+## AC-14 - Ingresos y vista familiar
+
+- Una fuente de ingreso requiere nombre, monto, persona, frecuencia y fecha inicial.
+- Un ingreso esperado no altera el saldo real hasta que se registra como recibido.
+- Familia consolida todos los integrantes; Gabriel y Stephany filtran sus propios ingresos y gastos.
+- Los gastos existentes se conservan y se asignan a Familia durante la migración.
+- El resumen distingue saldo real, saldo proyectado y gastos fuera del presupuesto.
+
+## AC-15 - Dinero comprometido
+
+- Cada integrante puede tener límites generales y excepciones mensuales por categoría.
+- Un pago fijo pendiente ocupa presupuesto sin convertirse en gasto real hasta que se confirma el pago.
+- La proyección usa el mayor valor entre el límite de categoría y los gastos reales más pagos pendientes, evitando contarlos dos veces.
+- Las frecuencias admiten diaria, semanal, quincenal, mensual, trimestral, semestral, anual y cada N días.
+- Una meta activa utiliza su reserva manual o la sugerencia calculada según el faltante y la fecha límite.
+- El disponible ajustado resta gastos proyectados y reservas de metas al ingreso esperado.
+
 ## Criterio de salida
 
 Un cambio puede integrarse cuando `npm test` y `npm run build` terminan correctamente y el PR explica el impacto y las verificaciones realizadas.

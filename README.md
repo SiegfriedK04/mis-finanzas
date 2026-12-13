@@ -2,30 +2,61 @@
 
 [![Pruebas y compilación](https://github.com/SiegfriedK04/mis-finanzas/actions/workflows/ci.yml/badge.svg)](https://github.com/SiegfriedK04/mis-finanzas/actions/workflows/ci.yml)
 
-Presupuesto, gastos, pagos fijos, listas de compra y proyectos familiares, en español y en dólares (Panamá). Los recibos que te llegan a
+Ingresos, presupuesto, gastos, pagos fijos, listas de compra y proyectos familiares, en español y en dólares (Panamá). Los recibos que te llegan a
 Gmail se convierten solos en gastos para revisar; lo demás lo anotas a mano en segundos.
+
+## Casita Hub en familia
+
+En **Ajustes → Mi perfil** cada persona elige su vista rápida o detallada, la pantalla inicial, los avisos
+y el orden de las tarjetas de Inicio. Cambiar de vista desde una sección crea una excepción para esa sección.
+«Personalizar solo este navegador» mantiene los cambios de vista en ese navegador para el perfil activo.
+Ocultar importes es una ayuda visual. Los formularios y las exportaciones siguen mostrando valores.
+
+Las finanzas son compartidas. El selector de persona filtra la información y no cambia la identidad de acceso.
+**Gastos → Pagos fijos** agrupa facturas y suscripciones. Los recibos pendientes se confirman en **Por revisar**.
+Los eventos y tareas marcados «Solo para mí» y el historial del asistente se separan por perfil dentro de la app.
+La base local y sus copias contienen información de ambos perfiles y deben permanecer privadas.
+
+### Acceso privado y recuperación
+
+- Mantén el servidor en 127.0.0.1 y usa [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve)
+  como único acceso remoto. El servidor confía en las cabeceras de identidad que añade Serve. No expongas el
+  puerto local ni lo reenvíes mediante otro proxy. El equipo anfitrión y sus procesos locales deben ser de confianza.
+- Configura en el entorno privado `TAILSCALE_HOST` con el nombre completo de Serve sin protocolo ni ruta,
+  `TAILSCALE_USER` con la cuenta del propietario y `TAILSCALE_MEMBER` con la del miembro. Usa cuentas distintas.
+  `HOME_EMAIL` identifica la cuenta de servicios y queda excluida del inicio de sesión.
+- Para dar acceso al miembro, [comparte solo el equipo anfitrión](https://tailscale.com/docs/features/sharing)
+  y restringe los invitados a TCP 443 de ese equipo en la política de Tailscale. Mantén ese puerto exclusivo para
+  Casita Hub. La persona invitada debe aceptar con su propia cuenta y conectar Tailscale antes de abrir la URL privada.
+- **Ajustes → Hogar y seguridad** permite al propietario revisar dispositivos, suspender el acceso y delegar
+  la gestión de filtros o integraciones. Para retirar también el acceso de red, revoca la invitación en Tailscale.
+  Si falla el acceso remoto, el propietario puede entrar con la contraseña local desde http://127.0.0.1:4300
+  en la PC anfitriona.
 
 ## Qué hace
 
-- **Resumen**: cuánto llevas gastado en el mes contra tu presupuesto, lo que falta revisar, lo que vence en las
-  próximas 2 semanas y los últimos 6 meses.
-- **Gastos**: anótalos a mano (monto, dónde, categoría, cómo pagaste), con una **foto del recibo**, o deja que lleguen
+- **Resumen familiar**: separa ingresos esperados y recibidos, gastos presupuestados y reales, saldo actual y saldo
+  proyectado. Permite alternar entre Gabriel, Stephany y la vista consolidada Familia.
+- **Ingresos**: registra varias fuentes por persona y frecuencia, además de bonos, reembolsos u otros ingresos
+  puntuales. La aplicación conserva por separado lo esperado y lo que realmente entró.
+- **Gastos**: anótalos a mano (monto, dónde, categoría, persona, cómo pagaste), con una **foto del recibo**, o deja que lleguen
   de **Gmail**. Lo que llega solo queda **Por revisar** hasta que lo confirmas: nada cuenta dos veces ni mal. Se puede
   buscar, filtrar y **exportar a CSV** (Excel).
-- **Presupuesto**: un tope por categoría para todos los meses, o distinto solo para un mes. Crea tus categorías.
+- **Presupuesto**: límites por categoría para Familia, Gabriel o Stephany, generales o distintos para un mes específico.
 - **Listas de compra**: crea listas con nombre, cantidad, precio, nota y enlace opcional por artículo. Puedes duplicar
   una compra anterior o marcarla como recurrente para reutilizarla cada mes; "Pagué esto" la convierte en un gasto.
-- **Pagos fijos**: facturas y suscripciones con su fecha. "Pagado" guarda el gasto y mueve la fecha; si un recibo de
-  Gmail dice el mismo nombre, se marca solo al confirmarlo.
-- **Proyectos y metas**: define una meta económica, fecha límite y prioridad; registra aportes, organiza tareas y
-  compara el ahorro con los gastos que hayas vinculado al proyecto.
+- **Pagos fijos**: facturas y suscripciones diarias, semanales, quincenales, mensuales o personalizadas. Se asignan a
+  una persona, pueden pausarse y afectan la proyección antes de pagarse. "Pagado" crea el gasto y mueve la fecha.
+- **Proyectos y metas**: define una meta económica, responsable y reserva mensual; registra aportes, organiza tareas y
+  compara el ahorro con los gastos vinculados. La reserva reduce el disponible proyectado.
 - **Agenda financiera**: calendario mensual con tareas, fechas límite de proyectos, pagos fijos y eventos personales.
   Selecciona cualquier día para agregar un evento o modificar el nombre, la nota y la fecha de un elemento existente.
 - **Asistente financiero local**: responde preguntas sobre presupuesto, gastos, metas y compromisos con **Ollama**.
-  Los cálculos los realiza la aplicación; el modelo solo los explica, sin internet y sin permisos de escritura.
-- **Hogar y dispositivos**: muestra y controla luces, interruptores, ventiladores, cortinas y otros equipos de
-  **Home Assistant**. Si los dispositivos ya están en Alexa, la integración oficial **Alexa Devices** permite enviar
-  comandos de texto sin guardar la contraseña de Amazon en Mis Finanzas.
+  También prepara gastos, completa tareas, registra pagos y controla dispositivos compatibles mediante órdenes escritas
+  o dictadas. Cada modificación muestra una vista previa y requiere confirmación; `iniciar.cmd` levanta Ollama automáticamente.
+- **Hogar y dispositivos**: conecta directamente con la API oficial de **LG ThinQ** y descubre televisores **webOS**
+  en la red local. Cada equipo tiene una ficha propia; la TV permite volumen, silencio, apagado, apertura de aplicaciones
+  instaladas y envío de enlaces. El token queda cifrado y el emparejamiento webOS permanece solamente en esta PC.
 - **Apariencia personalizable**: tema claro predeterminado u oscuro, cuatro paletas rápidas y colores propios mediante
   selector visual o código hexadecimal. La navegación utiliza iconos Lucide consistentes y la elección visual se
   conserva solamente en el navegador local.
@@ -130,33 +161,25 @@ Esa ventana minimizada **es** la app: si la cierras, la página deja de abrir. P
 
 Tu contraseña normal de Google nunca se usa. Para cortarle el acceso, borra esa contraseña de aplicación en Google.
 
-### 9. Conecta Home Assistant y Alexa (opcional)
+### 9. Conecta LG ThinQ (opcional)
 
-La aplicación no solicita ni guarda las credenciales de Amazon. Para reutilizar los dispositivos que Alexa ya controla:
+1. Genera un token personal en <https://connect-pat.lgthinq.com> usando la misma cuenta de la aplicación LG ThinQ.
+2. Autoriza la consulta de dispositivos, estados y los controles que quieras utilizar.
+3. En Mis Finanzas abre **Hogar y dispositivos › Conectar LG**, selecciona el país de la cuenta y pega el token.
+4. La aplicación importará los equipos compatibles. Cada cambio físico se muestra antes de enviarse a LG.
 
-1. Instala o abre [Home Assistant](https://www.home-assistant.io/installation/).
-2. En Home Assistant agrega la integración oficial
-   [Alexa Devices](https://www.home-assistant.io/integrations/alexa_devices/) y completa allí el acceso con MFA.
-3. En el perfil de Home Assistant crea un **token de acceso de larga duración**.
-4. En Mis Finanzas abre **Hogar y dispositivos › Conectar**, indica la dirección local y pega el token.
-5. Selecciona el dispositivo Echo que recibirá los comandos. Cada acción requiere confirmación antes de enviarse.
+Los televisores webOS no forman parte del catálogo de electrodomésticos que devuelve ThinQ Connect. Mis Finanzas los
+busca por SSDP dentro de la red local: deben estar encendidos y conectados a la misma red durante la primera detección.
+Después quedan recordados y se muestran como desconectados cuando no responden.
 
-El token queda cifrado con `APP_SECRET` y nunca vuelve al navegador. La aplicación únicamente acepta Home Assistant en
-la red local o dentro de una red privada de Tailscale.
+Al abrir la ficha del televisor, usa **Emparejar y cargar aplicaciones** y acepta una sola vez la solicitud de
+**Mis Finanzas** que aparece en la pantalla. Desde esa ficha puedes controlar el volumen, silenciar, apagar, abrir una
+aplicación instalada o enviar un enlace al navegador de webOS. El control funciona dentro de la misma red; no expone
+la TV ni la aplicación a internet.
 
-#### Acceso privado con Tailscale
-
-Si Mis Finanzas y Home Assistant están en la misma red de la casa, no necesitas Tailscale: usa
-`http://homeassistant.local:8123` y no abras ningún puerto en el router. Para acceder a Home Assistant cuando estés
-fuera de casa:
-
-1. Agrega Home Assistant y tus dispositivos autorizados a la misma red privada de Tailscale.
-2. Activa **Tailscale Serve**, no **Funnel**, y copia su dirección `https://…ts.net`.
-3. Usa esa URL en **Hogar y dispositivos › Conectar**.
-
-Tailscale Serve restringe la dirección a los miembros autorizados de la red privada. Funnel y el reenvío de puertos
-quedan fuera del diseño porque publicarían el servicio en Internet. Mis Finanzas continúa escuchando únicamente en
-`127.0.0.1`; ni la interfaz ni la base de datos se exponen a la red local o pública.
+El token se cifra con `APP_SECRET`, nunca vuelve al navegador y no se incluye en GitHub. La conexión usa HTTPS saliente
+hacia LG: no requiere Home Assistant, hardware adicional, Tailscale ni abrir puertos. Mis Finanzas continúa escuchando
+únicamente en `127.0.0.1`.
 
 ### 10. Que arranque sola con Windows
 
@@ -219,7 +242,7 @@ El agente que interpreta recibos permanece separado y continúa sin herramientas
 | "Codex necesita iniciar sesión" | En PowerShell: `codex login` |
 | "Codex llegó al límite de tu plan" | Espera: la app vuelve a intentar sola más tarde. |
 | "Ollama no está disponible" | Abre Ollama y ejecuta `ollama pull qwen3:4b`. Después toca **Comprobar** en Asistente. |
-| Home Assistant no conecta | Comprueba su dirección, que la PC esté en la misma red y que el token siga vigente. |
+| LG ThinQ no conecta | Comprueba que el país coincida con la cuenta, que el token siga vigente y que aceptaste los términos de LG ThinQ. |
 | "Falta APP_SECRET para leer la contraseña guardada" | Cambió o se borró tu `.env`. Pon la `APP_SECRET` de tu respaldo, o vuelve a conectar Gmail en Ajustes. |
 | "EADDRINUSE" en la ventana | Ya hay una copia corriendo: cierra las ventanas "Mis Finanzas" y abre `iniciar.cmd` una vez. |
 | Cualquier otra cosa | `npm run check`, o pídele ayuda a `codex` en la carpeta. |

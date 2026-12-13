@@ -1,5 +1,6 @@
 <script>
-    import { api, post, del, toast, changed } from '../lib/api.svelte.js';
+    import Perfiles from "../components/Perfiles.svelte";
+    import { session, api, post, del, toast, changed } from '../lib/api.svelte.js';
     import { ago } from '../lib/fmt.js';
     import { appearance, applyAppearance, resetAppearance, isHex } from '../lib/appearance.svelte.js';
     import { Sun, Moon, RotateCcw } from '@lucide/svelte';
@@ -14,8 +15,8 @@
         { name: 'Océano', primary: '#0077b6', secondary: '#00b4d8' },
     ];
     const load = () => api('/api/settings').then(v => { s = v; }).catch(e => toast(e.message, true));
-    load();
-    api('/api/ai/status').then(v => { ai = v; }).catch(e => { ai = { ok: false, detail: e.message }; });
+    if(session.integrations)load();
+    if(session.integrations)api('/api/ai/status').then(v => { ai = v; }).catch(e => { ai = { ok: false, detail: e.message }; });
 
     async function connect(e) {
         e.preventDefault(); busy = 'gmail';
@@ -49,9 +50,9 @@
     function restore() { resetAppearance(); primaryInput = appearance.primary; secondaryInput = appearance.secondary; toast('Apariencia original restaurada'); }
 </script>
 
-<Head title="Ajustes" eyebrow={s ? `Usuario: ${s.user}` : ''} />
+<Head title="Ajustes" eyebrow={session.user} />
 
-{#if s}
+<Perfiles/>
 <section class="panel appearance">
     <header><div class="grow"><h2>Apariencia</h2><p class="muted small">Elige el tema y adapta los colores principales de toda la aplicación.</p></div><button class="btn ghost sm" onclick={restore}><RotateCcw size={15} />Restaurar</button></header>
     <div class="appearance-grid">
@@ -75,15 +76,16 @@
         <div class="choice custom">
             <span class="eyebrow">Colores personalizados</span>
             <div class="color-fields">
-                <label class="field">Color principal<div class="color-row"><input type="color" value={appearance.primary} oninput={(e) => palette(e.currentTarget.value, appearance.secondary)} /><input value={primaryInput} oninput={(e) => typed('primary', e.currentTarget.value)} maxlength="7" class:invalid={!isHex(primaryInput)} aria-label="Código hexadecimal principal" /></div></label>
-                <label class="field">Color complementario<div class="color-row"><input type="color" value={appearance.secondary} oninput={(e) => palette(appearance.primary, e.currentTarget.value)} /><input value={secondaryInput} oninput={(e) => typed('secondary', e.currentTarget.value)} maxlength="7" class:invalid={!isHex(secondaryInput)} aria-label="Código hexadecimal complementario" /></div></label>
+                <label class="field">Color principal<div class="color-row"><input type="color" value={appearance.primary} oninput={(e) => palette(e.currentTarget.value, appearance.secondary)} /><input value={primaryInput} onchange={(e) => typed('primary', e.currentTarget.value)} maxlength="7" class:invalid={!isHex(primaryInput)} aria-label="Código hexadecimal principal" /></div></label>
+                <label class="field">Color complementario<div class="color-row"><input type="color" value={appearance.secondary} oninput={(e) => palette(appearance.primary, e.currentTarget.value)} /><input value={secondaryInput} onchange={(e) => typed('secondary', e.currentTarget.value)} maxlength="7" class:invalid={!isHex(secondaryInput)} aria-label="Código hexadecimal complementario" /></div></label>
             </div>
         </div>
         <div class="preview" style={`--p:${appearance.primary};--s:${appearance.secondary}`}>
-            <span class="eyebrow">Vista previa</span><div class="preview-card"><span class="preview-logo">M</span><div class="grow"><b>Mis Finanzas</b><div class="preview-bar"><i></i></div></div><button>Acción</button></div>
+            <span class="eyebrow">Vista previa</span><div class="preview-card"><span class="preview-logo">C</span><div class="grow"><b>Casita Hub</b><div class="preview-bar"><i></i></div></div><button>Acción</button></div>
         </div>
     </div>
 </section>
+{#if s && session.integrations}
 <div class="cols">
     <section class="panel">
         <header><h2 class="grow">Gmail</h2>{#if s.gmail?.connected}<span class="chip good">Conectado: {s.gmail.user}</span>{/if}</header>
@@ -94,9 +96,13 @@
                 {#if s.lastResult}· {s.lastResult.read} correos leídos, {s.lastResult.added} nuevos{s.lastResult.unread ? `, ${s.lastResult.unread} sin poder leer` : ''}{/if}
                 {#if s.lastResult?.error}<p class="errline">{s.lastResult.error}</p>{/if}
             </div>
+            {#if s.lastResult && !s.lastResult.error && s.lastResult.read === 0}
+                <p class="tile small muted">La conexión funciona, pero no se encontraron recibos en los últimos {s.lastResult.days || 30} días. Puedes ampliar la búsqueda; los correos dudosos siempre quedarán pendientes de revisión.</p>
+            {/if}
             <div class="row">
                 <button class="btn primary" disabled={!!busy} onclick={() => sync()}>{busy === 'sync' ? 'Revisando…' : 'Revisar ahora'}</button>
                 <button class="btn" disabled={!!busy} onclick={() => sync(90)}>Buscar los últimos 90 días</button>
+                <button class="btn" disabled={!!busy} onclick={() => sync(365)}>Buscar el último año</button>
                 <span class="grow"></span>
                 <button class="btn ghost danger" onclick={disconnect}>Desconectar</button>
             </div>
@@ -104,10 +110,11 @@
                 Confirmar solos los recibos exactos (facturas electrónicas de la DGI, Google Play, Stripe…). Los que lee la IA siempre esperan tu OK.</label>
         {:else}
             <ol class="steps">
-                <li>Activa la <b>verificación en 2 pasos</b> de tu cuenta de Google, si no la tienes.</li>
-                <li>Abre <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a>, ponle de nombre "Mis Finanzas" y dale a <b>Crear</b>.</li>
+                <li>Activa la <a href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noopener"><b>verificación en 2 pasos</b></a> en la misma cuenta de Gmail que conectarás.</li>
+                <li>Abre <a href="https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fmyaccount.google.com%2Fapppasswords" target="_blank" rel="noopener">Contraseñas de aplicaciones</a>, elige expresamente esa cuenta, ponle de nombre "Casita Hub" y pulsa <b>Crear</b>.</li>
                 <li>Google te muestra 16 letras en 4 grupos: cópialas aquí abajo. Es una clave solo para esta app; tu contraseña normal no se usa.</li>
             </ol>
+            <p class="tile small muted"><b>Si Google indica que la opción no está disponible:</b> confirma que elegiste la cuenta correcta y que la verificación en 2 pasos ya quedó activada. Google no ofrece esta clave en cuentas administradas de trabajo o estudio, con Protección Avanzada o configuradas únicamente con llaves de seguridad.</p>
             <form class="fields" onsubmit={connect}>
                 <label class="field">Tu Gmail<input type="email" bind:value={g.user} placeholder="tu.nombre@gmail.com" required autocomplete="off" /></label>
                 <label class="field">Contraseña de aplicación<input type="password" bind:value={g.appPassword} placeholder="abcd efgh ijkl mnop" required autocomplete="off" /></label>
@@ -126,13 +133,13 @@
             <header><h2 class="grow">Lectura de recibos</h2>{#if ai}<span class="chip {ai.ok ? 'good' : 'warn'}">{ai.ok ? 'Lista' : 'No disponible'}</span>{/if}</header>
             <p class="muted small">Las facturas electrónicas y los formatos conocidos se leen sin IA. El resto lo lee <b>{s.ai}</b>{ai ? `: ${ai.detail}` : '…'}. Si no está disponible, el recibo llega igual como borrador para completarlo a mano o leerlo después.</p>
         </section>
-        <form class="panel" onsubmit={changePw}>
+        {#if session.local && session.admin}<form class="panel" onsubmit={changePw}>
             <header><h2>Cambiar contraseña</h2></header>
             <label class="field">Contraseña actual<input type="password" bind:value={pw.current} required autocomplete="current-password" /></label>
             <label class="field">Nueva (8+ caracteres)<input type="password" bind:value={pw.password} required minlength="8" autocomplete="new-password" /></label>
             <label class="field">Repite la nueva<input type="password" bind:value={pw.password2} required autocomplete="new-password" /></label>
             <div class="row"><span class="grow"></span><button class="btn">Cambiar</button></div>
-        </form>
+        </form>{/if}
     </div>
 </div>
 {/if}

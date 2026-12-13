@@ -3,13 +3,14 @@
     import { onMount, untrack } from 'svelte';
     import { post, patch, del, toast, changed } from '../lib/api.svelte.js';
     import { money, today, day, SOURCE } from '../lib/fmt.js';
-    let { expense = null, categories = [], projects = [], onclose } = $props();
+    let { expense = null, categories = [], projects = [], people = [], onclose } = $props();
 
     // The dialog is mounted again for every expense, so this is intentionally a one-time form snapshot.
     const initialExpense = untrack(() => expense);
+    const defaultPerson = untrack(() => people.find(p => p.scope === 'household')?.id || '');
     const draft = initialExpense?.status === 'draft';
     let f = $state({ date: initialExpense?.date || today(), amount: initialExpense?.amount ?? '', vendor: initialExpense?.vendor || '', category_id: initialExpense?.category_id || '',
-        project_id: initialExpense?.project_id || '', note: initialExpense?.note?.startsWith('Sin leer') ? '' : initialExpense?.note || '', method: initialExpense?.method || '' });
+        project_id: initialExpense?.project_id || '', person_id: initialExpense?.person_id || defaultPerson, note: initialExpense?.note?.startsWith('Sin leer') ? '' : initialExpense?.note || '', method: initialExpense?.method || '' });
     let busy = $state(false), dlg;
     onMount(() => { dlg.showModal(); dlg.querySelector('input[name=amount]')?.focus(); });
     const close = () => { dlg.close(); onclose?.(); };
@@ -56,6 +57,10 @@
             <label class="field">Monto ($)<input name="amount" type="number" step="0.01" inputmode="decimal" bind:value={f.amount} required /></label>
             <label class="field">Fecha<input type="date" bind:value={f.date} max={today()} required /></label>
         </div>
+        <label class="field">Asignar a
+            <select bind:value={f.person_id}>{#each people as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select>
+            <small class="muted">Familia consolida el gasto; también puedes identificar quién lo realizó.</small>
+        </label>
         <label class="field">Dónde / a quién<input bind:value={f.vendor} placeholder="Super 99, Uber, Naturgy…" maxlength="120" /></label>
         <div class="fields">
             <label class="field">Categoría
