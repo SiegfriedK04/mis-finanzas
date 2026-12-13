@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 260" role="img" aria-label="Echo Dot">
+  <defs>
+    <radialGradient id="cuerpo" cx="38%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#5b6472"/>
+      <stop offset=".55" stop-color="#2f3540"/>
+      <stop offset="1" stop-color="#171b22"/>
+    </radialGradient>
+    <radialGradient id="tela" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".07"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="anillo" x1="0" x2="1">
+      <stop offset="0" stop-color="#00caff"/>
+      <stop offset=".5" stop-color="#3fe0ff"/>
+      <stop offset="1" stop-color="#0a8dff"/>
+    </linearGradient>
+    <filter id="brillo" x="-30%" y="-80%" width="160%" height="260%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+    <pattern id="malla" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r=".9" fill="#ffffff" fill-opacity=".06"/>
+    </pattern>
+  </defs>
+  <ellipse cx="160" cy="236" rx="104" ry="13" fill="#0f172a" opacity=".22"/>
+  <!-- esfera -->
+  <path d="M60 196 A100 100 0 1 1 260 196 Q160 236 60 196 Z" fill="url(#cuerpo)"/>
+  <path d="M60 196 A100 100 0 1 1 260 196 Q160 236 60 196 Z" fill="url(#malla)"/>
+  <circle cx="160" cy="118" r="96" fill="url(#tela)"/>
+  <!-- anillo de luz en la base -->
+  <path d="M74 200 Q160 236 246 200" fill="none" stroke="url(#anillo)" stroke-width="10" stroke-linecap="round" filter="url(#brillo)" opacity=".9"/>
+  <path d="M74 200 Q160 236 246 200" fill="none" stroke="url(#anillo)" stroke-width="4.5" stroke-linecap="round"/>
+  <!-- botones -->
+  <g fill="#0d1117" fill-opacity=".55" stroke="#ffffff" stroke-opacity=".14">
+    <circle cx="118" cy="62" r="9"/><circle cx="148" cy="52" r="9"/><circle cx="178" cy="52" r="9"/><circle cx="206" cy="62" r="9"/>
+  </g>
+  <g stroke="#cbd5e1" stroke-opacity=".55" stroke-width="2" stroke-linecap="round" fill="none">
+    <path d="M114 62h8"/><path d="M144 52h8M148 48v8"/><circle cx="178" cy="52" r="3.2"/><path d="M203 59l6 6M209 59l-6 6"/>
+  </g>
+  <ellipse cx="128" cy="92" rx="44" ry="20" fill="#ffffff" opacity=".05" transform="rotate(-24 128 92)"/>
+</svg>

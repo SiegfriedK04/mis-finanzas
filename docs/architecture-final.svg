@@ -1,29 +1,79 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="680" viewBox="0 0 1200 680" role="img" aria-labelledby="title desc">
-  <title id="title">Arquitectura final de Mis Finanzas</title>
-  <desc id="desc">Aplicación local con interfaz Svelte, API Node, SQLite, Gmail, reglas, Codex, revisión humana y MCP de solo lectura.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="940" viewBox="0 0 1400 940" role="img" aria-labelledby="title desc">
+  <title id="title">Arquitectura final de Casita Hub</title>
+  <desc id="desc">Clientes (iPhone por Tailscale, PC, Siri, Echo y TV), interfaz Svelte, API Node con perfiles y privacidad, SQLite, servicios internos (puerta de seguridad, vigilancia, avisos, resumen, respaldos), enrutador de IA local, por suscripción y rápido, MCP de solo lectura, integraciones externas y el equipo de agentes de desarrollo.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f7fbff"/><stop offset="1" stop-color="#eef6ff"/></linearGradient>
-    <filter id="shadow"><feDropShadow dx="0" dy="5" stdDeviation="7" flood-opacity=".12"/></filter>
+    <filter id="shadow"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-opacity=".12"/></filter>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0l10 5-10 5z" fill="#667085"/></marker>
-    <style>.box{fill:#fff;stroke:#a8bdd2;stroke-width:2;rx:18;filter:url(#shadow)}.head{font:700 22px Arial,sans-serif;fill:#12263a}.text{font:16px Arial,sans-serif;fill:#344054}.small{font:14px Arial,sans-serif;fill:#667085}.line{fill:none;stroke:#667085;stroke-width:2.5;marker-end:url(#arrow)}.secure{fill:#edf9f2;stroke:#55a878}.ai{fill:#f3efff;stroke:#8366cc}.data{fill:#fff7e8;stroke:#d59a34}</style>
+    <style>
+      .box{fill:#fff;stroke:#a8bdd2;stroke-width:2;filter:url(#shadow)}
+      .secure{stroke:#2e90fa}.data{stroke:#12b76a}.ai{stroke:#9e77ed}.ext{stroke:#f79009}.dev{stroke:#667085;stroke-dasharray:6 5}
+      .zone{fill:none;stroke:#c9d6e4;stroke-width:1.5;stroke-dasharray:4 6}
+      .head{font:700 19px Arial,sans-serif;fill:#12263a}.text{font:14px Arial,sans-serif;fill:#344054}.small{font:12.5px Arial,sans-serif;fill:#667085}
+      .label{font:700 13px Arial,sans-serif;fill:#667085;letter-spacing:.08em}
+      .line{fill:none;stroke:#667085;stroke-width:2;marker-end:url(#arrow)}.both{marker-start:url(#arrow)}
+    </style>
   </defs>
-  <rect width="1200" height="680" fill="url(#bg)"/>
-  <text x="60" y="55" class="head" font-size="30">Mis Finanzas · arquitectura final</text>
-  <text x="60" y="82" class="small">Aplicación local · privacidad por diseño · revisión humana</text>
+  <rect width="1400" height="940" fill="url(#bg)"/>
+  <text x="40" y="48" class="head" font-size="28">Casita Hub · arquitectura final</text>
+  <text x="40" y="74" class="small">Una sola PC con Windows · datos locales · privacidad por perfil · confirmación humana en acciones sensibles</text>
 
-  <rect x="60" y="170" width="190" height="110" class="box"/><text x="155" y="210" class="head" text-anchor="middle">Usuario</text><text x="155" y="240" class="text" text-anchor="middle">Navegador local</text><text x="155" y="264" class="small" text-anchor="middle">127.0.0.1:4300</text>
-  <rect x="330" y="130" width="230" height="150" class="box"/><text x="445" y="172" class="head" text-anchor="middle">Svelte + Vite</text><text x="445" y="205" class="text" text-anchor="middle">Resumen · Gastos</text><text x="445" y="230" class="text" text-anchor="middle">Presupuesto · Listas</text><text x="445" y="255" class="text" text-anchor="middle">Pagos · Ajustes</text>
-  <rect x="650" y="130" width="230" height="150" class="box secure"/><text x="765" y="172" class="head" text-anchor="middle">API Node.js</text><text x="765" y="205" class="text" text-anchor="middle">Autenticación</text><text x="765" y="230" class="text" text-anchor="middle">Reglas de negocio</text><text x="765" y="255" class="small" text-anchor="middle">JSON + control de origen</text>
-  <rect x="960" y="150" width="180" height="110" class="box data"/><text x="1050" y="192" class="head" text-anchor="middle">SQLite</text><text x="1050" y="223" class="text" text-anchor="middle">finanzas.db</text><text x="1050" y="246" class="small" text-anchor="middle">Solo en la PC</text>
+  <!-- Clientes -->
+  <text x="40" y="112" class="label">CLIENTES</text>
+  <rect x="40" y="122" width="200" height="86" rx="14" class="box"/><text x="140" y="152" class="head" text-anchor="middle">iPhone (PWA)</text><text x="140" y="176" class="text" text-anchor="middle">Gabriel · Stephany</text><text x="140" y="196" class="small" text-anchor="middle">Tailscale HTTPS · Web Push</text>
+  <rect x="40" y="220" width="200" height="70" rx="14" class="box"/><text x="140" y="250" class="head" text-anchor="middle">PC</text><text x="140" y="273" class="small" text-anchor="middle">127.0.0.1:4300</text>
+  <rect x="40" y="302" width="200" height="70" rx="14" class="box"/><text x="140" y="332" class="head" text-anchor="middle">Siri · Wallet</text><text x="140" y="355" class="small" text-anchor="middle">Atajos con llave por equipo</text>
 
-  <path d="M250 225H330" class="line"/><path d="M560 205H650" class="line"/><path d="M880 205H960" class="line"/>
+  <!-- Interfaz y API -->
+  <rect x="300" y="122" width="230" height="250" rx="16" class="box"/><text x="415" y="156" class="head" text-anchor="middle">Svelte 5 + Vite</text>
+  <text x="415" y="186" class="text" text-anchor="middle">Inicio · Finanzas · Agenda</text><text x="415" y="208" class="text" text-anchor="middle">Compras · Hogar · Red</text><text x="415" y="230" class="text" text-anchor="middle">Entretenimiento · Asistente</text><text x="415" y="252" class="text" text-anchor="middle">Ajustes · Administrador</text>
+  <text x="415" y="284" class="small" text-anchor="middle">Vistas y avisos por perfil</text><text x="415" y="304" class="small" text-anchor="middle">Service worker (avisos)</text><text x="415" y="324" class="small" text-anchor="middle">Actualización en vivo (SSE)</text>
 
-  <rect x="60" y="410" width="190" height="110" class="box"/><text x="155" y="450" class="head" text-anchor="middle">Gmail</text><text x="155" y="481" class="text" text-anchor="middle">IMAP solo lectura</text><text x="155" y="504" class="small" text-anchor="middle">Recibos candidatos</text>
-  <rect x="330" y="390" width="230" height="150" class="box secure"/><text x="445" y="432" class="head" text-anchor="middle">Reglas</text><text x="445" y="465" class="text" text-anchor="middle">Factura DGI</text><text x="445" y="490" class="text" text-anchor="middle">Formatos conocidos</text><text x="445" y="515" class="small" text-anchor="middle">Determinista</text>
-  <rect x="650" y="390" width="230" height="150" class="box ai"/><text x="765" y="432" class="head" text-anchor="middle">Agente Codex</text><text x="765" y="465" class="text" text-anchor="middle">JSON estructurado</text><text x="765" y="490" class="text" text-anchor="middle">Sin herramientas</text><text x="765" y="515" class="small" text-anchor="middle">Formato desconocido</text>
-  <rect x="960" y="390" width="180" height="150" class="box"/><text x="1050" y="430" class="head" text-anchor="middle">Revisión</text><text x="1050" y="462" class="text" text-anchor="middle">Confirmar</text><text x="1050" y="487" class="text" text-anchor="middle">Corregir</text><text x="1050" y="512" class="text" text-anchor="middle">Descartar</text>
-  <path d="M250 465H330" class="line"/><path d="M560 465H650" class="line"/><path d="M880 465H960" class="line"/><path d="M1050 390V290H810" class="line"/>
+  <rect x="590" y="122" width="250" height="250" rx="16" class="box secure"/><text x="715" y="156" class="head" text-anchor="middle">API Node.js</text>
+  <text x="715" y="186" class="text" text-anchor="middle">Perfiles y sesiones</text><text x="715" y="208" class="text" text-anchor="middle">hub_profile(): privacidad</text><text x="715" y="230" class="text" text-anchor="middle">Reglas de negocio</text><text x="715" y="252" class="text" text-anchor="middle">Auditoría de accesos</text>
+  <text x="715" y="284" class="small" text-anchor="middle">Secretos en .secrets y cifrados</text><text x="715" y="304" class="small" text-anchor="middle">con APP_SECRET (AES-256-GCM)</text><text x="715" y="324" class="small" text-anchor="middle">Solo escucha en 127.0.0.1</text>
 
-  <rect x="650" y="590" width="490" height="60" class="box secure"/><text x="895" y="615" class="head" text-anchor="middle">MCP local · stdio · solo lectura</text><text x="895" y="640" class="small" text-anchor="middle">Resumen mensual · Recibos pendientes · Pagos próximos</text>
-  <path d="M1050 280V590" class="line"/>
+  <rect x="900" y="150" width="170" height="110" rx="16" class="box data"/><text x="985" y="190" class="head" text-anchor="middle">SQLite</text><text x="985" y="216" class="text" text-anchor="middle">finanzas.db</text><text x="985" y="238" class="small" text-anchor="middle">27 tablas</text>
+  <rect x="900" y="282" width="170" height="90" rx="16" class="box data"/><text x="985" y="314" class="head" text-anchor="middle">Respaldos</text><text x="985" y="338" class="small" text-anchor="middle">Diario · 14 copias</text><text x="985" y="358" class="small" text-anchor="middle">Copia cifrada en OneDrive</text>
+
+  <path d="M240 165H300" class="line"/><path d="M240 255H300" class="line"/><path d="M240 337H300" class="line"/>
+  <path d="M530 247H590" class="line both"/><path d="M840 205H900" class="line both"/><path d="M840 327H900" class="line"/>
+
+  <!-- MCP -->
+  <rect x="1120" y="150" width="240" height="110" rx="16" class="box secure"/><text x="1240" y="186" class="head" text-anchor="middle">MCP local</text><text x="1240" y="212" class="text" text-anchor="middle">stdio · solo lectura</text><text x="1240" y="236" class="small" text-anchor="middle">Resumen · recibos · pagos</text>
+  <path d="M1070 205H1120" class="line"/>
+
+  <!-- Servicios internos -->
+  <text x="300" y="414" class="label">SERVICIOS INTERNOS</text>
+  <rect x="300" y="424" width="200" height="112" rx="14" class="box secure"/><text x="400" y="452" class="head" text-anchor="middle">Puerta de</text><text x="400" y="474" class="head" text-anchor="middle">descargas</text><text x="400" y="498" class="small" text-anchor="middle">Solo video y subtítulos</text><text x="400" y="518" class="small" text-anchor="middle">Defender · cuarentena</text>
+  <rect x="516" y="424" width="200" height="112" rx="14" class="box secure"/><text x="616" y="456" class="head" text-anchor="middle">Vigilancia</text><text x="616" y="482" class="small" text-anchor="middle">Cada 5 min: disco,</text><text x="616" y="500" class="small" text-anchor="middle">servicios, pagos,</text><text x="616" y="518" class="small" text-anchor="middle">agenda, cuota Codex</text>
+  <rect x="732" y="424" width="200" height="112" rx="14" class="box secure"/><text x="832" y="456" class="head" text-anchor="middle">Avisos</text><text x="832" y="482" class="small" text-anchor="middle">Web Push cifrado</text><text x="832" y="500" class="small" text-anchor="middle">Por perfil y por tema</text><text x="832" y="518" class="small" text-anchor="middle">Apagados por defecto</text>
+  <rect x="948" y="424" width="200" height="112" rx="14" class="box secure"/><text x="1048" y="456" class="head" text-anchor="middle">Resumen</text><text x="1048" y="478" class="head" text-anchor="middle">de la mañana</text><text x="1048" y="502" class="small" text-anchor="middle">Por perfil, en la Echo</text><text x="1048" y="520" class="small" text-anchor="middle">Sin montos por defecto</text>
+  <path d="M715 372V424" class="line"/>
+
+  <!-- IA -->
+  <text x="40" y="550" class="label">ENRUTADOR DE IA</text>
+  <rect x="40" y="590" width="200" height="120" rx="14" class="box ai"/><text x="140" y="620" class="head" text-anchor="middle">Local</text><text x="140" y="646" class="text" text-anchor="middle">Ollama · qwen3</text><text x="140" y="670" class="small" text-anchor="middle">Ve datos de la app</text><text x="140" y="690" class="small" text-anchor="middle">Nada sale de la PC</text>
+  <rect x="256" y="590" width="200" height="120" rx="14" class="box ai"/><text x="356" y="620" class="head" text-anchor="middle">Suscripción</text><text x="356" y="646" class="text" text-anchor="middle">Codex CLI</text><text x="356" y="670" class="small" text-anchor="middle">Modo Profundo</text><text x="356" y="690" class="small" text-anchor="middle">Extracción de recibos</text>
+  <rect x="472" y="590" width="220" height="120" rx="14" class="box ai"/><text x="582" y="620" class="head" text-anchor="middle">Rápido (nube)</text><text x="582" y="646" class="text" text-anchor="middle">Groq · OpenRouter</text><text x="582" y="670" class="small" text-anchor="middle">Sin datos de la casa</text><text x="582" y="690" class="small" text-anchor="middle">Búsqueda web con fuentes</text>
+  <path d="M610 372V394H508V560H366V590" class="line"/><path d="M366 560H140V590" class="line"/><path d="M366 560H582V590" class="line"/>
+
+  <!-- Integraciones -->
+  <text x="740" y="550" class="label">INTEGRACIONES</text>
+  <rect x="740" y="590" width="190" height="56" rx="12" class="box ext"/><text x="835" y="614" class="head" text-anchor="middle" font-size="16">Gmail IMAP</text><text x="835" y="634" class="small" text-anchor="middle">Recibos · solo lectura</text>
+  <rect x="946" y="590" width="190" height="56" rx="12" class="box ext"/><text x="1041" y="614" class="head" text-anchor="middle" font-size="16">LG ThinQ · webOS</text><text x="1041" y="634" class="small" text-anchor="middle">Equipos y TV en la red</text>
+  <rect x="1152" y="590" width="208" height="56" rx="12" class="box ext"/><text x="1256" y="614" class="head" text-anchor="middle" font-size="16">Alexa (Amazon)</text><text x="1256" y="634" class="small" text-anchor="middle">Sesión cifrada · Echo Dot</text>
+  <rect x="740" y="654" width="190" height="56" rx="12" class="box ext"/><text x="835" y="678" class="head" text-anchor="middle" font-size="16">Spotify Web API</text><text x="835" y="698" class="small" text-anchor="middle">OAuth PKCE · por perfil</text>
+  <rect x="946" y="654" width="414" height="56" rx="12" class="box ext"/><text x="1153" y="678" class="head" text-anchor="middle" font-size="16">Biblioteca multimedia · 127.0.0.1</text><text x="1153" y="698" class="small" text-anchor="middle">Sonarr · Radarr · Prowlarr · Bazarr · Jellyfin · qBittorrent</text>
+  <path d="M820 372V394H940V562H1041V590" class="line"/>
+
+  <!-- Equipo de desarrollo -->
+  <rect x="24" y="744" width="1352" height="176" rx="18" class="zone"/>
+  <text x="40" y="770" class="label">EQUIPO DE DESARROLLO (MULTIAGENTE)</text>
+  <rect x="40" y="782" width="220" height="118" rx="14" class="box dev"/><text x="150" y="814" class="head" text-anchor="middle">Gabriel</text><text x="150" y="840" class="text" text-anchor="middle">Director del proyecto</text><text x="150" y="862" class="small" text-anchor="middle">Decide, prueba y aprueba</text><text x="150" y="882" class="small" text-anchor="middle">Pasos de administrador</text>
+  <rect x="320" y="782" width="250" height="118" rx="14" class="box ai"/><text x="445" y="814" class="head" text-anchor="middle">Claude Code</text><text x="445" y="840" class="text" text-anchor="middle">Arquitectura · revisión</text><text x="445" y="862" class="small" text-anchor="middle">Integración, seguridad, pruebas</text><text x="445" y="882" class="small" text-anchor="middle">Escribe las tareas de Codex</text>
+  <rect x="630" y="782" width="250" height="118" rx="14" class="box ai"/><text x="755" y="814" class="head" text-anchor="middle">Codex CLI</text><text x="755" y="840" class="text" text-anchor="middle">Implementación en segundo plano</text><text x="755" y="862" class="small" text-anchor="middle">Módulos y pruebas por tarea</text><text x="755" y="882" class="small" text-anchor="middle">docs/agentes/codex-tarea-*.md</text>
+  <rect x="940" y="782" width="200" height="118" rx="14" class="box dev"/><text x="1040" y="814" class="head" text-anchor="middle">TABLERO.md</text><text x="1040" y="840" class="text" text-anchor="middle">Reservas de archivos</text><text x="1040" y="862" class="small" text-anchor="middle">Reglas · bitácora</text><text x="1040" y="882" class="small" text-anchor="middle">memoria/ · planes/</text>
+  <rect x="1176" y="782" width="184" height="118" rx="14" class="box dev"/><text x="1268" y="814" class="head" text-anchor="middle">GitHub</text><text x="1268" y="840" class="text" text-anchor="middle">Issues · ramas · PRs</text><text x="1268" y="862" class="small" text-anchor="middle">Actions: pruebas</text><text x="1268" y="882" class="small" text-anchor="middle">y compilación</text>
+  <path d="M260 841H320" class="line"/><path d="M570 841H630" class="line"/><path d="M880 841H940" class="line both"/><path d="M1140 841H1176" class="line"/>
 </svg>

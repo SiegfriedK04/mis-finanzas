@@ -144,4 +144,6 @@
     .with-icon { position:relative; }.with-icon :global(svg) { position:absolute; left:11px; top:12px; color:var(--ink-3); }.with-icon input { padding-left:35px !important; }
     .repeat-note { display:flex; align-items:center; gap:9px; padding:10px 12px; border-radius:12px; background:color-mix(in srgb,var(--good) 12%,transparent); color:var(--good-ink); font-size:13px; }
     @media(max-width:620px){.add-row small{display:none}.items{padding:0 14px}.shopping-list>header{padding:15px 14px}.shopping-list>footer{padding:12px 14px}.price{display:none}}
+    /* teléfono: nada cortado y botones de al menos 40 px para el dedo (informe de npm run capturas) */
+    @media(max-width:600px){ .icon-action { width:40px; height:40px; } .check { width:40px; height:40px; border-radius:11px; } }
 </style>

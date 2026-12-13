@@ -20,7 +20,8 @@ export const KIND_CATEGORY = {
 export const CADENCES = { daily: 1, weekly: 7, biweekly: 14, monthly: 1, quarterly: 3, semiannual: 6, yearly: 12, custom: 0 };
 
 const today = () => new Date().toLocaleDateString('en-CA');            // YYYY-MM-DD in local time
-const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !Number.isNaN(Date.parse(s));
+// solo días que existen (2026-02-30 no) y en un rango razonable
+export const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && s >= '2000-01-01' && s <= '2099-12-31' && new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s;
 const round2 = (n) => Math.round(Number(n) * 100) / 100;
 // the next due date after `day` for a cadence; the 31st of a month becomes the month's last day
 export function advance(day, cadence, customDays = null) {
@@ -98,6 +99,7 @@ export function openStore(file) {
     if (!db.prepare('PRAGMA table_info(expense)').all().some(c => c.name === 'person_id')) { db.exec('ALTER TABLE expense ADD COLUMN person_id INTEGER'); }
     if (!db.prepare('PRAGMA table_info(recurring)').all().some(c => c.name === 'person_id')) { db.exec('ALTER TABLE recurring ADD COLUMN person_id INTEGER'); }
     if (!db.prepare('PRAGMA table_info(recurring)').all().some(c => c.name === 'custom_days')) { db.exec('ALTER TABLE recurring ADD COLUMN custom_days INTEGER'); }
+    if (!db.prepare('PRAGMA table_info(recurring)').all().some(c => c.name === 'auto')) { db.exec('ALTER TABLE recurring ADD COLUMN auto INTEGER NOT NULL DEFAULT 0'); }
     if (!db.prepare('PRAGMA table_info(project)').all().some(c => c.name === 'person_id')) { db.exec('ALTER TABLE project ADD COLUMN person_id INTEGER'); }
     if (!db.prepare('PRAGMA table_info(project)').all().some(c => c.name === 'monthly_commitment')) { db.exec('ALTER TABLE project ADD COLUMN monthly_commitment REAL'); }
     const seedPerson = db.prepare('INSERT OR IGNORE INTO person (name, color, scope) VALUES (?, ?, ?)');
@@ -429,6 +431,7 @@ export function openStore(file) {
         const custom_days = r.cadence === 'custom' ? Number(r.custom_days) : null;
         if (r.cadence === 'custom' && (!Number.isInteger(custom_days) || custom_days < 1 || custom_days > 365)) { throw new Error('La frecuencia personalizada debe ser de 1 a 365 días'); }
         return { kind: r.kind === 'subscription' ? 'subscription' : 'bill', name, amount: Number.isFinite(amount) ? amount : null, cadence: r.cadence, custom_days, next_due: r.next_due,
+            auto: r.auto === undefined ? null : Number(r.auto === true || r.auto === 1 || r.auto === '1'),
             person_id: Number(r.person_id || householdId()),
             category_id: r.category_id ? Number(r.category_id) : categoryByName(r.kind === 'subscription' ? 'Suscripciones' : 'Servicios de la casa')?.id ?? otherId(),
             match: String(r.match || '').trim().slice(0, 80) || null, note: String(r.note || '').trim().slice(0, 300) || null };
@@ -446,27 +449,67 @@ export function openStore(file) {
         }
         return result;
     }
-    function saveRecurring(r) {
+    // La API espera el id numérico. Con includeAuto se devuelve también el valor guardado.
+    function saveRecurring(r, { includeAuto = false } = {}) {
         const x = cleanRecurring(r);
-        if (r.id) { db.prepare('UPDATE recurring SET kind = ?, name = ?, amount = ?, cadence = ?, custom_days=?, next_due = ?, category_id = ?, person_id=?, match = ?, note = ? WHERE id = ?')
-            .run(x.kind, x.name, x.amount, x.cadence, x.custom_days, x.next_due, x.category_id, x.person_id, x.match, x.note, Number(r.id)); return Number(r.id); }
-        return Number(db.prepare('INSERT INTO recurring (kind, name, amount, cadence, custom_days, next_due, category_id, person_id, match, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            .run(x.kind, x.name, x.amount, x.cadence, x.custom_days, x.next_due, x.category_id, x.person_id, x.match, x.note).lastInsertRowid);
+        const values = [x.kind, x.name, x.amount, x.cadence, x.custom_days, x.next_due, x.category_id, x.person_id, x.match, x.note];
+        const saved = r.id
+            ? db.prepare(`UPDATE recurring SET kind=?, name=?, amount=?, cadence=?, custom_days=?, next_due=?, category_id=?, person_id=?, match=?, note=?,
+                auto=coalesce(?, auto) WHERE id=? RETURNING id, auto`).get(...values, x.auto, Number(r.id))
+            : db.prepare(`INSERT INTO recurring (kind, name, amount, cadence, custom_days, next_due, category_id, person_id, match, note, auto)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, auto`).get(...values, x.auto ?? 0);
+        if (!saved) { throw new Error('Ese pago ya no existe'); }
+        return includeAuto ? { ...saved } : saved.id;
     }
     const stopRecurring = (id) => db.prepare('UPDATE recurring SET active = 0 WHERE id = ?').run(Number(id));
     const resumeRecurring = (id) => db.prepare('UPDATE recurring SET active = 1 WHERE id = ?').run(Number(id));
-    // "Pagado": the expense (amount = what was paid, the usual one by default) and the next due date
+    // «Pagado» y el cobro automático comparten este paso dentro de la transacción de quien los llama.
+    function recordRecurringPayment(r, { amount, date, automatic = false }) {
+        const expenseId = addExpense({
+            date, amount, vendor: r.name, category_id: r.category_id, person_id: r.person_id, source: 'recurring',
+            note: automatic ? 'Cobro automático' : r.kind === 'subscription' ? 'Suscripción' : 'Pago recurrente',
+            method: automatic ? r.method || 'Cobro automático' : null,
+            source_key: automatic ? `auto:${r.id}:${r.next_due}` : null,
+        });
+        // Si se volvió a elegir una fecha ya registrada, solo hay que avanzar el vencimiento.
+        if (expenseId !== null) { db.prepare('UPDATE expense SET recurring_id=? WHERE id=?').run(r.id, expenseId); }
+        const nextDue = advance(r.next_due, r.cadence, r.custom_days);
+        db.prepare('UPDATE recurring SET next_due = ?, last_paid = ? WHERE id = ?').run(nextDue, date, r.id);
+        return { expenseId, nextDue };
+    }
     function payRecurring(id, { amount, date, due } = {}) {
         const r = db.prepare('SELECT * FROM recurring WHERE id = ?').get(Number(id));
         if (!r) { throw new Error('Ese pago ya no existe'); }
         if(!r.active || (due && due!==r.next_due))throw new Error('El vencimiento cambió. Actualiza los pagos.');
         const paid = amount != null && amount !== '' ? round2(amount) : r.amount;
         if (!(paid > 0)) { throw new Error('Escribe cuánto pagaste'); }
+        return tx(() => recordRecurringPayment(r, { amount: paid, date: isDay(date) ? date : today() }).expenseId);
+    }
+    function chargeDueAutomatically(day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Panama' })) {
+        if (!isDay(day)) { throw new Error('La fecha de cobro no es válida'); }
         return tx(() => {
-            const eid = addExpense({ date: isDay(date) ? date : today(), amount: paid, vendor: r.name, category_id: r.category_id, person_id: r.person_id, source: 'recurring', note: r.kind === 'subscription' ? 'Suscripción' : 'Pago recurrente' });
-            db.prepare('UPDATE expense SET recurring_id=? WHERE id=?').run(r.id,eid);
-            db.prepare('UPDATE recurring SET next_due = ?, last_paid = ? WHERE id = ?').run(advance(r.next_due, r.cadence, r.custom_days), isDay(date) ? date : today(), r.id);
-            return eid;
+            const due = db.prepare(`SELECT r.* FROM recurring r
+                JOIN person p ON p.id = r.person_id AND p.archived = 0
+                LEFT JOIN category c ON c.id = r.category_id
+                WHERE r.active = 1 AND r.auto = 1 AND r.amount > 0 AND r.next_due <= ?
+                AND (r.category_id IS NULL OR c.archived = 0) ORDER BY r.next_due, r.id`).all(day);
+            const items = [];
+            // solo se ponen al día los ciclos de los últimos tres meses (la PC apagada un tiempo); los más viejos se saltan
+            // sin cobrar, para que activar «Se cobra solo» en un pago olvidado no cree años de gastos
+            const oldest = new Date(Date.parse(day + 'T00:00:00Z') - 93 * 864e5).toISOString().slice(0, 10);
+            for (const r of due) {
+                const { id, name, amount } = r;
+                let skip = 0;
+                while (r.next_due < oldest && skip++ < 1000) { r.next_due = advance(r.next_due, r.cadence, r.custom_days); }
+                if (skip) { db.prepare('UPDATE recurring SET next_due = ? WHERE id = ?').run(r.next_due, id); }
+                for (let cycle = 0; cycle < 12 && r.next_due <= day; cycle++) {
+                    const date = r.next_due;
+                    const { expenseId, nextDue } = recordRecurringPayment(r, { amount, date, automatic: true });
+                    r.next_due = nextDue;
+                    if (expenseId !== null) { items.push({ id, name, amount, date }); }
+                }
+            }
+            return { day, count: items.length, total: round2(items.reduce((sum, item) => sum + item.amount, 0)), items };
         });
     }
     function payRecurringToday() {
@@ -482,6 +525,9 @@ export function openStore(file) {
             if (!key || !hay.includes(key)) { continue; }
             if (r.amount && e.amount && Math.abs(e.amount - r.amount) > Math.max(1, r.amount * 0.35)) { continue; }
             if (r.last_paid && r.last_paid >= e.date) { continue; }
+            // con cobro automático, un recibo de un ciclo ya cobrado solo se asocia: no adelanta otro mes
+            const early = new Date(Date.parse(r.next_due + 'T00:00:00Z') - 7 * 864e5).toISOString().slice(0, 10);
+            if (r.auto === 1 && e.date < early) { db.prepare('UPDATE expense SET recurring_id=? WHERE id=?').run(r.id, e.id); return r.id; }
             tx(()=>{
                 db.prepare('UPDATE expense SET recurring_id=? WHERE id=?').run(r.id,e.id);
                 db.prepare('UPDATE recurring SET next_due = ?, last_paid = ? WHERE id = ?').run(e.date >= r.next_due ? advance(e.date, r.cadence, r.custom_days) : advance(r.next_due, r.cadence, r.custom_days), e.date, r.id);
@@ -649,6 +695,6 @@ export function openStore(file) {
     return { db, asProfile, getSetting, setSetting, categories, categoryByName, saveCategory, archiveCategory, people, savePerson, archivePerson, incomeSources, saveIncomeSource, stopIncomeSource,
         addIncome, incomes, deleteIncome, expectedIncome, incomeSchedule, syncDueIncomes, addExpense, getExpense, updateExpense, deleteExpense, expenses, drafts,
         possibleDuplicate, setBudget, summary, lists, addList, updateList, renameList, deleteList, addItem, updateItem, deleteItem, clearDone, resetList, duplicateList, checkout, recurring, saveRecurring,
-        stopRecurring, resumeRecurring, payRecurring, payRecurringToday, markRecurringPaid, projects, getProject, saveProject, archiveProject, addContribution, deleteContribution, saveTask, deleteTask, openTasks,
+        stopRecurring, resumeRecurring, payRecurring, payRecurringToday, chargeDueAutomatically, markRecurringPaid, projects, getProject, saveProject, archiveProject, addContribution, deleteContribution, saveTask, deleteTask, openTasks,
         saveCalendarEvent, updateAgendaEntry, deleteCalendarEvent, agenda, alerts, seen, markSeen };
 }
