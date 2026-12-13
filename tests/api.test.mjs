@@ -150,3 +150,59 @@ test('assistant confirmations create expenses and complete only pending tasks', 
         assert.equal(t.store.openTasks().length,0);
     } finally { t.close(); }
 });
+
+test('undo only removes recent expenses dictated to the assistant', async () => {
+    const t=await boot();
+    try {
+        await t.call('/api/auth/setup',{method:'POST',body:{user:'gabriel',password:'una-clave-larga'}});
+        const dictated=t.store.addExpense({date:'2026-12-11',amount:6.99,vendor:'Hamburguesa',source:'assistant',status:'confirmed'});
+        const manual=t.store.addExpense({date:'2026-12-11',amount:5,vendor:'Café',source:'manual',status:'confirmed'});
+        const undo=await t.call('/api/assistant/actions/confirm',{method:'POST',body:{type:'undo_expenses',ids:[dictated,manual]}});
+        assert.equal(undo.status,200);
+        assert.equal(undo.body.removed,1);
+        assert.equal(t.store.getExpense(dictated),undefined);
+        assert.equal(t.store.getExpense(manual).vendor,'Café');
+        assert.equal((await t.call('/api/assistant/actions/confirm',{method:'POST',body:{type:'undo_expenses',ids:[manual]}})).status!==200,true);
+    } finally { t.close(); }
+});
+
+test('iPhone shortcuts: a device key records Wallet payments; a revoked or fake key does not', async () => {
+    const t=await boot();
+    try {
+        await t.call('/api/auth/setup',{method:'POST',body:{user:'gabriel',password:'una-clave-larga'}});
+        const device=(await t.call('/api/atajos/devices',{method:'POST',body:{name:'iPhone de prueba'}})).body;
+        assert.match(device.token,/^casita_/);
+        assert.equal((await t.call('/api/atajos/devices')).body[0].token,undefined);
+        const pay=body=>t.call('/api/ingest/wallet',{method:'POST',body,headers:{Authorization:`Bearer ${device.token}`}});
+        const probe=await pay({amount:'',merchant:'',card:'',name:''});
+        assert.equal(probe.status,200);
+        assert.match(probe.body.message,/Conexión correcta.*iPhone de prueba/);
+        assert.equal(t.store.expenses({month:new Date().toISOString().slice(0,7)}).length,0);
+        const paid=await pay({amount:'$12.40',merchant:'Super 99',card:'BG Visa'});
+        assert.equal(paid.status,200);
+        assert.match(paid.body.message,/Super 99/);
+        assert.equal(t.store.getExpense(paid.body.id).source,'wallet');
+        assert.equal((await t.call('/api/ingest/wallet',{method:'POST',body:{amount:'5'},headers:{Authorization:'Bearer casita_falsa'}})).status,401);
+        const bad=await pay({amount:'mucho',merchant:'X'});
+        assert.equal(bad.status,400);
+        assert.match(bad.body.message,/^No se registró/);
+        assert.equal((await t.call(`/api/atajos/devices/${device.id}`,{method:'DELETE',body:{}})).status,200);
+        assert.equal((await pay({amount:'$1.00',merchant:'Café'})).status,401);
+    } finally { t.close(); }
+});
+
+test('the reviewed chat card saves edited expenses for the speaker, never for a person sent by the browser', async () => {
+    const t=await boot();
+    try {
+        await t.call('/api/auth/setup',{method:'POST',body:{user:'gabriel',password:'una-clave-larga'}});
+        const category=t.store.categoryByName('Suscripciones');
+        const saved=await t.call('/api/assistant/actions/confirm',{method:'POST',body:{type:'create_expenses',items:[
+            {date:'2026-12-12',amount:'5.80',vendor:'Suscripción de Claude Code',category_id:category.id,method:'',person_id:999}]}});
+        assert.equal(saved.status,200);
+        const row=t.store.getExpense(saved.body.ids[0]);
+        assert.deepEqual([row.vendor,row.amount,row.category_id,row.source],['Suscripción de Claude Code',5.8,category.id,'assistant']);
+        assert.notEqual(row.person_id,999);
+        assert.notEqual((await t.call('/api/assistant/actions/confirm',{method:'POST',body:{type:'create_expenses',items:[{date:'2026-12-12',amount:0,vendor:'X'}]}})).status,200);
+        assert.notEqual((await t.call('/api/assistant/actions/confirm',{method:'POST',body:{type:'create_expenses',items:[]}})).status,200);
+    } finally { t.close(); }
+});

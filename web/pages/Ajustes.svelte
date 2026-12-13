@@ -1,9 +1,11 @@
 <script>
     import Perfiles from "../components/Perfiles.svelte";
+    import AjustesIA from "../components/AjustesIA.svelte";
+    import AtajosIphone from "../components/AtajosIphone.svelte";
     import { session, api, post, del, toast, changed } from '../lib/api.svelte.js';
     import { ago } from '../lib/fmt.js';
     import { appearance, applyAppearance, resetAppearance, isHex } from '../lib/appearance.svelte.js';
-    import { Sun, Moon, RotateCcw } from '@lucide/svelte';
+    import { Sun, Moon, RotateCcw, UserRound, Palette, KeyRound, Smartphone, Mail } from '@lucide/svelte';
     import Head from '../components/Head.svelte';
 
     let s = $state(null), ai = $state(null), g = $state({ user: '', appPassword: '' }), pw = $state({ current: '', password: '', password2: '' }), busy = $state('');
@@ -47,12 +49,27 @@
         if (which === 'primary') { primaryInput = value; } else { secondaryInput = value; }
         if (isHex(value)) { applyAppearance({ [which]: value }); }
     }
+    // índice de la página: salta a cada grupo sin cambiar la dirección (la dirección elige la sección)
+    const groups = $derived([
+        { id: 'aj-perfil', label: 'Perfil y hogar', icon: UserRound },
+        { id: 'aj-apariencia', label: 'Apariencia', icon: Palette },
+        { id: 'aj-ia', label: 'Modelos de IA', icon: KeyRound },
+        { id: 'aj-iphone', label: 'iPhone y Atajos', icon: Smartphone },
+        ...(s && session.integrations ? [{ id: 'aj-correo', label: 'Correo y cuenta', icon: Mail }] : []),
+    ]);
+    let current = $state('aj-perfil');
+    function go(id) { current = id; document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     function restore() { resetAppearance(); primaryInput = appearance.primary; secondaryInput = appearance.secondary; toast('Apariencia original restaurada'); }
 </script>
 
 <Head title="Ajustes" eyebrow={session.user} />
-
-<Perfiles/>
+<div class="settings">
+<nav class="index" aria-label="Partes de Ajustes">
+    {#each groups as item (item.id)}<button class:on={current === item.id} onclick={() => go(item.id)}><item.icon size={16} />{item.label}</button>{/each}
+</nav>
+<div class="stack">
+<div class="group" id="aj-perfil"><Perfiles/></div>
+<div class="group" id="aj-apariencia">
 <section class="panel appearance">
     <header><div class="grow"><h2>Apariencia</h2><p class="muted small">Elige el tema y adapta los colores principales de toda la aplicación.</p></div><button class="btn ghost sm" onclick={restore}><RotateCcw size={15} />Restaurar</button></header>
     <div class="appearance-grid">
@@ -85,8 +102,11 @@
         </div>
     </div>
 </section>
+</div>
+<div class="group" id="aj-ia"><AjustesIA/></div>
+<div class="group" id="aj-iphone"><AtajosIphone/></div>
 {#if s && session.integrations}
-<div class="cols">
+<div class="cols group" id="aj-correo">
     <section class="panel">
         <header><h2 class="grow">Gmail</h2>{#if s.gmail?.connected}<span class="chip good">Conectado: {s.gmail.user}</span>{/if}</header>
         {#if s.gmail?.connected}
@@ -143,9 +163,24 @@
     </div>
 </div>
 {/if}
+</div>
+</div>
+
 
 <style>
-    .appearance { margin-bottom: var(--gap); }
+    .settings { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 26px; align-items: start; }
+    .index { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 2px; }
+    .index button { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 0; border-radius: 10px; background: none; color: var(--ink-2); cursor: pointer; text-align: left; font-size: 14px; }
+    .index button:hover { background: var(--surface-2); color: var(--ink); }
+    .index button.on { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+    .stack { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+    .group { display: flex; flex-direction: column; gap: var(--gap); scroll-margin-top: 20px; min-width: 0; }
+    .group :global(> .panel), .group :global(> section), .group :global(> form) { margin: 0 !important; }
+    @media (max-width: 900px) {
+        .settings { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+        .index { position: static; flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 4px 0 8px; }
+        .index button { flex: none; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line-2); font-size: 13px; }
+    }
     .appearance header p { margin: 3px 0 0; }
     .appearance-grid { display: grid; grid-template-columns: 1.1fr 1.2fr 1.4fr 1.2fr; gap: 18px; align-items: stretch; }
     .choice { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -170,11 +205,13 @@
     .preview-card button { border: 0; border-radius: 999px; padding: 7px 11px; color: white; background: linear-gradient(135deg,var(--p),var(--s)); }
     .cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
     .side { display: flex; flex-direction: column; gap: var(--gap); }
-    @media (max-width: 1100px) { .appearance-grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 1500px) { .appearance-grid { grid-template-columns: 1fr 1fr; } }
     @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
     @media (max-width: 620px) { .appearance-grid { grid-template-columns: 1fr; } }
     .steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--ink-2); }
     .check { align-items: flex-start; color: var(--ink-2); font-size: 14px; flex-wrap: nowrap; }
     .end { justify-content: flex-end; }
     .narrow { max-width: 320px; }
+    /* teléfono: nada cortado y botones de al menos 40 px para el dedo (informe de npm run capturas) */
+    @media(max-width:600px){ .index button { min-height:40px; } .presets button, .preview-card button { min-height:40px; } }
 </style>

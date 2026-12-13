@@ -1,35 +1,43 @@
 <script>
     import { onMount } from 'svelte';
-    import { api, post, session, ui, toast } from './lib/api.svelte.js';
+    import { api, post, session, ui, toast, changed } from './lib/api.svelte.js';
     import { appearance, applyAppearance } from './lib/appearance.svelte.js';
-    import { LayoutDashboard, ReceiptText, ChartPie, ShoppingCart, CalendarClock, FolderKanban, CalendarDays, Settings, Sun, Moon, LogOut, UserRound, ShieldCheck, Bot, HousePlug, WalletCards, Menu, X, Network, ChevronDown } from '@lucide/svelte';
+    import { LayoutDashboard, ReceiptText, ChartPie, ShoppingCart, CalendarClock, FolderKanban, CalendarDays, Settings, Sun, Moon, LogOut, UserRound, ShieldCheck, Bot, HousePlug, WalletCards, Menu, X, Network, Activity, Users, Ellipsis, Clapperboard } from '@lucide/svelte';
     import Resumen from './pages/Resumen.svelte';
     import Gastos from './pages/Gastos.svelte';
     import Presupuesto from './pages/Presupuesto.svelte';
     import Compras from './pages/Compras.svelte';
     import { setupProfile,preferences } from './lib/profile.svelte.js';
+    import { SECTIONS, TAB_LABELS, sectionOf, pagesOf, menuOf } from './lib/secciones.js';
     import Proyectos from './pages/Proyectos.svelte';
     import Agenda from './pages/Agenda.svelte';
+    import Administrador from './pages/Administrador.svelte';
     import Ajustes from './pages/Ajustes.svelte';
     import Asistente from './pages/Asistente.svelte';
     import Dispositivos from './pages/Dispositivos.svelte';
     import Redes from './pages/Redes.svelte';
     import Ingresos from './pages/Ingresos.svelte';
+    import AsistenteFlotante from './components/AsistenteFlotante.svelte';
+    import AvisoCuota from './components/AvisoCuota.svelte';
+    import UsoIA from './pages/UsoIA.svelte';
+    import EquipoAI from './pages/EquipoAI.svelte';
+    import Entretenimiento from './pages/Entretenimiento.svelte';
 
     const PAGES = [
         { id: 'resumen', label: 'Inicio', icon: LayoutDashboard }, { id: 'ingresos', label: 'Ingresos', icon: WalletCards }, { id: 'gastos', label: 'Gastos', icon: ReceiptText },
         { id: 'presupuesto', label: 'Presupuesto', icon: ChartPie }, { id: 'compras', label: 'Listas de compra', icon: ShoppingCart },
         { id: 'proyectos', label: 'Proyectos y metas', icon: FolderKanban },
         { id: 'agenda', label: 'Agenda', icon: CalendarDays },
-        { id: 'dispositivos', label: 'Hogar y dispositivos', icon: HousePlug }, { id: 'redes', label: 'Red y privacidad', icon: Network }, { id: 'asistente', label: 'Asistente', icon: Bot }, { id: 'ajustes', label: 'Ajustes', icon: Settings },
+        { id: 'dispositivos', label: 'Hogar y dispositivos', icon: HousePlug }, { id: 'redes', label: 'Red y privacidad', icon: Network }, { id: 'entretenimiento', label: 'Entretenimiento', icon: Clapperboard }, { id: 'asistente', label: 'Asistente', icon: Bot }, { id: 'equipo-ai', label: 'Equipo AI', icon: Users }, { id: 'uso-ia', label: 'Uso de IA', icon: Activity }, { id: 'ajustes', label: 'Ajustes', icon: Settings },
+        { id: 'administrador', label: 'Administrador', icon: ShieldCheck },
     ];
-    const COMPONENT = { resumen: Resumen, ingresos: Ingresos, gastos: Gastos, presupuesto: Presupuesto, compras: Compras, proyectos: Proyectos, agenda: Agenda, asistente: Asistente, dispositivos: Dispositivos, redes: Redes, ajustes: Ajustes };
-    const groups = [
-        { label: 'Finanzas', pages: ['ingresos', 'gastos', 'presupuesto'], icon: WalletCards },
-        { label: 'Organización', pages: ['compras', 'proyectos', 'agenda'], icon: CalendarDays },
-        { label: 'Hogar', pages: ['dispositivos', 'redes'], icon: HousePlug },
-        { label: 'Sistema', pages: ['asistente', 'ajustes'], icon: Settings },
-    ];
+    const COMPONENT = { resumen: Resumen, ingresos: Ingresos, gastos: Gastos, presupuesto: Presupuesto, compras: Compras, proyectos: Proyectos, agenda: Agenda, asistente: Asistente, 'uso-ia': UsoIA, 'equipo-ai': EquipoAI, dispositivos: Dispositivos, redes: Redes, ajustes: Ajustes, administrador: Administrador, entretenimiento: Entretenimiento };
+    const SECTION_ICON = { inicio: LayoutDashboard, agenda: CalendarDays, compras: ShoppingCart, hogar: HousePlug, finanzas: WalletCards, entretenimiento: Clapperboard, asistente: Bot, ajustes: Settings, administrador: ShieldCheck };
+    const menu = $derived(menuOf({ admin: !!session.admin, menuHidden: preferences.values.menuHidden || [], tabsHidden: preferences.values.tabsHidden || [] }));
+    const current = $derived(sectionOf(ui.tab));
+    const tabs = $derived(pagesOf(current, { admin: !!session.admin, tabsHidden: preferences.values.tabsHidden || [] }));
+    // en el teléfono, la barra de abajo: Inicio y hasta tres secciones visibles; el resto queda en «Más»
+    const bottom = $derived(menu.filter(x => ['inicio', 'agenda', 'hogar', 'finanzas', 'compras'].includes(x.id)).slice(0, 4));
     const pagesById = Object.fromEntries(PAGES.map(page => [page.id, page]));
     const initialHash=location.hash;
     const fromHash = () => { const h = location.hash.slice(1).split('?')[0]; return h==='pagos'?'gastos':Object.hasOwn(COMPONENT,h) ? h : 'resumen'; };
@@ -62,6 +70,17 @@
         addEventListener('hashchange', hash); addEventListener('keydown', key);
         return () => { removeEventListener('hashchange', hash); removeEventListener('keydown', key); };
     });
+    // Cambios en vivo: el servidor avisa cuando otro dispositivo (o Siri, Wallet) guarda algo, y al volver a la app
+    // desde segundo plano se recarga lo visible, porque el teléfono corta la conexión mientras la app no está abierta.
+    $effect(() => {
+        if (!session.signedIn) return;
+        let source;
+        const open = () => { source?.close(); source = new EventSource('/api/events'); source.onmessage = () => changed(); };
+        const back = () => { if (document.hidden) return; changed(); if (source.readyState === EventSource.CLOSED) open(); };
+        open();
+        document.addEventListener('visibilitychange', back);
+        return () => { document.removeEventListener('visibilitychange', back); source?.close(); };
+    });
     $effect(() => { if (session.signedIn) { ui.refresh; api('/api/agenda').then(v => { alertCount = v.alerts.count; }).catch(() => {}); } });
     async function checkIdentity(){
         if(document.hidden||!session.signedIn)return;
@@ -76,15 +95,16 @@
         return ()=>{clearInterval(interval);document.removeEventListener('visibilitychange',checkIdentity)};
     });
     const Page = $derived(COMPONENT[ui.tab]);
-    const pageLabel = $derived(PAGES.find(page => page.id === ui.tab)?.label || 'Dashboard');
+    const pageLabel = $derived(current.label);
 </script>
 
-{#snippet navLink(page)}
-    {@const Icon = page.icon}
-    <a href="#{page.id}" class:on={ui.tab === page.id} aria-current={ui.tab === page.id ? 'page' : undefined} onclick={() => choose(page.id)}>
+{#snippet navLink(section)}
+    {@const Icon = SECTION_ICON[section.id]}
+    {@const on = current.id === section.id}
+    <a href="#{section.visible[0]}" class:on aria-current={on ? 'page' : undefined} onclick={() => choose(section.visible[0])}>
         <Icon size={19} strokeWidth={1.8} />
-        <span class="grow">{page.label}</span>
-        {#if page.id === 'agenda' && alertCount && preferences.values.notifications}
+        <span class="grow">{section.label}</span>
+        {#if section.id === 'agenda' && alertCount && preferences.values.notifications}
             <span class="badge">{alertCount > 99 ? '99+' : alertCount}</span>
         {/if}
     </a>
@@ -120,25 +140,7 @@
         {#if menuOpen}<button class="scrim" onclick={() => menuOpen = false} aria-label="Cerrar menú"></button>{/if}
         <nav class="rail" class:open={menuOpen} aria-label="Secciones principales">
             <div class="drawer-head"><div class="brand"><span class="logo"></span><b>Casita Hub</b></div><button class="mobile-action drawer-close" onclick={() => menuOpen = false} aria-label="Cerrar menú"><X size={21} /></button></div>
-            {@render navLink(pagesById.resumen)}
-            {#each groups as group (group.label)}
-                {@const Icon = group.icon}
-                <details class="nav-group">
-                    <summary class:active-group={group.pages.includes(ui.tab)}>
-                        <Icon size={19} strokeWidth={1.8} />
-                        <span class="grow">{group.label}</span>
-                        {#if group.pages.includes('agenda') && alertCount && preferences.values.notifications}
-                            <span class="badge group-badge" aria-label={alertCount + ' avisos de Agenda'}>{alertCount > 99 ? '99+' : alertCount}</span>
-                        {/if}
-                        <ChevronDown size={15} class="group-chevron" />
-                    </summary>
-                    <div class="nav-children">
-                        {#each group.pages as id (id)}
-                            {@render navLink(pagesById[id])}
-                        {/each}
-                    </div>
-                </details>
-            {/each}
+            {#each menu as section (section.id)}{@render navLink(section)}{/each}
             <span class="grow"></span>
             <div class="foot">
                 <span class="signed" title={session.provider === 'tailscale' ? 'Acceso privado verificado por Tailscale' : 'Sesión con contraseña'}>{#if preferences.values.photo}<img alt="" src={preferences.values.photo} width="28" height="28" style="border-radius:50%"/>{:else if session.provider === 'tailscale'}<ShieldCheck size={15} />{:else}<UserRound size={15} />{/if}{session.user}</span>
@@ -149,9 +151,23 @@
             </div>
         </nav>
         <main>
+            {#if session.admin && !['equipo-ai','resumen'].includes(ui.tab)}<AvisoCuota />{/if}
+            {#if tabs.length > 1}
+                <nav class="subtabs" aria-label={'Pestañas de ' + current.label}>
+                    {#each tabs as id (id)}<a href="#{id}" class:on={ui.tab === id} aria-current={ui.tab === id ? 'page' : undefined} onclick={() => choose(id)}>{TAB_LABELS[id]}</a>{/each}
+                </nav>
+            {/if}
             {#key session.id+ui.tab}<Page />{/key}
         </main>
+        <nav class="bottom-bar" aria-label="Secciones">
+            {#each bottom as section (section.id)}
+                {@const Icon = SECTION_ICON[section.id]}
+                <a href="#{section.visible[0]}" class:on={current.id === section.id} aria-current={current.id === section.id ? 'page' : undefined} onclick={() => choose(section.visible[0])}><Icon size={22} strokeWidth={1.9} /><span>{section.label}</span></a>
+            {/each}
+            <button onclick={() => menuOpen = true} aria-label="Más secciones" aria-expanded={menuOpen}><Ellipsis size={22} strokeWidth={1.9} /><span>Más</span></button>
+        </nav>
     </div>
+    {#key session.id}<AsistenteFlotante />{/key}
 {/if}
 {#if ui.toast}<div class="toast" class:err={ui.toast.err} role="status">{ui.toast.text}</div>{/if}
 
@@ -167,6 +183,12 @@
     .shell { display: grid; grid-template-columns: 230px minmax(0, 1fr); min-height: 100vh; }
     .rail { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 2px; padding: 18px 14px; background: color-mix(in srgb, var(--surface) 70%, var(--bg)); border-right: 1px solid var(--line); }
     .rail{overflow-y:auto}
+    :global(:root) { --bottom-bar: 0px; }
+    .subtabs { display:flex; gap:4px; flex-wrap:wrap; margin:0 0 20px; padding:4px; width:fit-content; max-width:100%; border-radius:14px; background:var(--surface-2); border:1px solid var(--line); }
+    .subtabs a { padding:8px 14px; border-radius:10px; font-size:14px; color:var(--ink-2); text-decoration:none; font-weight:500; white-space:nowrap; }
+    .subtabs a:hover { color:var(--ink); }
+    .subtabs a.on { background:var(--surface-4); color:var(--ink); box-shadow:inset 0 -2px 0 var(--accent); }
+    .bottom-bar { display:none; }
     .nav-group { flex: none; }
     .nav-group summary { list-style: none; cursor: pointer; font-weight: 600; }
     .nav-group summary::-webkit-details-marker { display: none; }
@@ -210,7 +232,13 @@
         .rail .grow { display:block; }
         .rail > .grow { flex:1; }
         .foot { display:flex; padding:12px 6px 0; margin-top:10px; padding-bottom:max(0px,env(safe-area-inset-bottom)); }
-        main { padding:18px max(13px,env(safe-area-inset-right)) calc(38px + env(safe-area-inset-bottom)) max(13px,env(safe-area-inset-left)); max-width:none; overflow:hidden; }
+        main { padding:18px max(13px,env(safe-area-inset-right)) calc(38px + env(safe-area-inset-bottom)) max(13px,env(safe-area-inset-left)); max-width:none; overflow-x:clip; }
         main :global(h1) { font-size:clamp(28px,8vw,38px); line-height:1.06; }
+        :global(:root) { --bottom-bar: 66px; }
+        main { padding-bottom:calc(38px + var(--bottom-bar) + env(safe-area-inset-bottom)); }
+        .subtabs { width:auto; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; margin-bottom:16px; }
+        .bottom-bar { position:fixed; left:0; right:0; bottom:0; z-index:58; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); padding:6px max(6px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left)); border-top:1px solid var(--line-2); background:color-mix(in srgb,var(--surface) 92%,transparent); backdrop-filter:blur(18px) saturate(1.3); -webkit-backdrop-filter:blur(18px) saturate(1.3); }
+        .bottom-bar a, .bottom-bar button { min-height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; border:0; background:none; color:var(--ink-3); font:inherit; font-size:11px; text-decoration:none; cursor:pointer; border-radius:12px; }
+        .bottom-bar a.on { color:var(--accent-ink); font-weight:600; }
     }
 </style>

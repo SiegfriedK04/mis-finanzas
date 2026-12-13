@@ -1,0 +1,9 @@
+﻿Movimientos de prueba
+Moneda,USD
+"Fecha de proceso","Fecha de transacción","Descripción","Referencia","Débito","Crédito","Tarjeta"
+02/02/2026,31/01/2026,"UBER *TRIP   PANAMA PA AUT. 345678","0007","B/.1,234.50",,XXXX-0009
+04/02/2026,03-02-26,"CAFÉ ""LA LUNA"", LOCAL 2",F-12,$5.80,0.00,**** 0012
+05/02/2026,2026-02-04,SU PAGO TARJETA DE CRÉDITO,P-34,0.00,502.40,**** 0012
+06/02/2026,05/feb/2026,LIBRERÍA NUBE,R-55,,15.25,**** 0012
+07/02/2026,06 FEB 26,COMISIÓN ANUAL,C-78,8.20,,**** 0012
+,,TOTALES,,"1,248.50",517.65,

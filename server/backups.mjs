@@ -1,0 +1,123 @@
+import sqlite from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+
+const day = 86400000;
+const automatic = /^casita-(\d{4}-\d\d-\d\d)-(\d\d)(\d\d)\.db$/;
+export const previous = /^casita-antes-de-restaurar-\d{8}-\d{6}-\d{3}\.db$/;
+
+export function backupDir(dbFile) {
+    return resolve(process.env.BACKUP_DIR || join(dirname(dbFile), 'respaldos'));
+}
+
+// Panamá tiene desfase fijo UTC−5, sin horario de verano.
+export function panamaTime(at) {
+    return new Date(at - 5 * 3600000).toISOString();
+}
+
+export function verify(db) {
+    const rows = db.prepare('PRAGMA integrity_check').all();
+    if (rows.length !== 1 || rows[0].integrity_check !== 'ok') {
+        throw new Error('Falló la comprobación de integridad.');
+    }
+}
+
+export async function snapshot(dbFile, target) {
+    const temp = target + '.' + randomUUID() + '.tmp';
+    try {
+        const source = new sqlite.DatabaseSync(dbFile, { readOnly: true });
+        try {
+            if (sqlite.backup) await sqlite.backup(source, temp);
+            else source.prepare('VACUUM INTO ?').run(temp);
+        } finally {
+            source.close();
+        }
+        // SQLite acepta un archivo de cero bytes como una base nueva.
+        if (!statSync(temp).size) throw new Error('Copia vacía.');
+        const copy = new sqlite.DatabaseSync(temp, { readOnly: true });
+        try { verify(copy); } finally { copy.close(); }
+        renameSync(temp, target);
+    } finally {
+        for (const suffix of ['', '-wal', '-shm', '-journal']) rmSync(temp + suffix, { force: true });
+    }
+}
+
+export function createBackups({ dbFile, dir = backupDir(dbFile), keep = 14, now = Date.now, log = console }) {
+    if (!Number.isSafeInteger(keep) || keep < 1) throw new Error('Cantidad de respaldos inválida.');
+    const state = join(dir, 'estado.json');
+    let failed = null, pending, timer;
+    try {
+        failed = JSON.parse(readFileSync(state, 'utf8')).failed ?? null;
+    } catch { /* Primera ejecución o carpeta inaccesible. */ }
+
+    function list() {
+        mkdirSync(dir, { recursive: true });
+        const files = [];
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+            const file = entry.name;
+            const match = automatic.exec(file);
+            if (!entry.isFile() || !match) continue;
+            const at = Date.parse(match[1] + 'T' + match[2] + ':' + match[3] + ':00-05:00');
+            if (!Number.isFinite(at) || panamaTime(at).slice(0, 10) !== match[1]) continue;
+            files.push({ file, at, bytes: statSync(join(dir, file)).size });
+        }
+        return files.sort((a, b) => b.at - a.at);
+    }
+
+    function recordFailure(error) {
+        const reason = error.code === 'ENOSPC' ? 'Sin espacio disponible.'
+            : ['EACCES', 'EPERM'].includes(error.code) ? 'Acceso denegado.'
+            : 'No se pudo crear, verificar o conservar el respaldo.';
+        failed = { at: now(), error: reason };
+        try {
+            writeFileSync(state, JSON.stringify({ failed }));
+        } catch { /* Si el disco falla, queda en memoria. */ }
+        log.error('Respaldo fallido. ' + reason);
+    }
+
+    function status() {
+        let files = [];
+        try { files = list(); } catch (error) { recordFailure(error); }
+        return { last: files[0] ?? null, count: files.length, failed, dir };
+    }
+
+    async function save() {
+        const time = panamaTime(now());
+        const file = 'casita-' + time.slice(0, 10) + '-' + time.slice(11, 16).replace(':', '') + '.db';
+        mkdirSync(dir, { recursive: true });
+        await snapshot(dbFile, join(dir, file));
+        const files = list();
+        for (const old of files.slice(keep)) rmSync(join(dir, old.file));
+        const saved = files.find(item => item.file === file);
+        log.log('Respaldo ' + file + ' · ' + saved.bytes + ' bytes');
+        return saved;
+    }
+
+    function run() {
+        pending ??= save().catch(error => {
+            recordFailure(error);
+            return null;
+        }).finally(() => { pending = null; });
+        return pending;
+    }
+
+    function schedule() {
+        const at = now();
+        const today = Math.floor(at / day) * day + 8 * 3600000; // 03:00 en Panamá
+        timer = setTimeout(() => {
+            schedule();
+            void run();
+        }, (today > at ? today : today + day) - at);
+        timer.unref();
+    }
+
+    function start() {
+        if (timer) return pending;
+        schedule();
+        const { last } = status();
+        if (!last || now() - last.at > day) return run();
+    }
+
+    return { run, list, status, start };
+}

@@ -1,6 +1,5 @@
 <script>
-    // Every expense of a month (filter by category, search), the drafts from Gmail / photos to confirm first, and the
-    // ways in: "+ Gasto" by hand, "Foto de recibo", "Revisar Gmail".
+    import { FileUp } from '@lucide/svelte';
     import { session, api, post, ui, toast, changed } from '../lib/api.svelte.js';
     import { money, thisMonth, monthName, today, day, SOURCE, photoData } from '../lib/fmt.js';
     import Pagos from './Pagos.svelte';
@@ -8,11 +7,13 @@
     import Head from '../components/Head.svelte';
     import MonthPicker from '../components/MonthPicker.svelte';
     import ExpenseForm from '../components/ExpenseForm.svelte';
+    import ImportarEstado from '../components/ImportarEstado.svelte';
     import CategoryIcon from '../components/CategoryIcon.svelte';
 
     const views={resumen:'Resumen',movimientos:'Movimientos',fijos:'Pagos fijos',revisar:'Por revisar'};
     const tab=$derived(Object.hasOwn(views,ui.expenseTab)?ui.expenseTab:'resumen');
-    let menu=$state(false),startKind=$state('');
+    let menu=$state(false),startKind=$state(''),importing=$state(false);
+    const sources = { ...SOURCE, bank: 'Estado de cuenta' };
     const month=$derived(ledger.month);
     function switchTo(id){
         if(id!=='fijos')startKind='';
@@ -69,6 +70,14 @@
         try { const r = await post('/api/gmail/sync'); toast(r ? `Gmail: ${r.read} correos revisados, ${r.added} nuevos` : 'Ya se estaba revisando'); changed(); } catch (e) { toast(e.message, true); }
         busy = '';
     }
+    function imported({ created, skipped }) {
+        importing = false;
+        switchTo('revisar');
+        changed();
+        const added = created === 1 ? 'Se agregó 1 borrador.' : `Se agregaron ${created} borradores.`;
+        const omitted = skipped === 1 ? ' Se omitió 1.' : skipped ? ` Se omitieron ${skipped}.` : '';
+        toast(created ? added + omitted : 'No había gastos nuevos para agregar.');
+    }
 </script>
 
 <Head title="Gastos" eyebrow={tab==='fijos'?'Facturas y suscripciones':tab==='revisar'?'Recibos sin confirmar':periodLabel}>
@@ -79,6 +88,11 @@
         <button class:chosen={tab===key} aria-pressed={tab===key} onclick={()=>switchTo(key)}>{label}{key==='revisar'&&drafts.length?' · '+drafts.length:''}</button>
     {/each}
 </div>
+{#snippet importButton()}
+    <button class="btn" onclick={() => { menu = false; importing = true; }} disabled={!!busy}>
+        <FileUp size={17} /> Importar estado de cuenta
+    </button>
+{/snippet}
 {#if menu}
     <div class="panel addmenu">
         <button class="btn" onclick={()=>{adding=true;menu=false}}>Gasto</button>
@@ -86,20 +100,23 @@
             <button class="btn" onclick={()=>{startKind=kind;switchTo('fijos')}}>{label}</button>
         {/each}
         <button class="btn" onclick={()=>{menu=false;photoInput.click()}} disabled={!!busy}>Foto de recibo</button>
+        {@render importButton()}
         {#if session.integrations}<button class="btn" onclick={syncNow} disabled={!!busy}>{busy==='gmail'?'Revisando…':'Revisar Gmail'}</button>{/if}
     </div>
 {/if}
 <input type="file" accept="image/*" hidden bind:this={photoInput} onchange={photo} />
 {#if adding}<ExpenseForm categories={cats} {projects} {people} onclose={() => { adding = false; }} />{/if}
-{#if editing}<ExpenseForm expense={editing} categories={cats} {projects} {people} onclose={() => { editing = null; }} />{/if}
+{#if editing}<ExpenseForm expense={editing.source === 'bank' ? { ...editing, source: sources.bank } : editing} categories={cats} {projects} {people} onclose={() => { editing = null; }} />{/if}
+{#if importing}<ImportarEstado onclose={() => { importing = false; }} onimport={imported} />{/if}
 
 {#if tab==='fijos'}
     <Pagos bind:startKind/>
 {:else if tab==='revisar'}
-    {#if !drafts.length}<section class="panel"><p class="empty">No quedan recibos por revisar.</p></section>{/if}
+    {#if !drafts.length}<section class="panel"><header><p class="empty grow">No quedan recibos por revisar.</p>{#if !menu}{@render importButton()}{/if}</header></section>{/if}
 {#if drafts.length}
     <section class="panel drafts">
-        <header><h2 class="grow">Por revisar ({drafts.length})</h2><span class="muted small">Llegaron de Gmail o de una foto. Solo cuentan cuando los confirmas.</span></header>
+        <header><h2 class="grow">Por revisar ({drafts.length})</h2>{#if !menu}{@render importButton()}{/if}</header>
+        <span class="muted small">Estos gastos solo cuentan cuando los confirmas.</span>
         <ul class="list">
             {#each drafts as d (d.id)}
                 {@const c = catOf(d.category_id)}
@@ -107,14 +124,16 @@
                     <CategoryIcon name={c?.name || 'Otros'} color={c?.color || '#888'} />
                     <button class="grow txt" onclick={() => { editing = d; }}>
                         <b>{d.vendor || 'Sin nombre'}</b>
-                        <small class="muted">{day(d.date)} · {SOURCE[d.source]} · {d.data?.summary || d.data?.subject || ''}</small>
+                        <small class="muted">{day(d.date)} · {sources[d.source]}{#if d.data?.summary || d.data?.subject} · {d.data.summary || d.data.subject}{/if}</small>
                         {#if d.note?.startsWith('Sin leer')}<small class="warnline">{d.note}</small>{/if}
                         {#if d.duplicate}<small class="warnline">¿Repetido? Ya hay {money(d.duplicate.amount)} en {d.duplicate.vendor} el {day(d.duplicate.date)}</small>{/if}
                     </button>
                     <b class="num">{money(d.amount)}</b>
-                    {#if d.data?.raw}<button class="btn sm" disabled={!!busy} onclick={() => reread(d)}>{busy === `r${d.id}` ? 'Leyendo…' : 'Leer con IA'}</button>{/if}
-                    <button class="btn sm" onclick={() => { editing = d; }}>Revisar</button>
-                    <button class="btn sm primary" onclick={() => confirm(d)}>Confirmar</button>
+                    <div class="row actions">
+                        {#if d.data?.raw}<button class="btn sm" disabled={!!busy} onclick={() => reread(d)}>{busy === `r${d.id}` ? 'Leyendo…' : 'Leer con IA'}</button>{/if}
+                        <button class="btn sm" onclick={() => { editing = d; }}>Revisar</button>
+                        <button class="btn sm primary" onclick={() => confirm(d)}>Confirmar</button>
+                    </div>
                 </li>
             {/each}
         </ul>
@@ -134,7 +153,7 @@
         {/if}
     </header>
 </section></div>
-<div class="kpis"><div class="panel kpi"><small>GASTADO EN EL PERÍODO</small><b>{money(total)}</b></div><div class="panel kpi"><small>PAGOS FIJOS PAGADOS</small><b>{money(fixedTotal)}</b></div><div class="panel kpi"><small>GASTOS ADICIONALES</small><b>{money(extraTotal)}</b></div>{#if period==='month'}<div class="panel kpi"><small>FIJOS AÚN PENDIENTES</small><b>{money(summary?.scheduledRecurring||0)}</b></div>{/if}</div>
+<div class="kpis panel"><div class="kpi"><small>Gastado en el período</small><b>{money(total)}</b></div><div class="kpi"><small>Pagos fijos pagados</small><b>{money(fixedTotal)}</b></div><div class="kpi"><small>Gastos adicionales</small><b>{money(extraTotal)}</b></div>{#if period==='month'}<div class="kpi"><small>Fijos aún pendientes</small><b>{money(summary?.scheduledRecurring||0)}</b></div>{/if}</div>
 
 {#if tab==='resumen' && period==='month' && summary?.scheduledPayments?.length}
     <section class="panel pending"><header><h2 class="grow">Pagos fijos por realizar</h2><span class="muted small">Pendientes del mes · <a href="#pagos">Gestionar pagos</a></span></header><ul class="list">{#each (detailed()?summary.scheduledPayments:summary.scheduledPayments.slice(0,3)) as p (p.id+p.due)}<li><div class="grow"><b>{p.name}</b><small class="muted">{day(p.due)} · {p.person_name}</small></div><span class="chip">Pendiente</span><b class="num">{money(p.amount)}</b></li>{/each}</ul></section>
@@ -154,7 +173,7 @@
                     <small class="muted">{day(r.date)} · {c?.name || 'Otros'}{r.project_id ? ` · ${projectOf(r.project_id)?.name || 'Proyecto'}` : ''}{detailed()&&r.method ? ` · ${r.method}` : ''}{detailed()&&r.note ? ` · ${r.note}` : ''}</small>
                 </button>
                 {#if detailed() && r.created_by}<small class="muted">{r.created_by==='owner'?'Gabriel':'Stephany'}</small>{/if}
-                {#if r.recurring_id}<span class="chip">Fijo</span>{:else if detailed() && r.source !== 'manual'}<span class="chip">{SOURCE[r.source] || r.source}</span>{/if}
+                {#if r.recurring_id}<span class="chip">Fijo</span>{:else if detailed() && r.source !== 'manual'}<span class="chip">{sources[r.source] || r.source}</span>{/if}
                 <b class="num amt">{money(r.amount)}</b>
             </li>
         {/each}
@@ -163,14 +182,19 @@
 
 {/if}
 <style>
-    .tabs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface-3);padding:4px;gap:4px;border-radius:16px;margin-bottom:var(--gap)}
-    .tabs button{background:none;border:0;border-radius:12px;min-height:42px;font-weight:550;cursor:pointer;color:var(--ink-2);font-size:14px}
-    .tabs .chosen{background:var(--raised);color:var(--accent-ink);box-shadow:0 2px 6px #0001}
+    .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:var(--gap);overflow-x:auto;scrollbar-width:none}
+    .tabs button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:10px 14px;font-weight:550;cursor:pointer;color:var(--ink-2);font-size:14px;white-space:nowrap;flex:none}.tabs button:hover{color:var(--ink)}
+    .tabs .chosen{color:var(--accent-ink);border-bottom-color:var(--accent)}
     .filters,.addmenu{margin-bottom:var(--gap)}.addmenu{flex-direction:row;flex-wrap:wrap}
-    @media(max-width:650px){.tabs{grid-template-columns:1fr 1fr}.kpis .kpi b{font-size:19px}.list li{flex-wrap:wrap}.list li .grow{min-width:100px}}
+    @media(max-width:650px){.tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border-bottom:0;overflow:visible}.tabs button{border:1px solid var(--line);border-radius:12px;margin:0;padding:9px 8px;text-align:center}.tabs .chosen{background:var(--accent-soft);border-color:var(--accent)}.kpis .kpi b{font-size:19px}.list li{flex-wrap:wrap}.list li .grow{min-width:100px}}
 
-    .kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--gap); margin-bottom:var(--gap); } .kpi { display:flex; flex-direction:column; gap:5px; } .kpi b { font-size:24px; } .pending { margin-bottom:var(--gap); }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:0; padding:0; margin-bottom:var(--gap); } .kpi { display:flex; flex-direction:column; gap:4px; padding:16px 20px; border-left:1px solid var(--line); } .kpi:first-child { border-left:0; } .kpi small { color:var(--ink-3); font-size:12.5px; } .kpi b { font-size:24px; font-weight:650; letter-spacing:-.01em; } .pending { margin-bottom:var(--gap); }
     .drafts { margin-bottom: var(--gap); border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); }
+    .drafts .txt b { overflow-wrap: anywhere; }
+    @media(max-width:650px) {
+        .drafts .actions { flex-basis: 100%; }
+        .drafts .actions .btn { flex: 1; min-height: 44px; }
+    }
     .txt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; }
     .list li>.grow { display:flex; flex-direction:column; gap:4px; }
     .txt b { font-weight: 500; }
@@ -178,9 +202,9 @@
     .amt { min-width: 90px; text-align: right; }
     .flt { width: auto !important; min-width: 180px; }
     .date { min-width:145px; } .year { min-width:90px; width:100px!important; }
-    @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}}
+    @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.kpi:nth-child(3){border-left:0}.kpi:nth-child(n+3){border-top:1px solid var(--line)}}
     @media(max-width:560px){
-        .kpis{grid-template-columns:1fr}
+        .kpis{grid-template-columns:1fr}.kpi{border-left:0;border-top:1px solid var(--line)}.kpi:first-child{border-top:0}
         .panel > header { align-items:stretch; }
         .panel > header .seg { flex-basis:100%; }
         .flt { width:100% !important; min-width:0; }
@@ -189,4 +213,6 @@
         .list > li { gap:9px; }
         .list .txt small { max-width:100%; }
     }
+    /* teléfono: nada cortado y botones de al menos 40 px para el dedo (informe de npm run capturas) */
+    @media(max-width:600px){ .txt small { white-space:normal; overflow:visible; text-overflow:clip; line-height:1.35; } }
 </style>

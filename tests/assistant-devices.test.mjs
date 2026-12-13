@@ -69,8 +69,8 @@ test('assistant answers upcoming payments and prepares safe local changes withou
     assert.equal(upcoming.model,'Consulta local');
     assert.match(upcoming.evidence[0],/Internet/);
     const expense=await assistant.ask({question:'Registra un gasto de $10 por hamburguesa',month:today.slice(0,7)});
-    assert.equal(expense.action.type,'create_expense');
-    assert.equal(expense.action.payload.amount,10);
+    assert.equal(expense.action.type,'create_expenses');
+    assert.equal(expense.action.items[0].amount,10);
     const task=await assistant.ask({question:'Marca la tarea comprar pintura como completada',month:today.slice(0,7)});
     assert.equal(task.action.type,'complete_task');
 });

@@ -218,5 +218,7 @@ export function createThinQ({ store, secret, apiFactory = (token, country, clien
         return remote.apps(local.address);
     }
     function disconnect() { store.setSetting('thinQ',null); }
-    return { publicConfig, connect, disconnect, status, entities, overview, tvStatus, act, apps, setAutoStart, waitingForTv:watcher.waiting, autoLaunchTick:watcher.tick };
+    // la app abierta en una TV encendida de la red local (para el Inicio)
+    async function nowPlaying(id){const local=cachedLocal().find(d=>d.id===String(id||''));if(!local?.address||!remote.foreground)return null;return remote.foreground(local.address).catch(()=>null)}
+    return { publicConfig, connect, disconnect, status, entities, overview, tvStatus, act, apps, nowPlaying, setAutoStart, waitingForTv:watcher.waiting, autoLaunchTick:watcher.tick };
 }
