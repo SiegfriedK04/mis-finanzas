@@ -1,7 +1,7 @@
 ---
 titulo: Estado del servidor y de internet
 estado: activo
-actualizado: 2026-12-13
+actualizado: 2026-12-14
 responsable: Codex
 ---
 
@@ -19,3 +19,8 @@ La duración del apagado de la app es aproximada. Se calcula desde la última se
 
 Claude se encarga del respaldo con la app cerrada y del reinicio para crear la tabla de eventos. Después se pueden verificar los sensores disponibles en Windows.
 - [x] Botón «Reiniciar Casita» en Estado › Servidor, con respaldo previo y aviso de cambios sin aplicar (Claude, 13-dic).
+- [x] Historial de 30 días en la base (`sys_sample` y `net_sample`, una muestra cada 5 min aunque nadie mire), con `GET /api/sistema/historial` y `GET /api/red/historial?rango=24h|7d|30d` (Claude, 14-dic).
+- [x] Gráficas en Servidor (2 h, 24 h, 7 y 30 días; procesador y memoria, temperatura, tarjeta gráfica, memoria de Casita, espacio libre, batería) y patrón por hora y día de la semana. En Internet: latencia 24 h/7/30 días, cortes por día, latencia por hora e historial de velocidad (Claude, 14-dic).
+- [x] Red y privacidad muestra primero el estado y los equipos de la red, y después AdGuard (Claude, 14-dic).
+- [x] «Medir ahora» hace la prueba completa (6 conexiones, ~20 s, hasta 600 MB); la automática cada 6 h sigue rápida (Claude, 14-dic).
+- [ ] Reiniciar con el botón «Reiniciar Casita» para crear las tablas nuevas y empezar a guardar el historial.

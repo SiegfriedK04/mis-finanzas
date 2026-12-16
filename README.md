@@ -53,7 +53,8 @@ La base local y sus copias contienen información de ambos perfiles y deben perm
   Selecciona cualquier día para agregar un evento o modificar el nombre, la nota y la fecha de un elemento existente.
 - **Asistente financiero local**: responde preguntas sobre presupuesto, gastos, metas y compromisos con **Ollama**.
   También prepara gastos, completa tareas, registra pagos y controla dispositivos compatibles mediante órdenes escritas
-  o dictadas. Cada modificación muestra una vista previa y requiere confirmación; `iniciar.cmd` levanta Ollama automáticamente.
+  o dictadas. Las órdenes del chat muestran una vista previa y requieren confirmación. Lo dictado con Siri o con el
+  dictado directo se guarda al momento y se puede deshacer desde el aviso. `iniciar.cmd` levanta Ollama automáticamente.
 - **Hogar y dispositivos**: conecta directamente con la API oficial de **LG ThinQ** y descubre televisores **webOS**
   en la red local. Cada equipo tiene una ficha propia; la TV permite volumen, silencio, apagado, apertura de aplicaciones
   instaladas y envío de enlaces. El token queda cifrado y el emparejamiento webOS permanece solamente en esta PC.
@@ -61,8 +62,10 @@ La base local y sus copias contienen información de ambos perfiles y deben perm
   selector visual o código hexadecimal. La navegación utiliza iconos Lucide consistentes y la elección visual se
   conserva solamente en el navegador local.
 
-- **Asistente enrutado**: elige entre IA local (Ollama, la única que ve datos de la casa), modo Profundo (Codex) y modelos
-  rápidos en la nube (Groq y, de respaldo, OpenRouter) que solo reciben la pregunta. Para precios y viajes busca en la web y cita
+- **Asistente enrutado**: elige entre IA local (Ollama), modo Profundo (Codex o Claude Code) y modelos rápidos en la nube
+  (Groq y, de respaldo, OpenRouter) que solo reciben la pregunta. Los análisis, resúmenes y «Analizar con IA» pueden ir al
+  modo Profundo, que corre en la nube y recibe un resumen de la casa (saldos, ingresos, pagos, proyectos, listas y agenda).
+  Lo marcado «Solo para mí» nunca sale de esta PC. Codex también lee los recibos de correo y las fotos de recibos. Para precios y viajes busca en la web y cita
   sus fuentes. Las órdenes se confirman con un botón.
 - **Entretenimiento**: series y películas con Sonarr, Radarr, Prowlarr, Bazarr y Jellyfin; Spotify por perfil con letra
   sincronizada y aparatos compartidos. Todo lo descargado pasa por una **puerta de seguridad**: solo video y subtítulos,
@@ -199,7 +202,7 @@ hacia LG: no requiere Home Assistant, hardware adicional, Tailscale ni abrir pue
 npm run autostart
 ```
 
-Desde ahora arranca sola (minimizada) cada vez que entras a Windows. Para quitarlo: `npm run autostart:off`.
+Desde ahora arranca sola, sin ventana, cada vez que entras a Windows. Además, la tarea «Casita - Vigilante» revisa cada 5 minutos y la vuelve a abrir si se apagó, por ejemplo si la laptop se quedó sin memoria. Para quitar las dos: `npm run autostart:off`.
 
 ### 11. Revisa que todo esté bien
 
