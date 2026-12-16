@@ -1,15 +1,48 @@
 <script>
     import { api, post, session, toast } from '../lib/api.svelte.js';
-    import { ExternalLink, KeyRound } from '@lucide/svelte';
+    import { ExternalLink, KeyRound, Cpu } from '@lucide/svelte';
 
     const providers = [
-        { id: 'cerebras', name: 'Cerebras', url: 'https://cloud.cerebras.ai' },
         { id: 'groq', name: 'Groq', url: 'https://console.groq.com/keys' },
         { id: 'openrouter', name: 'OpenRouter', url: 'https://openrouter.ai/keys' }
     ];
     const endpoint = '/api/ai/keys';
     let status = $state(null), busy = $state(''), failed = $state(false), retry = $state(0);
     let controller;
+    // apodos y nombres de terceros que nunca salen por la ruta rápida (los nombres de los perfiles ya se ocultan solos)
+    let names = $state(''), savingNames = $state(false), namesReady = $state(false), namesFailed = $state(false);
+    async function loadNames() {
+        namesFailed = false;
+        try {
+            const r = await api('/api/ai/private-names');
+            names = r.names.join(', ');
+            namesReady = true;
+        } catch { namesFailed = true; }
+    }
+    if (session.admin) loadNames();
+    // Modelo local (Ollama): apagado por defecto; si la ruta no existe (404), no se muestra
+    let ollama = $state(null), guardandoOllama = $state(false);
+    async function cargarOllama() {
+        if (!session.admin) return;
+        try { ollama = await api('/api/sistema/ollama'); } catch { ollama = null; }
+    }
+    async function cambiarOllama(activo) {
+        guardandoOllama = true;
+        try { ollama = { ...ollama, ...(await api('/api/sistema/ollama', { method: 'PUT', body: { activo } })) }; }
+        catch (e) { toast(e.message || 'No se pudo cambiar el modelo local.', true); await cargarOllama(); }
+        guardandoOllama = false;
+    }
+    cargarOllama();
+    async function saveNames(event) {
+        event.preventDefault();
+        if (savingNames || !namesReady) return;
+        savingNames = true;
+        try {
+            const r = await post('/api/ai/private-names', { names: names.split(/[,\n]/).map(x => x.trim()).filter(Boolean) });
+            names = r.names.join(', ');
+            toast(r.names.length ? 'Nombres guardados' : 'Lista vacía guardada');
+        } catch (e) { toast(e.message, true); } finally { savingNames = false; }
+    }
 
     $effect(() => {
         retry;
@@ -52,9 +85,20 @@
 </script>
 
 {#if session.admin}
+    <nav class="row" aria-label="Actividad de IA">
+        <a class="btn" href="#equipo-ai">Equipo AI</a>
+        <a class="btn" href="#uso-ia">Uso de IA</a>
+    </nav>
+    {#if ollama}
+        <section class="panel keys">
+            <header><Cpu size={18}/><h2>Modelo local (Ollama)</h2></header>
+            <p class="muted small">{ollama.activo ? 'Encendido: responde las preguntas abiertas y usa la tarjeta gráfica.' : 'Apagado: libera la tarjeta gráfica. Las preguntas abiertas van primero a Claude Haiku y, si no responde, a Codex Luna.'}</p>
+            <label class="ollama"><input type="checkbox" role="switch" checked={!!ollama.activo} disabled={guardandoOllama} onchange={(e) => cambiarOllama(e.currentTarget.checked)} />{ollama.activo ? 'Encendido' : 'Apagado'}</label>
+        </section>
+    {/if}
     <section class="panel keys">
         <header><KeyRound size={18}/><h2>Claves de modelos rápidos</h2></header>
-        <p class="muted small">Estos modelos solo reciben preguntas generales. La app bloquea montos, nombres, agenda, tareas, equipos y red antes de enviarlas.</p>
+        <p class="muted small">Estos modelos solo reciben preguntas generales: las que necesitan datos de la casa se responden en esta PC. Antes de enviar, la app quita nombres, correos, enlaces y números largos. Las cifras y la moneda que escribas se mantienen.</p>
         {#if failed}
             <p role="alert">No se pudo consultar el estado de las claves.</p>
             <button type="button" class="btn ghost" onclick={() => retry++}>Reintentar</button>
@@ -73,9 +117,6 @@
                             Crear clave <ExternalLink size={13}/>
                         </a>
                     </div>
-                    {#if provider.id === 'cerebras'}
-                        <p class="muted small">Prueba de 30 días, sin plan gratuito permanente</p>
-                    {/if}
                     {#if source === 'secrets'}
                         <p class="small">Para cambiar esta clave, ejecuta <code>npm run secreto</code> en PowerShell.</p>
                     {:else}
@@ -95,13 +136,30 @@
             {/each}
         {/if}
     </section>
+<section class="panel keys">
+    <header><KeyRound size={18}/><h2>Nombres que nunca salen</h2></header>
+    <p class="muted small">Tu nombre, el de Stephany y cómo les llama el asistente ya se ocultan antes de usar un modelo rápido. Agrega apodos o personas que también deban ocultarse, separados por comas (al menos 3 letras).</p>
+    {#if namesFailed}
+        <p role="alert">No se pudieron consultar los nombres privados.</p>
+        <button class="btn" onclick={loadNames}>Reintentar</button>
+    {:else if !namesReady}
+        <p role="status">Cargando nombres…</p>
+    {:else}
+    <form onsubmit={saveNames}>
+        <input bind:value={names} aria-label="Apodos y nombres privados" placeholder="Steph, Gabo, Mamá Rosa" maxlength="1200" disabled={savingNames}/>
+        <button class="btn primary sm" disabled={savingNames}>{savingNames ? 'Guardando…' : 'Guardar'}</button>
+    </form>
+    {/if}
+</section>
 {/if}
 
 <style>
     .keys { container-type:inline-size; overflow-wrap:anywhere }
+    .ollama { display:flex; align-items:center; gap:10px; cursor:pointer; min-height:44px; font-size:14px }
+    .ollama input { width:18px; height:18px; accent-color:var(--accent); flex:none; margin:0 }
     .provider { display:grid; gap:8px; border-top:1px solid var(--line-2); padding-top:14px }
     .info,form,a { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
-    a { color:var(--accent-ink); margin-left:auto; gap:4px }
+    .info a { color:var(--accent-ink); margin-left:auto; gap:4px; min-height:44px }
     .configured { color:var(--good-ink) }
     input { min-width:0; flex:1 1 160px }
     code { background:var(--surface-2); padding:2px 5px; border-radius:5px }

@@ -1,3 +1,5 @@
+import { round2 } from './dinero.mjs';
+import { panamaToday } from './fechas.mjs';
 // Recibos que se leen sin IA (exactos, gratis, al instante):
 //   dgi        la factura electrónica de la DGI de Panamá (el XML adjunto): total exacto, líneas y CUFE. Las notas de
 //              crédito del mismo correo se restan (factura 78.56 − nota de crédito 1.12 = 77.44, lo que se cobró).
@@ -7,8 +9,7 @@
 // Todo es puro (sin base de datos ni red): tests/rules.test.mjs lo prueba directamente. Lo que no se reconoce aquí lo
 // lee Codex (codex.mjs).
 
-const money = (s) => { if (s == null) { return null; } const v = Number(String(s).replace(/[^\d.,-]/g, '').replace(/,(?=\d{3}\b)/g, '').replace(',', '.')); return Number.isFinite(v) ? Math.round(v * 100) / 100 : null; };
-const round = (v) => Math.round(v * 100) / 100;
+const money = (s) => { if (s == null) { return null; } const v = Number(String(s).replace(/[^\d.,-]/g, '').replace(/,(?=\d{3}\b)/g, '').replace(',', '.')); return Number.isFinite(v) ? round2(v) : null; };
 const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 const pad = (n) => String(n).padStart(2, '0');
 // "Nov 6, 2026", "November 14, 2026", "Saturday, September 26, 2026" → 2026-11-06
@@ -17,7 +18,7 @@ export function englishDate(s) {
     const month = m && MONTHS[m[1].slice(0, 3).toLowerCase()];
     return month ? `${m[3]}-${pad(month)}-${pad(m[2])}` : null;
 }
-const dayOfTs = (t) => { const d = new Date(t); return Number.isFinite(d.getTime()) ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : null; };
+const dayOfTs = t => Number.isFinite(new Date(t).getTime()) ? panamaToday(new Date(t)) : null;
 const decode = (s) => String(s ?? '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&amp;/g, '&').trim();
 const tag = (xml, name) => { const m = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`).exec(xml); return m ? decode(m[1]) : null; };
 const tags = (xml, name) => [...xml.matchAll(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, 'g'))].map(m => m[1]);
@@ -49,7 +50,7 @@ export function combineDgi(docs) {
     const invoices = list.filter(d => !d.credit), credits = list.filter(d => d.credit);
     if (!invoices.length) { return null; }
     const main = invoices[0];
-    const total = round(invoices.reduce((s, d) => s + d.total, 0) - credits.reduce((s, d) => s + d.total, 0));
+    const total = round2(invoices.reduce((s, d) => s + d.total, 0) - credits.reduce((s, d) => s + d.total, 0));
     const items = [...invoices.flatMap(d => d.items), ...credits.map(d => ({ name: `Nota de crédito ${d.point || ''}-${d.number || ''}`.replace(/\s-$/, ''), qty: 1, price: -d.total }))];
     return { ...main, total, items, credits: credits.map(d => ({ cufe: d.cufe, total: d.total })) };
 }

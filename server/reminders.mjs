@@ -1,3 +1,4 @@
+import { diaDelMes, sumarMeses, prepararAncla } from './fechas.mjs';
 // Recordatorios del hogar que se repiten: filtro del aire, pago del agua, vacunas…
 // Cada uno es de la casa (lo ven los dos) o de un solo perfil. Quien no quiera verlos los oculta en la Agenda.
 
@@ -13,17 +14,11 @@ export const SUGGESTIONS = [
 const ICONS = ['bell', 'wind', 'droplet', 'paw', 'washing', 'shield', 'bug', 'plant', 'car', 'heart', 'home', 'zap'];
 
 const iso = /^\d{4}-\d{2}-\d{2}$/;
-export function advance(date, every, unit) {
+export function advance(date, every, unit, anchorDay) {
     const d = new Date(date + 'T12:00:00Z');
     if (unit === 'dias') d.setUTCDate(d.getUTCDate() + every);
     else if (unit === 'semanas') d.setUTCDate(d.getUTCDate() + every * 7);
-    else {
-        const day = d.getUTCDate();
-        d.setUTCDate(1);
-        d.setUTCMonth(d.getUTCMonth() + (unit === 'anios' ? every * 12 : every));
-        const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
-        d.setUTCDate(Math.min(day, last));          // 31 de enero + 1 mes = 28/29 de febrero
-    }
+    else return sumarMeses(date, unit === 'anios' ? every * 12 : every, anchorDay);
     return d.toISOString().slice(0, 10);
 }
 
@@ -31,6 +26,8 @@ export function createReminders({ db }) {
     db.exec(`CREATE TABLE IF NOT EXISTS home_reminder (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, every INTEGER NOT NULL,
         unit TEXT NOT NULL, next_due TEXT NOT NULL, owner TEXT NOT NULL DEFAULT 'casa', notify INTEGER NOT NULL DEFAULT 1,
         icon TEXT NOT NULL DEFAULT 'bell', last_done TEXT, active INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL)`);
+
+    prepararAncla(db, 'home_reminder');
 
     function clean(b, partial = false) {
         const out = {};
@@ -59,13 +56,14 @@ export function createReminders({ db }) {
         create(profile, b) {
             const v = clean(b);
             const owner = v.owner === 'propio' ? profile : 'casa';
-            const r = db.prepare('INSERT INTO home_reminder(title,note,every,unit,next_due,owner,notify,icon,created) VALUES(?,?,?,?,?,?,?,?,?)')
-                .run(v.title, v.note ?? null, v.every, v.unit, v.next_due, owner, v.notify ?? 1, v.icon ?? 'bell', Date.now());
+            const r = db.prepare('INSERT INTO home_reminder(title,note,every,unit,next_due,anchor_day,owner,notify,icon,created) VALUES(?,?,?,?,?,?,?,?,?,?)')
+                .run(v.title, v.note ?? null, v.every, v.unit, v.next_due, diaDelMes(v.next_due), owner, v.notify ?? 1, v.icon ?? 'bell', Date.now());
             return shape(db.prepare('SELECT * FROM home_reminder WHERE id=?').get(Number(r.lastInsertRowid)));
         },
         update(profile, id, b) {
-            mine(id, profile);
+            const old = mine(id, profile);
             const v = clean(b, true);
+            if (v.next_due && v.next_due !== old.next_due) v.anchor_day = diaDelMes(v.next_due);
             if (v.owner) v.owner = v.owner === 'propio' ? profile : 'casa';
             const keys = Object.keys(v);
             if (keys.length) db.prepare(`UPDATE home_reminder SET ${keys.map(k => k + '=?').join(',')} WHERE id=?`).run(...keys.map(k => v[k]), Number(id));
@@ -76,7 +74,9 @@ export function createReminders({ db }) {
         done(profile, id, today) {
             const r = mine(id, profile);
             const base = r.next_due < today ? today : r.next_due;
-            db.prepare('UPDATE home_reminder SET last_done=?, next_due=? WHERE id=?').run(today, advance(base, r.every, r.unit), r.id);
+            const ancla = r.next_due < today ? diaDelMes(today) : r.anchor_day;
+            db.prepare('UPDATE home_reminder SET last_done=?, next_due=?, anchor_day=? WHERE id=?')
+                .run(today, advance(base, r.every, r.unit, ancla), ancla, r.id);
             return shape(mine(id, profile));
         },
         due: (profile, until) => visible(profile).filter(r => r.next_due <= until).map(shape),

@@ -8,6 +8,7 @@ const reply = (body, status = 200) => new Response(JSON.stringify(body), { statu
 
 test('Ollama assistant receives calculated context and validates structured answers', async () => {
     const store = openStore(':memory:'), supermarket = store.categoryByName('Supermercado').id;
+    store.setSetting('ollama:activo', true);
     store.setBudget(supermarket, 500);
     store.addExpense({ date: '2026-12-02', amount: 120, vendor: 'PriceSmart', category_id: supermarket });
     const calls = [];
@@ -23,7 +24,7 @@ test('Ollama assistant receives calculated context and validates structured answ
     };
     const assistant = createOllamaAssistant({ store, fetchImpl });
     assert.equal((await assistant.status()).ok, true);
-    const result = await assistant.ask({ question: '¿Cómo va mi presupuesto?', month: '2026-12' });
+    const result = await assistant.ask({ question: '¿Vale la pena cambiar de supermercado este mes?', month: '2026-12' });
     assert.equal(result.answer, 'Has utilizado parte del presupuesto de supermercado.');
     assert.deepEqual(result.evidence, ['$120 gastados de $500']);
     assert.equal(calls.length, 2);
@@ -31,6 +32,7 @@ test('Ollama assistant receives calculated context and validates structured answ
 
 test('opening the assistant only checks Ollama and never starts repeated terminal processes', async () => {
     const store = openStore(':memory:');
+    store.setSetting('ollama:activo', true);
     let starts = 0, online = false;
     const assistant = createOllamaAssistant({
         store,
@@ -66,7 +68,7 @@ test('assistant answers upcoming payments and prepares safe local changes withou
     store.saveTask({project_id:projectId,title:'Comprar pintura',status:'pending',priority:'medium'});
     const assistant=createOllamaAssistant({store,fetchImpl:async()=>{throw new Error('Ollama apagado')},startService:null});
     const upcoming=await assistant.ask({question:'¿Qué pagos están próximos a vencer?',month:today.slice(0,7)});
-    assert.equal(upcoming.model,'Consulta local');
+    assert.equal(upcoming.model,'Casita');
     assert.match(upcoming.evidence[0],/Internet/);
     const expense=await assistant.ask({question:'Registra un gasto de $10 por hamburguesa',month:today.slice(0,7)});
     assert.equal(expense.action.type,'create_expenses');
@@ -114,7 +116,9 @@ test('LG ThinQ exposes only profile-approved air conditioner controls', async ()
     await assert.rejects(thinq.act({entity_id:'ac-1',action:'power',value:'POWER_OFF'}),/Confirma/);
     await thinq.act({entity_id:'ac-1',action:'temperature',value:24.5,confirmed:true});
     assert.deepEqual(controls[0].payload,{temperature:{targetTemperature:24.5}});
-    await assert.rejects(thinq.act({entity_id:'ac-1',action:'temperature',value:50,confirmed:true}),/no está disponible/);
+    const rechazo = await thinq.act({entity_id:'ac-1',action:'temperature',value:50,confirmed:true});
+    assert.equal(rechazo.motivo, 'valor');
+    assert.match(rechazo.detalle, /no está disponible/);
 });
 
 test('LG ThinQ rejects invalid tokens and reports authentication errors', async () => {

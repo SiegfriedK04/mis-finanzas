@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// MCP local de solo lectura. No se conecta a la red, no expone credenciales y no modifica datos.
-import { mkdirSync } from 'node:fs';
+// MCP local sin perfil. Solo consultas compartidas, hasta 50 filas por lista.
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -11,9 +10,9 @@ import { createMcpTools } from './mcp-tools.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = resolve(process.env.DATA_DIR || join(ROOT, 'data'));
-mkdirSync(DATA, { recursive: true });
-const store = openStore(join(DATA, 'finanzas.db'));
-const tools = createMcpTools(store);
+const store = openStore(join(DATA, 'finanzas.db'), { readOnly: true });
+store.db.exec('PRAGMA query_only = ON');
+const tools = createMcpTools(store, { sharedOnly: true });
 const server = new McpServer({ name: 'mis-finanzas-readonly', version: '1.1.0' });
 const result = data => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] });
 
@@ -50,7 +49,7 @@ server.registerTool('consultar_agenda_financiera', {
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error(`MCP Mis Finanzas listo (solo lectura) · datos en ${DATA}`);
+console.error('MCP Mis Finanzas listo (solo lectura)');
 
 process.once('SIGINT', () => { store.db.close(); process.exit(0); });
 process.once('SIGTERM', () => { store.db.close(); process.exit(0); });

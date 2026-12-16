@@ -1,5 +1,5 @@
 // Una cuenta (la tuya): se crea la primera vez que abres la app. Contraseña con scrypt, sesiones de 30 días en una
-// cookie HttpOnly + SameSite=Strict, y 5 intentos fallidos por IP bloquean 15 minutos.
+// cookie HttpOnly + SameSite=Strict y espera creciente por IP desde el cuarto fallo.
 // Los secretos que guarda la app (la contraseña de aplicación de Gmail) se cifran con APP_SECRET (AES-256-GCM).
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
@@ -10,11 +10,11 @@ export function checkPassword(pw, { salt, hash }) {
     return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export function auth(store, { secure = false } = {}) {
+export function auth(store, { secure = false, now = Date.now } = {}) {
     store.db.exec('CREATE TABLE IF NOT EXISTS session (token_hash TEXT PRIMARY KEY, created INTEGER NOT NULL, expires INTEGER NOT NULL)');
     const sha = (t) => createHash('sha256').update(String(t)).digest('hex');
     const account = () => store.getSetting('account');
-    const fails = new Map();                                 // ip -> { n, until }
+    const fails = new Map();                                 // ip -> { n, last, until }
     const cookie = (token, maxAge) => `mf_session=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
     function validPassword(pw) { if (String(pw || '').length < 8) { throw new Error('La contraseña necesita al menos 8 caracteres'); } }
     function newSession() {
@@ -37,12 +37,17 @@ export function auth(store, { secure = false } = {}) {
         return newSession();
     }
     function login({ user, password }, ip) {
-        const f = fails.get(ip);
-        if (f && f.until > Date.now()) { throw new Error('Demasiados intentos. Espera 15 minutos.'); }
+        const f = fails.get(ip), time = now();
+        if (f && f.until > time) {
+            const seconds = Math.ceil((f.until - time) / 1000);
+            throw new Error(`Espera ${seconds} ${seconds === 1 ? 'segundo' : 'segundos'} antes de intentar de nuevo`);
+        }
         const a = account();
         if (!a || String(user || '').trim() !== a.user || !checkPassword(password, a)) {
-            const n = (f?.n || 0) + 1;
-            fails.set(ip, { n: n >= 5 ? 0 : n, until: n >= 5 ? Date.now() + 15 * 60e3 : 0 });
+            const n = f && time - f.last < 30 * 60e3 ? f.n + 1 : 1;
+            const delay = n <= 3 ? 0 : Math.min(60, 2 ** (n - 3));
+            const last = now();
+            fails.set(ip, { n, last, until: last + delay * 1000 });
             throw new Error('Usuario o contraseña incorrectos');
         }
         fails.delete(ip);

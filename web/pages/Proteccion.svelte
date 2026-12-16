@@ -96,14 +96,14 @@
         <h3>Listas de la cuenta · {cloud.ruleCount} reglas propias</h3>
         {#if !cloud.enabled}<p>El filtrado por listas está desactivado en AdGuard.</p>{/if}
         {#each cloud.lists as item}
-            <div class="row rule"><span>{item.name}</span>{#if session.dns}<button class="btn ghost" disabled={busy} onclick={()=>toggle(item)}>{item.enabled?'Desactivar':'Activar'}</button>{:else}<small>{item.enabled?'Activa':'Inactiva'}</small>{/if}</div>
+            <div class="row rule lista"><span class="nombre">{item.name}</span>{#if session.dns}<button class="btn ghost" disabled={busy} onclick={()=>toggle(item)}>{item.enabled?'Desactivar':'Activar'}</button>{:else}<small>{item.enabled?'Activa':'Inactiva'}</small>{/if}</div>
         {/each}
     {/if}
-    <div class="row">
+    <div class="acciones">
         <a href={dash} class="btn ghost" target="_blank" rel="noreferrer">Panel AdGuard DNS <ExternalLink size={14}/></a>
         {#if session.admin}<button class="btn ghost" onclick={()=>{editKey=!editKey;key=''}}>{editKey?'Cancelar':cloud?.configured?'Gestionar conexión':'Vincular estadísticas y listas'}</button>{/if}
     </div>
-    {#if session.dns}<div class="row"><button class="btn ghost" disabled={testing} onclick={probe}>Probar DNS</button><small class="muted">Prueba manual de 6 dominios por servidor</small></div>{/if}
+    {#if session.dns}<div class="row probar"><button class="btn ghost" disabled={testing} onclick={probe}>Probar DNS</button><small class="muted">Prueba manual de 6 dominios por servidor</small></div>{/if}
     {#if checks}
         <div class="pair">
             {#each checks.results as result}
@@ -172,9 +172,13 @@ progress{width:100%;height:10px;appearance:none;border:none;background:var(--lin
 progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--meter);border-radius:12px}
 progress::-moz-progress-bar{background:var(--meter);border-radius:12px}
 .rule{padding:8px 0;border-bottom:1px solid var(--line)}.rule .btn{padding:8px;flex:none}
+/* listas de AdGuard: el nombre a la izquierda y el botón, siempre del mismo ancho, a la derecha */
+.lista{flex-wrap:nowrap}.lista .nombre{flex:1;min-width:0}.lista .btn,.lista small{flex:none;width:116px;justify-content:center;text-align:center;padding:8px 10px}
+/* dos botones juntos: mismo ancho entre sí, sin estirarse de borde a borde; en el teléfono, uno sobre otro y centrados */
+.acciones{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px;align-self:flex-start}.acciones .btn{justify-content:center}
 code{font-size:13px;overflow-wrap:anywhere;white-space:normal}
 .rule code,.address code{flex:1;min-width:0}.address code{flex-basis:240px;user-select:all}
 .off{opacity:.55;text-decoration:line-through}.mini,details p{font-size:13px;margin:12px 0}
 form{display:grid;gap:10px;margin-top:12px;min-width:0}input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);flex:none}
-@media(max-width:620px){.pair{grid-template-columns:1fr}.address{padding:10px}.rule{gap:5px}details{padding:10px}.rule code{font-size:12px}.row .btn{flex:auto}}
+@media(max-width:620px){.pair{grid-template-columns:1fr}.address{padding:10px}.rule{gap:5px}details{padding:10px}.rule code{font-size:12px}.acciones{grid-auto-flow:row;align-self:center}.probar{flex-direction:column;align-items:center;gap:6px}.probar .btn{justify-content:center}.probar small{text-align:center}}
 </style>

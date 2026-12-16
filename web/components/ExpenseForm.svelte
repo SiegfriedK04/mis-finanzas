@@ -3,6 +3,7 @@
     import { onMount, untrack } from 'svelte';
     import { post, patch, del, toast, changed } from '../lib/api.svelte.js';
     import { money, today, day, SOURCE } from '../lib/fmt.js';
+    import ConfirmDialog from './ConfirmDialog.svelte';
     let { expense = null, categories = [], projects = [], people = [], onclose } = $props();
 
     // The dialog is mounted again for every expense, so this is intentionally a one-time form snapshot.
@@ -26,7 +27,9 @@
         } catch (err) { toast(err.message, true); }
         busy = false;
     }
+    let confirmando = $state(false);
     async function remove() {
+        confirmando = false;
         busy = true;
         try { await del(`/api/expenses/${expense.id}`); toast(draft ? 'Descartado' : 'Borrado'); changed(); close(); } catch (err) { toast(err.message, true); }
         busy = false;
@@ -78,7 +81,7 @@
         <datalist id="methods"><option>Tarjeta de crédito</option><option>Tarjeta de débito</option><option>Yappy</option><option>Efectivo</option><option>Transferencia</option><option>ACH</option></datalist>
         <label class="field">Nota<input bind:value={f.note} maxlength="500" /></label>
         <footer class="row">
-            {#if expense}<button type="button" class="btn ghost danger" disabled={busy} onclick={remove}>{draft ? 'Descartar' : 'Borrar'}</button>{/if}
+            {#if expense}<button type="button" class="btn ghost danger" disabled={busy} onclick={() => { confirmando = true; }}>{draft ? 'Descartar' : 'Borrar'}</button>{/if}
             <span class="grow"></span>
             <button type="button" class="btn ghost" onclick={close}>Cancelar</button>
             {#if draft}<button type="button" class="btn" disabled={busy} onclick={(e) => save(e, false)}>Guardar sin confirmar</button>{/if}
@@ -86,6 +89,9 @@
         </footer>
     </form>
 </dialog>
+{#if confirmando}
+    <ConfirmDialog danger title={draft ? 'Descartar gasto' : 'Borrar gasto'} text={draft ? '¿Descartar este gasto por revisar?' : '¿Borrar este gasto? No se puede deshacer.'} confirmLabel={draft ? 'Descartar' : 'Borrar'} onclose={() => { confirmando = false; }} onconfirm={remove} />
+{/if}
 
 <style>
     form { display: flex; flex-direction: column; gap: 14px; }

@@ -118,7 +118,7 @@ test('Wallet confirma bajo el perfil correcto y recuerda la categoría confirmad
     assert.equal(expense.date, '2025-12-31');
     assert.equal(expense.vendor, 'Super 99');
     assert.equal(expense.category_id, category);
-    assert.match(expense.source_key, /^[a-f0-9]{64}$/);
+    assert.match(expense.source_key, /^wallet:[a-f0-9]{64}:\d{13}$/);
 });
 
 test('sin historial usa las pistas de categoría, el nombre alternativo y la persona de tipo household', t => {
@@ -146,7 +146,7 @@ test('una fecha imposible usa el día de Panamá y cambia a medianoche aunque el
     assert.equal(second.date, '2026-01-01');
 });
 
-test('un reintento en el mismo minuto conserva el id y un pago en el minuto siguiente solo avisa del parecido', t => {
+test('Apple Pay reconoce reintentos durante dos minutos aunque cambie el minuto', t => {
     const { store, ingest, phone, advance } = setup(t);
     const device = phone();
     const payment = { device, amount: '$5.80', merchant: 'Café Central', date: '2025-12-30' };
@@ -158,6 +158,8 @@ test('un reintento en el mismo minuto conserva el id y un pago en el minuto sigu
     assert.equal(retry.similar, null);
     assert.equal(store.expenses().length, 1);
     advance(1);
+    assert.equal(ingest.wallet(payment).id, first.id);
+    advance(60_001);
     const next = ingest.wallet(payment);
     assert.equal(next.duplicate, false);
     assert.notEqual(next.id, first.id);

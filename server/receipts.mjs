@@ -1,3 +1,5 @@
+import { round2 } from './dinero.mjs';
+import { panamaToday } from './fechas.mjs';
 // Un correo (o una foto) → un gasto en BORRADOR para revisar. En orden:
 //   1. remitentes con formato fijo (rules.mjs templateReceipt): exacto, sin IA
 //   2. la factura electrónica de la DGI adjunta (XML): exacto, sin IA
@@ -24,15 +26,14 @@ export const RECEIPT_INSTRUCTIONS = `Lee un recibo, factura o comprobante de pag
 "total": el monto total cobrado en esta compra (no el saldo de una cuenta, no un monto anterior), con impuestos. "currency": el código, normalmente USD.
 "items": las líneas que se ven (nombre, cantidad, precio de la línea); vacío si no hay detalle. "summary": una frase corta en español de qué se compró.`;
 
-const round2 = (n) => Math.round(Number(n) * 100) / 100;
-const dayOf = (d) => { const t = new Date(d); return Number.isFinite(t.getTime()) ? t.toLocaleDateString('en-CA') : null; };
+const dayOf = (d) => { const t = new Date(d); return Number.isFinite(t.getTime()) ? (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : panamaToday(t)) : null; };
 const senderName = (m) => String(m.from?.[0]?.name || m.from?.[0]?.address?.split('@')[1]?.split('.')[0] || 'Correo').slice(0, 80);
 // a reading → the draft expense fields (category by kind; a known Panamanian company names itself)
 export function draftOf(fields, { message = null, by, categoryFor }) {
     const known = knownVendor(fields.vendor);
     const kind = KINDS.includes(fields.kind) ? fields.kind : known?.kind || 'other';
     return {
-        date: /^\d{4}-\d{2}-\d{2}$/.test(fields.date || '') ? fields.date : dayOf(message?.date) || new Date().toLocaleDateString('en-CA'),
+        date: /^\d{4}-\d{2}-\d{2}$/.test(fields.date || '') ? fields.date : dayOf(message?.date) || panamaToday(),
         amount: Number.isFinite(fields.total) ? round2(fields.total) : null,
         vendor: (known?.vendor || fields.vendor || (message ? senderName(message) : '')).slice(0, 120),
         category_id: categoryFor(kind),

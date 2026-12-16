@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Edit(./.env)",
+      "Read(./.secrets)",
+      "Edit(./.secrets)",
+      "Read(./.secrets/**)",
+      "Edit(./.secrets/**)",
+      "Read(./data/**)",
+      "Edit(./data/**)"
+    ],
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(git push)",
+      "Bash(git push *)",
+      "Bash(git reset *)",
+      "Bash(git checkout -- *)",
+      "Bash(git stash *)",
+      "Bash(git stash)",
+      "PowerShell(git commit *)",
+      "PowerShell(git push)",
+      "PowerShell(git push *)",
+      "PowerShell(git reset *)",
+      "PowerShell(git checkout -- *)",
+      "PowerShell(git stash *)",
+      "PowerShell(git stash)"
+    ]
+  }
+}
