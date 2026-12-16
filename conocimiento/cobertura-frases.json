@@ -1,0 +1,288 @@
+{
+  "version": "d3c13f2180f9dbf779b89cc216710eb87192812bdb8e83c89caec51838e0b851",
+  "medida": {
+    "total": 17456,
+    "acertadas": 17446,
+    "clasificador": 4285,
+    "inventadas": 0,
+    "porcentaje": 99.94,
+    "porIntencion": [
+      {
+        "intencion": "abrir",
+        "nombre": "Abrir sección",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "agenda",
+        "nombre": "Agenda",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "agregar_compra",
+        "nombre": "Agregar a compras",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "analizar_presupuesto",
+        "nombre": "Análisis del presupuesto",
+        "total": 380,
+        "acertadas": 379
+      },
+      {
+        "intencion": "aviso",
+        "nombre": "Avisar a otro perfil",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "ayuda",
+        "nombre": "Ayuda",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "borrar_gasto",
+        "nombre": "Eliminar gasto",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "cambiar_evento",
+        "nombre": "Modificar evento",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "charla",
+        "nombre": "Conversación",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "clima_actual",
+        "nombre": "Clima",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "comparar",
+        "nombre": "Comparación mensual",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "completar_tarea",
+        "nombre": "Completar tarea",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "compras",
+        "nombre": "Lista de compras",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "confirmar_hdmi",
+        "nombre": "Entrada HDMI",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "consejo_ahorro",
+        "nombre": "Consejos de ahorro",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "consejo_categoria",
+        "nombre": "Ahorro por categoría",
+        "total": 380,
+        "acertadas": 375
+      },
+      {
+        "intencion": "crear_evento",
+        "nombre": "Crear evento",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "disponible",
+        "nombre": "Dinero disponible",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "editar_gasto",
+        "nombre": "Corregir gasto",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "equipo_accion",
+        "nombre": "Control de equipos",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "equipo_estado",
+        "nombre": "Estado de equipos",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "escena",
+        "nombre": "Escenas",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "gastos",
+        "nombre": "Gastos",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "gastos_categoria",
+        "nombre": "Gastos por categoría",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "gracias",
+        "nombre": "Agradecimiento",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "ingresos_mes",
+        "nombre": "Ingresos",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "marcar_pago",
+        "nombre": "Marcar pago",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "musica_control",
+        "nombre": "Control de música",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "musica_estado",
+        "nombre": "Canción actual",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "musica_poner",
+        "nombre": "Poner música",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "pagos",
+        "nombre": "Pagos pendientes",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "plan",
+        "nombre": "Crear plan",
+        "total": 380,
+        "acertadas": 378
+      },
+      {
+        "intencion": "proyeccion",
+        "nombre": "Proyección mensual",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "recordatorio",
+        "nombre": "Crear recordatorio",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "red",
+        "nombre": "Conexión a internet",
+        "total": 380,
+        "acertadas": 378
+      },
+      {
+        "intencion": "red_equipos",
+        "nombre": "Equipos conectados",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "registrar_gasto",
+        "nombre": "Registrar gasto",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "reporte_casa",
+        "nombre": "Informe de casa",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "reporte_red",
+        "nombre": "Informe de red",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "saludo",
+        "nombre": "Saludos",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "semana",
+        "nombre": "Resumen semanal",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "servidor",
+        "nombre": "Estado del servidor",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "tarea_crear",
+        "nombre": "Crear tarea",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "tareas",
+        "nombre": "Tareas pendientes",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "ver_recordatorios",
+        "nombre": "Consultar recordatorios",
+        "total": 380,
+        "acertadas": 380
+      },
+      {
+        "intencion": "viaje",
+        "nombre": "Plan de viaje",
+        "total": 356,
+        "acertadas": 356
+      }
+    ]
+  }
+}

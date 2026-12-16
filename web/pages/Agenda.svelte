@@ -1,121 +1,349 @@
 <script>
-    import { api, post, patch, del, ui, toast, changed } from '../lib/api.svelte.js';
-    import { thisMonth, monthName, today, day, money } from '../lib/fmt.js';
-    import Head from '../components/Head.svelte';
-    import MonthPicker from '../components/MonthPicker.svelte';
+    let { secciones } = $props();
+    import { MediaQuery } from 'svelte/reactivity';
+    import { ChevronLeft, ChevronRight, Plus, Search } from '@lucide/svelte';
+    import { api, post, patch, ui, toast, changed, session } from '../lib/api.svelte.js';
+    import { preferences, updatePrefs } from '../lib/profile.svelte.js';
+    import { monthName, shortMonth, today, day, money } from '../lib/fmt.js';
     import RecordatoriosHogar from '../components/RecordatoriosHogar.svelte';
-    import { CalendarPlus, Pencil, X, Clock3, Trash2 } from '@lucide/svelte';
+    import Calendario from '../components/agenda/Calendario.svelte';
+    import Dia from '../components/agenda/Dia.svelte';
+    import Modal from '../components/Modal.svelte';
+    import Editor from '../components/agenda/Editor.svelte';
+    import { agrupar, calendario, cambiarMes, grupo, numero, sumar, tipos, resumen, titulo as tituloDe, abreviado, fechaLarga, cuentaTexto } from '../components/agenda/calendario.js';
 
-    let month = $state(thisMonth()), data = $state(null), selectedDay = $state(null), form = $state(null), busy = $state(false);
-    const names = { task: 'Tarea', project: 'Meta', payment: 'Pago', income: 'Ingreso', event: 'Evento' };
-    const typeColors = { task: '#bf5af2', project: '#30b0c7', payment: '#ffd60a', income: '#30d158', event: '#64d2ff' };
-    const urgentColor = '#ff453a';
+    const movil = new MediaQuery('(width < 820px)');
+    const hoy = today();
+    let seleccion = $state(hoy), entrada = $state(null), mostrarDia = $state(false);
+    let datos = $state(null), hogar = $state(null), panelHogar = $state();
+    let fallo = $state(''), falloHogar = $state(''), ocupado = $state(false);
+    let filtros = $state({ event:true, task:true, payment:true, home:true });
+    let buscando = $state(false), busqueda = $state('');
 
-    function eventColor(event) {
-        const overdue = ['payment', 'task'].includes(event.type) && event.date < today();
-        if (event.priority === 'high' || overdue) return urgentColor;
-        if (['event', 'project', 'task'].includes(event.type) && /^#[0-9a-f]{6}$/i.test(event.color || '')) {
-            return event.color;
-        }
-        return typeColors[event.type];
+    // views solo admite booleanos. Sin excepción de Agenda, el perfil abre Semana.
+    const vista = $derived(preferences.values.views?.agenda);
+    const semana = $derived(vista === undefined);
+    const mes = $derived(vista === true);
+    function cambiarVista(valor) {
+        const views = { ...preferences.values.views };
+        if (valor === undefined) delete views.agenda;
+        else views.agenda = valor;
+        updatePrefs({ views });
     }
 
-    function range(ym) { const [y,m] = ym.split('-').map(Number); const last = new Date(y,m,0).getDate(); return { from:`${ym}-01`, to:`${ym}-${String(last).padStart(2,'0')}` }; }
-    function cells(ym) {
-        const [y,m] = ym.split('-').map(Number), offset = (new Date(y,m-1,1).getDay()+6)%7, n = new Date(y,m,0).getDate();
-        return [...Array(offset).fill(null), ...Array.from({length:n},(_,i)=>`${ym}-${String(i+1).padStart(2,'0')}`)];
-    }
-    function eventsOn(date) { return (data?.events || []).filter(e => e.date === date); }
-    async function load() { try { const r=range(month); data=await api(`/api/agenda?from=${r.from}&to=${r.to}`); } catch(e){ toast(e.message,true); } }
-    $effect(() => { month; ui.refresh; load(); });
+    const fechas = $derived(calendario(seleccion, semana));
+    const periodo = $derived(seleccion.slice(0, 7));
+    const inicio = $derived(fechas[0]);
+    const fin = $derived(fechas.at(-1));
+    const titulo = $derived.by(() => {
+        if (!semana || movil.current) return monthName(periodo);
+        const mismoMes = inicio.slice(0, 7) === fin.slice(0, 7);
+        return mismoMes ? `${numero(inicio)} – ${numero(fin)} de ${monthName(periodo).split(' ')[0]}` :
+            `${numero(inicio)} ${shortMonth(inicio)} – ${numero(fin)} ${shortMonth(fin)}`;
+    });
+    const hasta = $derived(semana && movil.current ? sumar(fin, 6) : fin);
+    const oculto = $derived(!!preferences.values.remindersHidden);
+    const porDia = $derived(agrupar(datos?.events || [], oculto ? [] : hogar?.items || [], filtros, busqueda));
+    const lista = $derived(fechas.filter(f => f.startsWith(periodo) && porDia.has(f)));
+    // teléfono, vista semana: los 6 días que siguen al elegido, en tarjetas de dos en dos (la carga ya trae 6 días más)
+    // Lista de los próximos 14 días con actividades, para el teléfono (en el mes, el calendario solo muestra puntos).
+    const base14 = $derived(fechas.includes(hoy) ? hoy : fechas[0]);
+    const quince = $derived(Array.from({ length:14 }, (_, i) => sumar(base14, i)).filter(f => (porDia.get(f) || []).length));
+    const proximos = $derived(Array.from({ length:6 }, (_, i) => sumar(seleccion, i + 1)));
+    const esta = $derived(resumen(fechas, porDia, filtros, hoy, money));
+    const vacio = $derived(fallo || (!datos ? 'Cargando…' : busqueda.trim() ? 'Sin coincidencias.' :
+        !Object.values(filtros).some(Boolean) ? 'Activa un filtro para ver la agenda.' : 'Sin actividades para este día.'));
 
-    function openDay(date) { selectedDay = date; }
-    function newEvent(date = selectedDay || today()) { selectedDay = date; form = { type:'event', title:'', description:'', date, time:'', color:'#007aff' }; }
-    function editEvent(event) { selectedDay = event.date; form = { ...event, isPrivate:!!event.private_for, description:event.description || '', time:event.time || '', color:event.color || '#007aff' }; }
-    async function save(e) {
-        e.preventDefault(); busy = true;
-        const body = { isPrivate:!!form.isPrivate,title:form.title, description:form.description, date:form.date, time:form.type === 'event' ? form.time : null, color:form.color };
+    $effect(() => {
+        ui.refresh;
+        const control = new AbortController();
+        fallo = '';
+        api(`/api/agenda?from=${inicio}&to=${hasta}`, { signal:control.signal })
+            .then(r => { datos = r; })
+            .catch(e => { if (!control.signal.aborted) { datos = null; fallo = e.message; } });
+        return () => control.abort();
+    });
+
+    $effect(() => {
+        ui.refresh;
+        if (oculto) { hogar = null; return; }
+        const control = new AbortController();
+        falloHogar = '';
+        api('/api/reminders', { signal:control.signal })
+            .then(r => { hogar = r; })
+            .catch(e => { if (!control.signal.aborted) { hogar = null; falloHogar = e.message; } });
+        return () => control.abort();
+    });
+
+    function nuevo(fecha = seleccion) {
+        mostrarDia = false;
+        entrada = { type:'event', title:'', date:fecha, color:preferences.values.primary };
+    }
+    function elegir(fecha) {
+        seleccion = fecha;
+        mostrarDia = semana && !movil.current;
+    }
+    function abrir(e) {
+        if (e.type === 'income') { elegir(e.date); return; }
+        mostrarDia = false;
+        if (e.type === 'home') panelHogar.edit(e);
+        else entrada = e;
+    }
+    function guardado(e) {
+        seleccion = e.date;
+        entrada = null;
+        filtros[grupo(e.type)] = true;
+        busqueda = '';
+    }
+    function irAlerta(fecha) {
+        seleccion = fecha;
+        filtros.task = true;
+        busqueda = '';
+        cambiarVista(true);
+        window.scrollTo(0, 0);
+    }
+
+    async function completar(e) {
+        if (ocupado) return;
+        ocupado = true;
         try {
-            if (form.id) await patch(`/api/agenda/events/${form.type}/${form.id}`, body);
-            else await post('/api/agenda/events', body);
-            selectedDay = form.date; form = null; await load(); changed(); toast('Evento guardado');
-        } catch (error) { toast(error.message,true); }
-        busy = false;
+            if (e.type === 'task') {
+                // Agenda no incluye el costo estimado y la API guarda la tarea completa.
+                const perfil = session.id;
+                const proyecto = await api('/api/projects/' + e.project_id);
+                if (perfil !== session.id || !session.signedIn) return;
+                const tarea = proyecto.tasks.find(t => t.id === e.id);
+                if (!tarea) throw Error('Esta tarea ya no está disponible.');
+                await patch('/api/tasks/' + e.id, { ...tarea, status:'done' });
+                toast('Tarea completada');
+            } else {
+                const proximo = await post(`/api/reminders/${e.id}/done`);
+                hogar.items = hogar.items.map(r => r.id === e.id ? proximo : r);
+                toast('Hecho. Próxima vez el ' + day(proximo.next_due));
+            }
+            changed();
+        } finally { ocupado = false; }
     }
-    async function remove() {
-        busy = true;
-        try { await del(`/api/agenda/events/event/${form.id}`); form = null; await load(); changed(); toast('Evento eliminado'); }
-        catch (error) { toast(error.message,true); }
-        busy = false;
-    }
+    function marcar(e) { completar(e).catch(err => toast(err.message, true)); }
 </script>
 
-<Head title="Agenda" eyebrow="Toca un día para ver o agregar eventos">
-    <MonthPicker bind:value={month}/>
-    <button class="btn primary" onclick={() => newEvent(today())}><CalendarPlus size={16}/>Nuevo evento</button>
-</Head>
+{#snippet dia(fecha, elegido = false, agregar = false, fichas = false)}
+    <Dia {fecha} {hoy} items={porDia.get(fecha) || []} {abrir} completar={marcar} {ocupado} {elegido} {vacio} {fichas}
+        agregar={agregar ? nuevo : null}/>
+{/snippet}
 
-<div class="alert-grid">
-    {#each [['overdue','Vencidas','crit'],['today','Para hoy','warn'],['upcoming','Próximos 7 días','']] as [key,title,tone] (key)}
-        <section class="panel mini"><header><h2 class="grow">{title}</h2><span class="chip {tone}">{data?.alerts?.[key]?.length || 0}</span></header>
-            {#each (data?.alerts?.[key] || []).slice(0,3) as t (t.id)}<button class="mini-task" onclick={() => { month=t.due_date.slice(0,7); openDay(t.due_date); }}><span class="dot" style:background={eventColor({...t, type: 'task', date: t.due_date})}></span><span class="grow"><b>{t.title}</b><small class="muted">{t.project_name} · {day(t.due_date)}</small></span></button>{/each}
-            {#if data && !data.alerts[key].length}<span class="muted small">Nada pendiente.</span>{/if}
-        </section>
-    {/each}
+<div class="agenda">
+    <div class="cabecera">
+        <h1>Agenda</h1>
+        {@render secciones()}
+        <div class="seg" role="group" aria-label="Vista de Agenda">
+            {#each [['Semana', undefined], ['Mes', true], ['Lista', false]] as [nombre, valor]}
+                <button class:on={vista === valor} aria-pressed={vista === valor} onclick={() => cambiarVista(valor)}>{nombre}</button>
+            {/each}
+        </div>
+        {#if movil.current || buscando}
+            <button class="btn circular" aria-label="Buscar en Agenda" aria-expanded={buscando}
+                onclick={() => { buscando = !buscando; busqueda = ''; }}><Search size={18}/></button>
+        {/if}
+        <button class="btn primary nuevo" aria-label="Nuevo evento" onclick={() => nuevo()}><Plus size={18}/>{#if !movil.current}Nuevo{/if}</button>
+    </div>
+    {#if buscando}
+        <input type="search" placeholder="Buscar en este período" aria-label="Buscar en este período" bind:value={busqueda}/>
+    {/if}
+    <div class="controles">
+        <div class="periodo">
+            <button class="btn circular" aria-label={semana ? 'Semana anterior' : 'Mes anterior'}
+                onclick={() => seleccion = semana ? sumar(seleccion,-7) : cambiarMes(seleccion,-1)}><ChevronLeft size={17}/></button>
+            <b aria-live="polite">{titulo}</b>
+            <button class="btn circular" aria-label={semana ? 'Semana siguiente' : 'Mes siguiente'}
+                onclick={() => seleccion = semana ? sumar(seleccion,7) : cambiarMes(seleccion,1)}><ChevronRight size={17}/></button>
+            {#if !movil.current || seleccion !== hoy}
+                <button class="btn ghost volver" onclick={() => seleccion = hoy}>Hoy</button>
+            {/if}
+        </div>
+        {#if semana && movil.current}
+            <Calendario {fechas} {hoy} {seleccion} {semana} movil {porDia} {elegir} {abrir}/>
+        {/if}
+        <div class="filtros" role="group" aria-label="Tipos de actividad">
+            {#each Object.entries(tipos) as [k, nombre]}
+                <button data-grupo={k} aria-pressed={filtros[k]} onclick={() => filtros[k] = !filtros[k]}>
+                    <span></span>{nombre}
+                </button>
+            {/each}
+        </div>
+    </div>
+    {#if fallo}<p class="errline" role="alert">{fallo} <button class="btn ghost" onclick={changed}>Reintentar</button></p>{/if}
+
+    <div class="contenido" class:mes class:lista={!mes && !semana} class:semana-pc={semana && !movil.current}>
+        {#if mes || (semana && !movil.current)}
+            <Calendario {fechas} {hoy} {seleccion} {semana} movil={movil.current} {porDia} {elegir} {abrir} agregar={semana ? nuevo : null}/>
+            {#if mes && movil.current}
+                <section class="panel quince" aria-label="Próximos 14 días">
+                    <h2>{base14 === hoy ? 'Próximos 14 días' : 'Primeros 14 días del período'}</h2>
+                    {#each quince as fecha (fecha)}
+                        {@const items = porDia.get(fecha) || []}
+                        <button class="q-dia" aria-label={fechaLarga(fecha) + ', ' + cuentaTexto(items.length)} onclick={() => elegir(fecha)}>
+                            <span class="q-fecha"><small>{abreviado(fecha)}</small><b>{numero(fecha)}</b></span>
+                            <span class="q-items">
+                                {#each items.slice(0, 3) as e (e.type + e.id)}
+                                    <span class="resto-item" data-grupo={grupo(e.type)}><i></i><span class="grow">{tituloDe(e, money)}</span></span>
+                                {/each}
+                                {#if items.length > 3}<span class="prox-nota">+{items.length - 3} más</span>{/if}
+                            </span>
+                        </button>
+                    {:else}
+                        <p class="muted small">Nada en los próximos 14 días.</p>
+                    {/each}
+                </section>
+            {/if}
+        {:else if semana}
+            <div class="dias">
+                {@render dia(seleccion, false, true, true)}
+                <section class="panel resto">
+                    <h2>Próximos días</h2>
+                    <div class="proximos">
+                        {#each proximos as fecha (fecha)}
+                            {@const items = porDia.get(fecha) || []}
+                            <button class="prox" class:libre={!items.length} data-hoy={fecha === hoy} onclick={() => elegir(fecha)}
+                                aria-label="Ver el {fecha} · {items.length ? items.length + (items.length === 1 ? ' cosa' : ' cosas') : 'libre'}">
+                                <span class="prox-fecha"><small>{abreviado(fecha)}</small><b>{numero(fecha)}</b></span>
+                                {#each items.slice(0, 2) as e (e.type + e.id)}
+                                    <span class="resto-item" data-grupo={grupo(e.type)}><i></i><span class="grow">{tituloDe(e, money)}</span></span>
+                                {:else}
+                                    <span class="prox-nota">Libre</span>
+                                {/each}
+                                {#if items.length > 2}<span class="prox-nota">+{items.length - 2} más</span>{/if}
+                            </button>
+                        {/each}
+                    </div>
+                </section>
+            </div>
+        {:else}
+            <div class="dias">
+                {#each lista as fecha (fecha)}
+                    {@render dia(fecha)}
+                {:else}
+                    <p class="panel muted">{datos && !busqueda.trim() && Object.values(filtros).some(Boolean) ? 'Sin actividades este mes.' : vacio}</p>
+                {/each}
+            </div>
+        {/if}
+        <div class="lateral">
+            {#if mes}{@render dia(seleccion, true, !movil.current)}{/if}
+            {#if semana && !movil.current}
+                <section class="panel esta">
+                    <h2>Esta semana</h2>
+                    {#each esta as fila (fila.grupo)}
+                        <div class="esta-fila" data-grupo={fila.grupo}><i></i><span><b>{fila.cuenta}</b><small>{fila.texto}</small></span></div>
+                    {:else}<p class="muted small">Activa un filtro para ver el resumen.</p>{/each}
+                </section>
+            {/if}
+            <RecordatoriosHogar bind:this={panelHogar} data={hogar} completar={marcar} {ocupado} fallo={falloHogar}/>
+        </div>
+    </div>
+    {#if datos?.alerts && filtros.task}
+        <div class="alertas">
+            {#each [['overdue','Vencidas','crit'],['today','Para hoy','warn'],['upcoming','Próximos 7 días','']] as [k,tituloAlerta,tono]}
+                {@const tareas = datos.alerts[k]}
+                <section class="panel">
+                    <header><h2 class="grow">{tituloAlerta}</h2><span class="chip {tono}">{tareas.length}</span></header>
+                    {#each tareas.slice(0,3) as tarea (tarea.id)}
+                        <button onclick={() => irAlerta(tarea.due_date)}>
+                            {tarea.title}<small>{tarea.project_name} · {day(tarea.due_date)}</small>
+                        </button>
+                    {:else}
+                        <span class="muted small">Nada pendiente.</span>
+                    {/each}
+                </section>
+            {/each}
+        </div>
+    {/if}
+
+    {#if mostrarDia}
+        <Modal title="Agenda del día" onclose={() => mostrarDia = false}>
+            {@render dia(seleccion, false, true)}
+            <div class="pie"><span class="grow"></span><button class="btn ghost" onclick={() => mostrarDia = false}>Cerrar</button></div>
+        </Modal>
+    {/if}
+    {#if entrada}
+        <Editor {entrada} cerrar={() => entrada = null} {guardado} {completar} {ocupado}/>
+    {/if}
 </div>
 
-<section class="panel calendar">
-    <header><h2>{monthName(month)}</h2><span class="grow"></span><div class="legend">
-        {#each [['task', 'Tarea'], ['project', 'Meta'], ['payment', 'Pago pendiente'], ['income', 'Ingreso'], ['event', 'Evento']] as [type, label] (type)}
-            <span><i style:background={typeColors[type]}></i>{label}</span>
-        {/each}
-        <span><i style:background={urgentColor}></i>Importante o vencido</span>
-    </div></header>
-    <div class="week">{#each ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'] as d}<b>{d}</b>{/each}</div>
-    <div class="grid">
-        {#each cells(month) as date, i (i)}
-            <div class="day" class:blank={!date} class:current={date===today()} class:has-events={date && eventsOn(date).length}>
-                {#if date}<button class="day-open" aria-label="Abrir agenda del {date}" onclick={()=>openDay(date)}></button><span class="number">{Number(date.slice(-2))}</span>{#each eventsOn(date).slice(0,4) as event (event.type+event.id)}<button class="event" style:--event-color={eventColor(event)} aria-label={`${names[event.type]}: ${event.title}`} title={`${names[event.type]}: ${event.private_for?'Privado · ':''}${event.title}`} onclick={()=>event.type==='income'?openDay(event.date):editEvent(event)}><span>{event.time ? `${event.time} · ` : ''}{event.private_for?'Privado · ':''}{event.title}</span>{#if ['payment','income'].includes(event.type) && event.amount!=null}<small>{money(event.amount)}</small>{/if}</button>{/each}{#if eventsOn(date).length>4}<small class="muted">+{eventsOn(date).length-4} más</small>{/if}{/if}
-            </div>
-        {/each}
-    </div>
-</section>
-
-<RecordatoriosHogar />
-
-{#if selectedDay && !form}
-    <dialog open><div class="day-detail"><header class="row"><div class="grow"><span class="eyebrow">Agenda del día</span><h2>{day(selectedDay)}</h2></div><button class="close" onclick={()=>selectedDay=null} aria-label="Cerrar"><X size={18}/></button></header>
-        <div class="day-events">{#each eventsOn(selectedDay) as event (event.type+event.id)}<button class="day-event" class:readonly={event.type==='income'} onclick={()=>event.type!=='income'&&editEvent(event)}><span class="event-mark" style:background={eventColor(event)}></span><span class="grow"><b>{event.private_for?'Privado · ':''}{event.title}</b><small class="muted">{names[event.type]}{event.time?` · ${event.time}`:''}{event.amount!=null?` · ${money(event.amount)}`:''}{event.description?` · ${event.description}`:''}</small></span>{#if event.type!=='income'}<Pencil size={15}/>{/if}</button>{/each}{#if !eventsOn(selectedDay).length}<p class="empty">No hay eventos registrados para este día.</p>{/if}</div>
-        <footer><button class="btn primary" onclick={()=>newEvent(selectedDay)}><CalendarPlus size={16}/>Agregar evento</button></footer>
-    </div></dialog>
-{/if}
-
-{#if form}
-    <dialog open><form class="event-form" onsubmit={save}><header class="row"><div class="grow"><span class="eyebrow">{form.id ? `Editar ${names[form.type].toLowerCase()}` : 'Nuevo evento'}</span><h2>{form.id ? form.title : day(form.date)}</h2></div><button type="button" class="close" onclick={()=>form=null} aria-label="Cerrar"><X size={18}/></button></header>
-        {#if form.type==='event'}<label class="row"><input type="checkbox" bind:checked={form.isPrivate}/>Solo para mí</label>{/if}
-        <label class="field">Título<input bind:value={form.title} maxlength="140" required placeholder="Cita, llamada, recordatorio…"/></label>
-        <div class="fields"><label class="field">Fecha<input type="date" bind:value={form.date} required/></label>{#if form.type==='event'}<label class="field">Hora opcional<div class="with-icon"><Clock3 size={15}/><input type="time" bind:value={form.time}/></div></label><label class="field color-field">Color<input type="color" bind:value={form.color}/></label>{/if}</div>
-        <label class="field">Descripción o nota<textarea bind:value={form.description} maxlength="600" rows="3" placeholder="Información útil para ese día"></textarea></label>
-        {#if form.type!=='event'}<p class="source-note">Este elemento proviene de {names[form.type].toLowerCase()}. Los cambios de nombre, fecha y nota también se reflejarán en su sección original.</p>{/if}
-        <footer class="row">{#if form.type==='event'&&form.id}<button type="button" class="btn danger ghost" onclick={remove} disabled={busy}><Trash2 size={15}/>Eliminar</button>{/if}<span class="grow"></span><button type="button" class="btn ghost" onclick={()=>form=null}>Cancelar</button><button class="btn primary" disabled={busy}>{busy?'Guardando…':'Guardar'}</button></footer>
-    </form></dialog>
-{/if}
-
 <style>
-    .alert-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap);margin-bottom:var(--gap)}
-    .mini{gap:9px}.mini-task{display:flex;gap:8px;align-items:center;text-align:left;border:0;background:none;color:inherit;padding:0;cursor:pointer}.mini-task .grow{display:flex;flex-direction:column;min-width:0}.mini-task b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dot{width:8px;height:8px;border-radius:50%;flex:none}
-    .calendar{overflow:auto}.calendar>header{min-width:720px}.legend{display:flex;gap:14px;font-size:12px;color:var(--ink-3);flex-wrap:wrap}.legend span{display:flex;align-items:center;gap:5px}.legend i{width:8px;height:8px;border-radius:2px}
-    .week,.grid{display:grid;grid-template-columns:repeat(7,minmax(100px,1fr));min-width:720px}.week b{padding:7px;text-align:center;color:var(--ink-3);font-size:12px}.grid{border-left:1px solid var(--line);border-top:1px solid var(--line)}
-    .day{position:relative;min-height:112px;padding:7px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:4px;background:var(--surface-2);transition:background .15s}.day:hover:not(.blank),.day:focus-within{background:var(--surface-3)}.day.blank{background:transparent}.day.current{box-shadow:inset 0 0 0 2px var(--accent)}.day-open{position:absolute;inset:0;border:0;background:transparent;cursor:pointer}.day-open:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}.number{position:relative;z-index:1;width:max-content;font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums;pointer-events:none}
-    .event{position:relative;z-index:1;padding:3px 6px;border-radius:6px;font-size:11px;display:flex;gap:4px;background:color-mix(in srgb,var(--event-color) 14%,transparent);border:0;border-left:3px solid var(--event-color);min-width:0;color:inherit;text-align:left;cursor:pointer}.event span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.event small{margin-left:auto}
-    dialog[open]{position:fixed;inset:0;margin:auto;z-index:40;box-shadow:0 0 0 100vmax rgba(0,0,0,.52);max-height:92vh;overflow:auto}.day-detail,.event-form{display:flex;flex-direction:column;gap:15px}.close{width:32px;height:32px;border:0;border-radius:9px;background:transparent;color:var(--ink-3);display:grid;place-items:center;cursor:pointer}.close:hover{background:var(--surface-3);color:var(--ink)}
-    .day-events{display:flex;flex-direction:column;gap:7px}.day-event{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:inherit;text-align:left;cursor:pointer}.day-event:hover{border-color:var(--line-3);background:var(--surface-3)}.day-event.readonly{cursor:default}.day-event .grow{display:flex;flex-direction:column;gap:4px}.day-event small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:380px}.event-mark{width:9px;height:9px;border-radius:50%;flex:none}.day-detail footer{display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding-top:13px}
-    .source-note{margin:0;padding:10px 12px;border-radius:11px;background:var(--surface-2);color:var(--ink-2);font-size:13px}.with-icon{position:relative}.with-icon :global(svg){position:absolute;left:11px;top:12px;color:var(--ink-3)}.with-icon input{padding-left:34px!important}.color-field{max-width:82px}.color-field input{height:42px;padding:5px!important}
-    @media(max-width:760px){
-        .alert-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.mini{padding:10px;min-height:58px}.mini header{gap:5px}.mini header{align-items:flex-start}.mini header h2{font-size:12px;line-height:1.25;white-space:normal;overflow-wrap:anywhere}.mini-task,.mini>span{display:none}.mini .chip{padding:2px 7px}
-        .calendar{overflow:hidden;padding:11px 7px}.calendar>header{min-width:0;gap:8px;padding:0 3px}.calendar>header h2{font-size:16px}.legend{gap:6px;margin-left:auto}.legend span{font-size:0}.legend i{width:7px;height:7px;border-radius:50%}
-        .week,.grid{grid-template-columns:repeat(7,minmax(0,1fr));min-width:0;width:100%}.week b{padding:6px 0;font-size:10px}.day{min-height:68px;padding:4px 3px;gap:3px;overflow:hidden}.number{font-size:10px}
-        .event{width:100%;height:5px;min-height:5px;padding:0;border:0;border-radius:999px;background:var(--event-color)}.event span,.event small{display:none}.day>.muted{font-size:8px;line-height:1}
-        .color-field{max-width:none}
+    .agenda :global([data-grupo="event"]) { --tono:var(--accent); }
+    .agenda :global([data-grupo="task"]) { --tono:var(--crit); }
+    .agenda :global([data-grupo="payment"]) { --tono:var(--warn); }
+    .agenda :global([data-grupo="home"]) { --tono:var(--good); }
+    .agenda, .contenido, .lateral, .dias { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:18px; }
+    .lateral, .dias { gap:14px; }
+    .cabecera, .controles, .periodo, .filtros { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    h1 { font-size:34px; font-weight:700; margin-right:auto; letter-spacing:-.04em; line-height:1.2; }
+    .seg { border-radius:999px; }
+    .seg button { padding-block:6px; }
+    .seg .on { font-weight:600; }
+    .btn { font-weight:550; }
+    .circular { width:36px; height:36px; padding:0; background:var(--surface-2); }
+    .controles { justify-content:space-between; gap:16px; }
+    .periodo { gap:12px; }
+    .periodo b { text-align:center; font-size:18px; min-width:200px; letter-spacing:-.02em; }
+    .periodo b::first-letter { text-transform:uppercase; }
+    .volver { font-size:13px; padding-block:7px; }
+    .filtros button { display:flex; align-items:center; justify-content:center; gap:6px; min-height:36px; padding:0 12px; font-weight:550; font-size:13px; border-radius:999px; background:color-mix(in srgb,var(--tono) 12%,transparent); border:1px solid color-mix(in srgb,var(--tono) 65%,transparent); cursor:pointer; }
+    .filtros span { width:8px; height:8px; border-radius:50%; background:var(--tono); }
+    .filtros button[aria-pressed="false"] { text-decoration:line-through; font-weight:400; color:var(--ink-3); border-color:var(--line-2); background:transparent; }
+    .filtros button[aria-pressed="false"] span { background:var(--ink-3); }
+    .alertas { display:grid; gap:var(--gap); grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr)); }
+    .alertas .panel { gap:8px; }
+    .alertas h2 { font-size:15px; }
+    .alertas button { border:0; border-top:1px solid var(--line); text-align:left; background:none; min-height:44px; cursor:pointer; padding:6px 0; font-size:14px; overflow-wrap:anywhere; }
+    .alertas button:hover { color:var(--accent-ink); }
+    .alertas small { display:block; color:var(--ink-3); }
+    @media(width >= 1024px) {
+        .mes, .lista, .semana-pc { grid-template-columns:minmax(0,1fr) clamp(245px,29%,320px); }
+    }
+    .esta { gap:14px; } .esta h2, .resto h2 { margin:0; font-size:16px; }
+    .esta-fila { display:flex; gap:12px; align-items:flex-start; }
+    .esta-fila i, .resto-item i { width:8px; height:8px; border-radius:50%; background:var(--tono); flex:none; margin-top:6px; }
+    .esta-fila span { display:grid; gap:2px; min-width:0; } .esta-fila b { font-size:14px; } .esta-fila small { font-size:12.5px; color:var(--ink-3); overflow-wrap:anywhere; }
+    .resto { gap:12px; }
+    .quince { display:grid; gap:8px; }
+    .q-dia { display:grid; grid-template-columns:52px minmax(0,1fr); gap:10px; align-items:start; text-align:left; padding:8px 4px; border-top:1px solid var(--line); min-height:44px; }
+    .q-fecha { display:grid; justify-items:center; } .q-fecha small { font-size:12px; color:var(--ink-3); } .q-fecha b { font-size:18px; }
+    .q-items { display:grid; gap:3px; min-width:0; }
+    .proximos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    .prox { display:grid; align-content:start; gap:4px; min-width:0; min-height:86px; padding:10px 12px; border-radius:14px;
+        border:1px solid var(--line-2); background:var(--surface-2); color:var(--ink); font:inherit; text-align:left; cursor:pointer; }
+    .prox:hover { border-color:var(--line-3); }
+    .prox[data-hoy="true"] { border-color:color-mix(in srgb,var(--accent) 40%,transparent); }
+    .prox-fecha { display:flex; align-items:baseline; gap:6px; }
+    .prox-fecha small { font-size:12.5px; color:var(--ink-3); } .prox-fecha b { font-size:18px; }
+    .prox[data-hoy="true"] .prox-fecha { color:var(--accent-ink); }
+    .prox.libre .prox-fecha b { color:var(--ink-2); }
+    .prox-nota { font-size:13px; color:var(--ink-3); }
+    .resto-item { display:flex; align-items:flex-start; gap:8px; font-size:13px; line-height:1.3; min-width:0; }
+    .resto-item i { margin-top:5px; }
+    /* hasta dos líneas por actividad; el día completo se ve al tocar la tarjeta */
+    .resto-item .grow { min-width:0; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow-wrap:anywhere; }
+    @media(820px <= width < 1024px) {
+        .mes .lateral { grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); }
+    }
+    @media(width < 820px) {
+        .agenda, .contenido { gap:14px; }
+        .agenda { padding-inline:clamp(0px,calc((100vw - 344px) / 8),5px); }
+        .cabecera { row-gap:12px; }
+        h1 { font-size:30px; }
+        .seg { order:2; }
+        .circular, .nuevo { width:44px; height:44px; padding:0; }
+        .periodo { width:100%; flex-wrap:nowrap; gap:6px; }
+        .periodo b { flex:1; font-size:16px; min-width:0; }
+        .volver { padding-inline:10px; }
+        .controles { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+        .filtros { gap:clamp(3px,2vw,8px); }
+        .filtros button { min-height:44px; padding:0 clamp(6px,2.9vw,12px); }
+    }
+    @media(width < 385px) {
+        .filtros { justify-content:space-between; gap:3px; }
+        .filtros button { padding-inline:clamp(5px,calc((100vw - 280px) / 10),10px); font-size:12px; gap:4px; }
+        .volver { padding-inline:6px; }
     }
 </style>

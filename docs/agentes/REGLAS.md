@@ -26,7 +26,7 @@ App privada de Gabriel y Stephany en Panamá para manejar juntos la casa: finanz
 | Claude Code | Claude Pro de Gabriel | Coordinar, diseñar, revisar e integrar |
 | Codex | ChatGPT Plus de Gabriel | Tareas de código bien delimitadas, con sus pruebas |
 | Ollama `qwen3:4b` | Local | Asistente de la app con datos privados |
-| Groq / OpenRouter / Cerebras | Keys gratuitas en `.secrets` o en la app | En Auto: solo preguntas generales. En Rápido elegido a mano: la pregunta tal como se escribe, sin nombres, números largos, correos, enlaces ni IP. **Nunca datos guardados en la app** ni claves. Si la pregunta necesita precios o datos actuales, Groq la busca en la web (`groq/compound`) con la misma limpieza |
+| Groq / OpenRouter (respaldo) | Keys gratuitas en `.secrets` o en la app | En Auto: solo preguntas generales. En Rápido elegido a mano: la pregunta tal como se escribe, sin nombres, números largos, correos, enlaces ni IP. **Nunca datos guardados en la app** ni claves. Si la pregunta necesita precios o datos actuales, Groq la busca en la web (`groq/compound`) con la misma limpieza |
 
 - Claude lanza a Codex con la CLI que trae la app de Codex: `codex exec -m <modelo> -c 'approval_policy="never"' -s workspace-write -C <repo>`. La ruta sale de `Get-AppxPackage OpenAI.Codex`. El modelo se pasa explícito porque el de la configuración puede estar desactualizado.
 - Las dos suscripciones tienen una ventana de 5 h y un límite semanal. El tab **Equipo AI** muestra cuánto queda. Reparte el trabajo para no agotar una sola cuenta.

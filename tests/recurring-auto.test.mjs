@@ -94,7 +94,7 @@ test('Recupera tres vencimientos atrasados en sus meses respectivos', t => {
     assert.equal(s.recurring()[0].last_paid, day);
 });
 
-test('Respeta pagos manuales, pausas, montos no positivos y personas o categorías archivadas', t => {
+test('Respeta pagos manuales, pausas, montos no positivos y cobra los pagos reasignados', t => {
     const s = setup(t);
     s.saveRecurring({ ...payment, auto: 0 });
     const paused = s.saveRecurring(payment);
@@ -102,14 +102,14 @@ test('Respeta pagos manuales, pausas, montos no positivos y personas o categorí
     for (const amount of [null, 0, -1]) { s.saveRecurring({ ...payment, amount }); }
     const person_id = s.savePerson({ name: 'Perfil de prueba' });
     const category_id = s.saveCategory({ name: 'Categoría de prueba' });
-    s.saveRecurring({ ...payment, person_id });
-    s.saveRecurring({ ...payment, category_id });
+    const reasignados = [s.saveRecurring({ ...payment, person_id }), s.saveRecurring({ ...payment, category_id })];
     s.archivePerson(person_id);
     s.archiveCategory(category_id);
-    const before = s.recurring(true);
-    assert.equal(s.chargeDueAutomatically(day).count, 0);
-    assert.deepEqual(s.recurring(true), before);
-    assert.equal(s.expenses().length, 0);
+    const sinCambios = () => s.recurring(true).filter(r => !reasignados.includes(r.id));
+    const before = sinCambios();
+    assert.deepEqual(s.chargeDueAutomatically(day).items.map(i => i.id), reasignados);
+    assert.deepEqual(sinCambios(), before);
+    assert.equal(s.expenses().length, 2);
     s.resumeRecurring(paused);
     assert.deepEqual(s.chargeDueAutomatically(day).items.map(i => i.id), [paused]);
 });

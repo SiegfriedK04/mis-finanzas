@@ -1,3 +1,4 @@
+import { panamaToday } from './fechas.mjs';
 import sqlite from 'node:sqlite';
 import { randomUUID, randomBytes, scryptSync, createCipheriv, createDecipheriv } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -80,7 +81,7 @@ export function createBackups({ dbFile, dir = backupDir(dbFile), keep = 14, now 
             const match = automatic.exec(file);
             if (!entry.isFile() || !match) continue;
             const at = Date.parse(match[1] + 'T' + match[2] + ':' + match[3] + ':00-05:00');
-            if (!Number.isFinite(at) || panamaTime(at).slice(0, 10) !== match[1]) continue;
+            if (!Number.isFinite(at) || panamaToday(at) !== match[1]) continue;
             files.push({ file, at, bytes: statSync(join(dir, file)).size });
         }
         return files.sort((a, b) => b.at - a.at);
@@ -130,8 +131,8 @@ export function createBackups({ dbFile, dir = backupDir(dbFile), keep = 14, now 
     }
 
     async function save() {
-        const time = panamaTime(now());
-        const file = 'casita-' + time.slice(0, 10) + '-' + time.slice(11, 16).replace(':', '') + '.db';
+        const instante = now(), time = panamaTime(instante);
+        const file = 'casita-' + panamaToday(instante) + '-' + time.slice(11, 16).replace(':', '') + '.db';
         mkdirSync(dir, { recursive: true });
         await snapshot(dbFile, join(dir, file));
         const files = list();

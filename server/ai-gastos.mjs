@@ -1,3 +1,4 @@
+import { round2 } from './dinero.mjs';
 // Gastos dictados al asistente: "Hoy salí y compré una hamburguesa en el trabajo, me costó 6.99$ y un café por 2.50".
 // Ollama (en esta PC) ayuda a separar y describir, pero el código decide lo importante:
 //   · cada monto tiene que aparecer en lo dicho (la IA no inventa cifras);
@@ -6,7 +7,6 @@
 // Si Ollama no responde o devuelve algo que no cuadra, se separa con reglas.
 
 const clean = value => String(value || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-const round = value => Math.round(value * 100) / 100;
 const pad = n => String(n).padStart(2, '0');
 const isoDay = date => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 const parseDay = day => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -130,7 +130,7 @@ export function amountsIn(text) {
         // significar 5.50. No guardar dos cargos ni adivinar los centavos.
         if (bareEnd !== null && /^\s+y\s+$/i.test(value.slice(bareEnd, index))) return [];
         bareEnd = !money.explicit && /\b(?:pague|pagamos|pagar|gaste|gastamos|gastar|costo|cobraron|anotame|salio en)\s+$/.test(before) ? end : null;
-        out.push({ amount: round(money.amount), index, end });
+        out.push({ amount: round2(money.amount), index, end });
     }
     return out;
 }

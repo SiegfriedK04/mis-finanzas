@@ -23,7 +23,8 @@ export function createMediaGate({ media, guard, store, now = Date.now, spaceOk =
         store.setSetting(key, { ...records, [t.hash]: next });
         records[t.hash] = next;
         if (['importado', 'rechazado'].includes(state) && old?.state !== state && !extra.deleting) {
-            try { onEvent({ state, title: t.name, reason, category: t.category }); } catch { /* un aviso fallido no frena la puerta */ }
+            Promise.resolve().then(() => onEvent({ state, title: t.name, reason, category: t.category }))
+                .catch(() => console.error('No se pudo avisar del cambio de estado de la descarga.'));
         }
     }
 
@@ -165,7 +166,7 @@ export function createMediaGate({ media, guard, store, now = Date.now, spaceOk =
     }
 
     function audit() {
-        auditing ??= guard.auditLibrary().then(() => { libraryWarning = ''; }).catch(() => {
+        auditing ??= Promise.resolve().then(() => guard.auditLibrary()).then(() => { libraryWarning = ''; }).catch(() => {
             libraryWarning = 'No se pudo revisar toda la biblioteca.';
         }).finally(() => { auditing = null; });
         return auditing;
@@ -173,9 +174,10 @@ export function createMediaGate({ media, guard, store, now = Date.now, spaceOk =
 
     function start() {
         if (!guard || timer) return;
-        timer = setInterval(() => { if (!running) void tick(); }, 5000).unref();
+        const revisar = () => tick().catch(() => console.error('No se pudo actualizar el estado de las descargas.'));
+        timer = setInterval(() => { if (!running) revisar(); }, 5000).unref();
         libraryTimer = setInterval(audit, 3600000).unref();
-        void tick();
+        revisar();
         void audit();
     }
     function stop() {

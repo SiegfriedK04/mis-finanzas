@@ -17,7 +17,7 @@
     async function load(refresh = false) {
         busy = true; error = '';
         try {
-            const result = await api(`/api/ai/team${refresh ? '?refresh=1' : ''}`);
+            const result = await (refresh ? post('/api/ai/team', {}) : api('/api/ai/team'));
             team = result; resets = result.resets || [];
             if (refresh) toast('Uso actualizado');
         } catch (e) { error = e.message; }

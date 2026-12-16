@@ -49,8 +49,44 @@ En tu próxima compra deberías ver un aviso como «Guardado: Super 99 · $12.40
 2. Añade **Dictar texto** en español.
 3. Añade **Obtener contenido de URL** con `https://gabriel.taila86654.ts.net/api/ingest/dictado`. Elige **POST**, agrega el mismo encabezado del paso 1 y selecciona **JSON**.
 4. Crea un solo campo de tipo **Texto** llamado `text`. Como valor, selecciona la variable **Texto dictado** que produjo la primera acción.
-5. Añade **Obtener valor del diccionario** con la respuesta de la URL y la clave `answer`. Luego añade **Decir** con ese valor. Guarda el atajo.
+5. Añade **Obtener valor del diccionario** con la respuesta de la URL y la clave `message`. Luego añade **Decir** con ese valor. Guarda el atajo.
 6. Di «Oye Siri, Anota un gasto». Cuando empiece el dictado, di algo como «Pagué 5 dólares por un café». Escucha la respuesta y comprueba el gasto en Casita Hub.
+
+## 3b. «Hablar con Casita» desde fuera de la app
+
+Es lo más parecido a un widget: le hablas a Casita sin abrir la app y Siri te lee una respuesta corta. Sirve para cualquier pregunta u orden: «¿cómo está el clima?», «pon Golden en la Echo», «apaga la tele» o «gasté 12 dólares en el súper». Solo los gastos se guardan directo.
+
+1. Duplica el atajo «Anota un gasto» (mantén el dedo sobre él y toca **Duplicar**) y ponle el nombre **Casita**.
+2. Revisa que la clave de **Obtener valor del diccionario** sea `message`: es la versión corta, pensada para oírla. La respuesta completa viene en `answer` y queda guardada en el historial de Casita.
+3. Elige cómo abrirlo:
+   - **Siri:** «Oye Siri, Casita».
+   - **Pantalla de inicio:** mantén el dedo en un espacio vacío, toca **Editar → Agregar widget → Atajos** y elige «Casita».
+   - **Pantalla bloqueada:** mantén el dedo sobre ella, toca **Personalizar → Pantalla bloqueada → Agregar widgets → Atajos** y elige «Casita».
+   - **Botón de acción** (iPhone 15 Pro o posterior): **Ajustes → Botón de acción → Atajo** y elige «Casita».
+
+El audio lo transcribe el iPhone y solo el texto viaja a tu PC por Tailscale. Casita tampoco escucha cuando la app está en segundo plano: si la minimizas mientras grabas, la grabación se descarta.
+
+## 4. Crea el atajo de Siri «Agrega a Compras»
+
+1. En **Atajos → Atajos**, toca **+** y ponle el nombre **Agrega a Compras**.
+2. Añade **Dictar texto** en español.
+3. Añade **Obtener contenido de URL** con `https://gabriel.taila86654.ts.net/api/ingest/compras`. Elige **POST**, agrega el mismo encabezado del paso 1 y selecciona **JSON**.
+4. Crea el campo de tipo **Texto** `text` con la variable **Texto dictado**. Opcional: un campo `list` con el nombre exacto de una lista (por ejemplo «PriceSmart»). Sin `list`, va a la lista con más pendientes.
+5. Añade **Obtener valor del diccionario** con la clave `message` y después **Decir** con ese valor.
+6. Di «Oye Siri, Agrega a Compras» y luego algo como «leche, huevos y 2 panes». Casita responde «Listo: agregué leche, huevos y panes a «Súper»» (los panes quedan con cantidad 2). No repite lo que ya está pendiente en la lista.
+
+## 5. Opcional: automatización «Llegué a casa»
+
+**No hace falta**: Casita ya reconoce tu teléfono cuando se conecta al Wi‑Fi de la casa si lo eliges en **Ajustes › Avisos › Al llegar a casa**. Este Atajo solo sirve si quieres el aviso al instante aunque la red no oiga al teléfono.
+
+Sirve para los recordatorios del chat del tipo «recuérdame conectar la otra Alexa cuando lleguemos a casa»: cuando el iPhone se conecta al Wi‑Fi de la casa, Casita te envía esos recordatorios como aviso.
+
+1. En **Atajos → Automatización**, toca **+** y elige **Wi‑Fi**. Selecciona la red de la casa y marca **Se conecta**.
+2. Marca **Ejecutar inmediatamente**, toca **Siguiente** y elige una automatización en blanco.
+3. Añade **Obtener contenido de URL** con `https://gabriel.taila86654.ts.net/api/ingest/llegada`. Elige **POST**, agrega el encabezado del paso 1 y selecciona **JSON** (puede ir sin campos).
+4. Listo. Para probarlo, toca la automatización: Casita responde «Bienvenido a casa» y, si había recordatorios de llegada, los envía.
+
+Cada persona la crea en su propio iPhone, con su llave: así cada quien recibe solo sus recordatorios. Los avisos llegan si activaste los avisos en **Ajustes › Avisos y resumen**.
 
 ## Si falta un pago
 

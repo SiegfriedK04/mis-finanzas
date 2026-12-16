@@ -1,37 +1,103 @@
-// Codex (la CLI de OpenAI, con tu cuenta de ChatGPT: `npm i -g @openai/codex` y `codex login` una vez) lee los recibos
+// Codex (la CLI de la app de escritorio o una instalación local) lee los recibos
 // que las reglas no reconocen, y las fotos de recibos de papel.
 // Un recibo es texto de un extraño (cualquiera te puede mandar un correo), así que Codex corre SIN herramientas: sin
 // shell, sandbox de solo lectura, en una carpeta vacía, sin tu configuración de Codex ni sesiones guardadas. Solo puede
 // contestar el JSON que pide el esquema.
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, isAbsolute, join } from 'node:path';
+import { access, constants, readdir, stat } from 'node:fs/promises';
 
-const NPM = process.env.APPDATA ? join(process.env.APPDATA, 'npm') : join(homedir(), '.npm-global');
-const CODEX_JS = join(NPM, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
-// the package's own launcher when npm put it in %APPDATA%\npm; else "codex" on PATH (a shell only to find codex.cmd:
-// the arguments are fixed and the receipt goes in on stdin)
-const launcher = () => existsSync(CODEX_JS) ? { cmd: process.execPath, pre: [CODEX_JS], shell: false } : { cmd: 'codex', pre: [], shell: process.platform === 'win32' };
+const missingCodex = 'No se encontró Codex. Abre la app de Codex una vez o instálala desde la Microsoft Store';
+let packageCache;
+function packageLocation() {
+    if (packageCache?.until > Date.now()) return packageCache.result;
+    const result = new Promise(resolve => {
+        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+            "$p = (Get-AppxPackage -Name OpenAI.Codex -ErrorAction SilentlyContinue).InstallLocation; " +
+            "if ($p) { $p } else { Get-Process Codex -ErrorAction SilentlyContinue | ForEach-Object { $_.Path } }"],
+        { windowsHide: true, timeout: 3000, env: sessionEnv(process.env) },
+        (error, stdout) => {
+            // Sin acceso al catálogo ni permiso para enumerar WindowsApps, admite solo el paquete oficial en ejecución.
+            const path = stdout.trim().replaceAll('\\', '/').split(/\r?\n/)
+                .find(p => /^C:\/Program Files\/WindowsApps\/OpenAI\.Codex_[\d.]+_(x64|arm64)__2p2nqsd0c76g0(\/app\/resources\/codex\.exe)?$/i.test(p));
+            resolve(path?.split('/app/')[0] || '');
+        });
+    });
+    packageCache = { until: Date.now() + 180000, result };
+    return result;
+}
 
-function run(args, { input = null, cwd, timeoutMs = 180e3 } = {}) {
-    const l = launcher();
+async function storeCli(env, { locate = packageLocation, list = readdir, exists = existsSync } = {}) {
+    if (env.LOCALAPPDATA && isAbsolute(env.LOCALAPPDATA)) {
+        const alias = join(env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'codex.exe');
+        if (exists(alias)) return [alias];
+    }
+    const binary = root => join(root, 'app', 'resources', 'codex.exe');
+    const location = await locate().catch(() => '');
+    if (isAbsolute(location) && exists(binary(location))) return [binary(location)];
+    const root = 'C:/Program Files/WindowsApps';
+    const folders = await list(root).catch(() => []);
+    for (const name of folders.filter(n => /^OpenAI\.Codex_\d+(?:\.\d+){3}_(?:x64|arm64)__2p2nqsd0c76g0$/i.test(n))
+        .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))) {
+        const file = binary(join(root, name));
+        if (exists(file)) return [file];
+    }
+    return null;
+}
+
+export async function resolveCli(id, env, { nativeOnly = false, store } = {}) {
+    const home = env.USERPROFILE || env.HOME;
+    const folders = [home && join(home, '.local', 'bin'), env.APPDATA && join(env.APPDATA, 'npm'),
+        ...(env.PATH || env.Path || '').split(delimiter)];
+    const packageName = id === 'claude' ? ['@anthropic-ai', 'claude-code', 'cli.js'] : ['@openai', 'codex', 'bin', 'codex.js'];
+    for (const folder of new Set(folders.filter(value => value && isAbsolute(value)))) {
+        const native = join(folder, process.platform === 'win32' ? id + '.exe' : id);
+        const script = join(folder, 'node_modules', ...packageName);
+        for (const file of (nativeOnly ? [native] : [native, script])) {
+            try {
+                await access(file, file === native ? constants.X_OK : constants.R_OK);
+                if ((await stat(file)).isFile()) return file === native ? [native] : [process.execPath, script];
+            } catch {}
+        }
+    }
+    if (id === 'codex' && (store || (process.platform === 'win32' && env.LOCALAPPDATA))) return storeCli(env, store);
+    return null;
+}
+
+export function sessionEnv(env) {
+    const allowed = /^(path|pathext|home|userprofile|appdata|localappdata|systemroot|windir|temp|tmp|lang|codex_home|claude_config_dir|xdg_config_home)$/i;
+    return { ...Object.fromEntries(Object.keys(env).filter(key => allowed.test(key)).map(key => [key, env[key]])), NO_COLOR: '1' };
+}
+
+async function launcher(env) {
+    const npm = env.APPDATA ? join(env.APPDATA, 'npm') : join(homedir(), '.npm-global');
+    const script = join(npm, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+    if (isAbsolute(script) && existsSync(script)) return [process.execPath, script];
+    const command = await resolveCli('codex', env, { nativeOnly: true });
+    if (!command) throw new Error(missingCodex);
+    return command;
+}
+
+async function run(args, { input = null, cwd, timeoutMs = 180e3, spawnImpl = spawn, env = process.env } = {}) {
+    const [cmd, ...prefix] = await launcher(env);
     return new Promise((resolve, reject) => {
-        const p = spawn(l.cmd, [...l.pre, ...args], { cwd, shell: l.shell, windowsHide: true, env: { ...process.env, NO_COLOR: '1', OPENAI_API_KEY: '' } });
+        const p = spawnImpl(cmd, [...prefix, ...args], { cwd, shell: false, windowsHide: true, env: sessionEnv(env) });
         let out = '', err = '';
         const timer = setTimeout(() => { p.kill(); reject(new Error('Codex tardó demasiado')); }, timeoutMs);
         p.stdout.on('data', d => { out += d; });
         p.stderr.on('data', d => { err += d; });
-        p.on('error', e => { clearTimeout(timer); reject(new Error(`No se pudo abrir Codex: ${e.message}. Instálalo con: npm i -g @openai/codex`)); });
+        p.on('error', e => { clearTimeout(timer); reject(new Error(e.code === 'ENOENT' ? missingCodex : 'No se pudo abrir Codex')); });
         p.on('close', code => { clearTimeout(timer); resolve({ code, out, err }); });
         p.stdin.end(input ?? '');
     });
 }
 
 // is it installed and signed in? (Ajustes)
-export async function codexStatus() {
+export async function codexStatus({ spawnImpl, env } = {}) {
     try {
-        const r = await run(['login', 'status'], { cwd: tmpdir(), timeoutMs: 30e3 });
+        const r = await run(['login', 'status'], { spawnImpl, env, cwd: tmpdir(), timeoutMs: 30e3 });
         const text = `${r.out}\n${r.err}`;
         if (/not logged in|no credentials/i.test(text) || r.code) { return { installed: true, signedIn: false, detail: 'Falta iniciar sesión: abre una terminal y escribe codex login' }; }
         return { installed: true, signedIn: true, detail: text.trim().split('\n')[0] || 'Listo' };

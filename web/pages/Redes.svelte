@@ -1,5 +1,8 @@
 <script>
+    let { secciones } = $props();
     import Proteccion from './Proteccion.svelte';
+    import EstadoRed from '../components/red/EstadoRed.svelte';
+    import EquiposRed from '../components/red/EquiposRed.svelte';
     let localOpen=$state(false);
     import {session,api,post,toast} from '../lib/api.svelte.js';
     import Head from '../components/Head.svelte';
@@ -22,9 +25,17 @@
     async function connect(e){e.preventDefault();busy=true;try{await post('/api/network/connect',{user:user.trim(),password});password='';reconnect=false;data=await api('/api/network');toast('AdGuard Home conectado')}catch(e){toast(e.message,true)}finally{busy=false}}
     async function protection(enabled,minutes=5){busy=true;try{data=await post('/api/network/protection',{enabled,minutes});toast(enabled?'Protección activada':'Protección pausada temporalmente')}catch(e){toast(e.message,true)}finally{busy=false}}
 </script>
-<Head title="Red y privacidad" eyebrow="TU HOGAR · CONECTIVIDAD"></Head>
+<Head title="Red y privacidad" eyebrow="TU HOGAR · CONECTIVIDAD">{@render secciones()}</Head>
+<!-- Primero la red (estado y equipos); después la privacidad: AdGuard DNS y AdGuard Home local. -->
+{#if session.admin}
+<EstadoRed />
+<EquiposRed />
+<h2 class="bloque">Privacidad y bloqueo</h2>
+{/if}
 <Proteccion/>
 {#if session.admin}
+<details class="adguard">
+<summary>DNS y bloqueo · AdGuard</summary>
 <section class="panel">
     <h2><Router size={19}/> Red local · Tigo ARRIS</h2>
     <p class="muted small">La casa usa AdGuard DNS privado. El historial de AdGuard Home solo incluye consultas enviadas a la PC. Sus controles locales no cambian el filtrado del router.</p>
@@ -87,8 +98,11 @@
     <section class="panel"><h2>Listas de filtrado</h2>{#each data.filters as item}<div class="entry"><span>{item.name}<small class="muted">{fmt(item.rules)} reglas</small></span><span class="status-pill" class:green={item.enabled}>{item.enabled?'Activa':'Inactiva'}</span></div>{:else}<p class="muted">No se informaron listas.</p>{/each}<button class="btn ghost" onclick={()=>reconnect=true}>Cambiar credenciales</button></section></div>
 {/if}
 {/if}
+</details>
 {/if}
 <style>
+.bloque{font-size:1.05rem;margin:22px 0 10px;color:var(--ink-2)}
+.adguard{margin-bottom:14px}.adguard>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;padding:0 14px;border-radius:14px;border:1px solid var(--line-2);background:var(--surface);font-weight:600;margin-bottom:12px}
 .device{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 0;border-bottom:1px solid var(--line)}
 .identity{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
 .identity small,.device form small{display:block;color:var(--ink-3);margin-top:4px;font-size:12px}

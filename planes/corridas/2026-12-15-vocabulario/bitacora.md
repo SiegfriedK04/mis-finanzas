@@ -1,0 +1,35 @@
+---
+titulo: Bitácora · corrida 2026-12-15 vocabulario
+estado: en-curso
+actualizado: 2026-12-15
+responsable: Claude
+---
+
+# Bitácora
+
+- 2026-12-15 · Claude · Plan aprobado por Gabriel: alternar Haiku y Luna en las preguntas abiertas y retirar Ollama cuanto antes. Se lanza la tanda 1.
+- 2026-12-15 · Claude · web tanda 1 · C1–C5 e interruptor de Ollama (Estado › Servidor, oculto si la ruta da 404). build y npm test (645/645) bien. Sin probar en iPhone ni con el servidor real.
+- 2026-12-15 · Codex · tanda 1 · Ollama apagado por defecto, interruptor de administración y reglas separadas. Respaldo alternado Haiku/Luna, GPU por PID, modo juego, música verificada, señal de TV, filtro de acciones y finanzas locales. Pasaron 649 pruebas, evaluador 104/104 cotidianas y 10/10 abiertas, wiki sin errores ni avisos. Solo simulaciones. Pendientes de integración el reinicio y la semana de observación. El ajuste de modelo obsoleto se elimina cuando Ollama activo confirma el catálogo.
+- 2026-12-15 · Claude · Revisión de la tanda 1: 649/649, evaluador 104/104 + 10/10, build OK. Comprobado que el respaldo usa `--model claude-haiku-5-5` y `-m gpt-6-luna`, y que el PUT del interruptor exige administrador.
+
+- 2026-12-15 · Codex · tanda 2 · Línea base previa al cambio del motor, con 6324 variantes sintéticas de 11 intenciones. Aciertos 424/6324 (6,70 %), 4051 al respaldo y 0 acciones inventadas. Música 34/2352, equipos 183/2088, compras 25/504, recordatorios 37/360, abrir 49/312, controles 18/576, clima 6/24, red 0/36, agenda, gastos por categoría y pagos 24/24 cada una. Se cuentan como fallos las aclaraciones y las órdenes simuladas que no se ejecutan.
+- 2026-12-15 · Claude · web tanda 2 · C6–C11 y prioridad baja en web/. build bien y npm test 649/649. Sin probar en iPhone real ni con el servidor reiniciado.
+
+- 2026-12-15 · Codex · tanda 2 · Normalización, entidades fonéticas, caché de hasta 500 pistas por perfil a partir de reproducciones y listas consultadas, y prompt local de Whisper. Corpus 424/6324 (6,70 %) → 6288/6324 (99,43 %), respaldo 4051 → 36 y acciones inventadas 0 → 0. Pasaron 654/654 pruebas, incluida la muestra fija de mil frases, evaluador 104/104 y 10/10, wiki sin errores ni avisos. Solo simulaciones, sin reinicio. Pendiente probar el dictado real al integrar.
+  - Después, música 2352/2352, equipos 2088/2088, compras 504/504, recordatorios 360/360, abrir 312/312, controles 540/576, clima 24/24, red 36/36, agenda, gastos por categoría y pagos 24/24 cada una. Los 36 fallos son variantes ambiguas de «pasa», «otra» y «regresa» sin contexto musical. Corregidas las regresiones de TV, ventilador, siguiente canción y selección de pista.
+- 2026-12-15 · Claude · Revisión de la tanda 2: 654/654, cotidianas 104/104, corpus 99,43 % (6.288/6.324) y 0 acciones inventadas, build OK. Quedan 36 frases ambiguas («pasa», «otra», «regresa») sin contexto de música; Casita pregunta en vez de adivinar. Siguen las tandas 3 (A3 clasificador y A4 aprobación) y 4 (B6–B10, C12).
+- 2026-12-15 13:10 · Claude · Falla tras el reinicio: el primer dictado tardó 15 s (whisper-server, primera inferencia de 13,7 s en frío) y salió «PC ocupada». La web sube su límite de transcripción a 50 s. Se lanza Codex · voz en frío.
+- 2026-12-15 13:20 · Claude · Codex · voz en frío se detuvo por falta de memoria durante su verificación final. Claude revisó el código (inferencia de silencio, `caliente()`, 45 s, CLI solo con ≥ 8 s, calentado a los 20 s del arranque y `Voz · calentar`) y cerró la corrida: 657/657 y build OK.
+- 2026-12-15 · Claude · A pedido de Gabriel: se cerraron Casita, la app de Codex y el overlay de Spotify (de 4,0 a 5,3 GB libres). Se lanza el botón «Optimizar memoria».
+- 2026-12-15 · Claude · web optimizar: panel «Optimizar memoria» en Estado › Servidor (barra de libre, Casita usa, casillas, voz, otros, confirmación y aviso). Build OK, 657/657. Falta probarlo contra las rutas reales de Codex.
+- 2026-12-15 · Claude · Revisión de Optimizar: 660/660, build OK, lint limpio. Unidades en MB, que la web maneja. La lista permitida está fija en `server/optimizar.mjs` y `codex-app` se bloquea mientras corre un `codex exec`.
+- 2026-12-15 13:35 · Claude · Revisión de las 13:29: la voz en frío quedó bien (`Voz · calentar · 1575 ms`). Fallan la música por artista, elegir por voz, la charla, «llama a X», los viajes y los errores de red de Spotify. Se lanza Codex.
+- 2026-12-15 · Claude · Revisión de la corrida 13:29: 664/664, cotidianas 119/119, corpus 99,43 %, build OK. Probé con datos de prueba las frases reales: el motor responde todas sin modelo (artista, elegir, charla, «llama a», Bogotá).
+- 2026-12-15 · Claude · Gabriel pide la tanda 3 (clasificador local A3 y aprobación A4). Se lanzan Codex y el agente web.
+- 2026-12-15 · Claude · web tanda 3: «Frases por aprobar» en Ajustes de Casita (Aprendizaje) y «Cobertura del vocabulario» en Estado › Servidor, ambos solo admin y ocultos si la ruta da 404/403. Build OK, 664/664. Falta probar contra las rutas reales de Codex.
+- 2026-12-15 14:10 · Claude · Codex · tanda 3 se quedó sin uso (límite de 5 h) en la verificación final, con el código completo. Claude agregó `npm run frases` (determinista: 17 480 frases en 46 intenciones), revisó la privacidad de las paráfrasis (solo nombres de perfil, ningún equipo ni canción del historial) y cerró la corrida. Medido: 669/669; cotidianas 119/119; corpus de reglas 100 %; corpus generado sin respaldo 99,94 % (4 437 por el clasificador); reserva del 20 %: 95,22 % de acierto con confianza alta o media; 0 acciones inventadas; build OK.
+- 2026-12-15 · Claude · Gabriel pide la tanda 4. Codex no tiene uso hasta las 15:23, así que la hace un agente de Claude.
+- 2026-12-15 · Claude · tanda 4 (B6–B10, C12): ThinQ con perfiles en caché 6 h, pausa de 10 min para el 1222, foto de 60 s y tope de 8 s por orden; Siri a 10 s con aviso al teléfono y dictado vacío; investigaciones a 5 min y cierre al arrancar; TV sin sondeo continuo y Spotify con caché de 5 s; `unhandledRejection` con clase y mensaje, GPU única y cola de PowerShell por monitor; voz 20/min dictar y 60/min leer. 677/677, cotidianas 119/119, wiki:lint 0. No toqué `web/` (sin build). Falta probar en casa con la TV, ThinQ y Siri reales tras reiniciar.
+- 15:45 · Revisión 15:34: viaje condicional, respuestas en plan, ruido de Whisper y galimatías caen al respaldo. Se lanza Codex.
+- 2026-12-15 · Codex · revisión 15:34 · Viajes condicionales, fechas parciales por perfil, aclaración local de ruido y frases cortas desconocidas, registro de ruta por turno sin pregunta. Pasaron 682/682 pruebas, 195/195 cotidianas, 91/91 de revisión y 6415/6415 del corpus de escenarios. Corpus generado 17446/17456 (99,94 %), cero acciones inventadas. Quedaron 10 sin respuesta local (5 de ahorro por categoría, 2 de planes, 2 de red y 1 de presupuesto). Sin cambios web. Falta reinicio coordinado porque el único proceso en 4300 es de otra sesión.
+- 15:58 · Claude: las preguntas abiertas claras («recomiéndame una película», «explícame…») salen del plan en curso sin cerrarlo; «Recomiéndame» solo sigue siendo respuesta del plan. 682/682, cotidianas 195/195.

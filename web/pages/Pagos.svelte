@@ -4,6 +4,8 @@
     import { api, post, patch, ui, toast, changed } from '../lib/api.svelte.js';
     import { money, today, day, daysUntil, CADENCE } from '../lib/fmt.js';
     import { detailed } from '../lib/profile.svelte.js';
+    import Modal from '../components/Modal.svelte';
+    import PagarPago from '../components/PagarPago.svelte';
     let {startKind=$bindable('')}=$props();
 
     let rows = $state(null), cats = $state([]), people = $state([]), form = $state(null), paying = $state(null), submitting = $state(false);
@@ -23,14 +25,6 @@
         if (submitting) return;
         submitting = true;
         try { await post('/api/recurring', { ...form, amount: form.amount === '' ? null : Number(form.amount), category_id: form.category_id || null }); toast('Guardado'); form = null; changed(); }
-        catch (err) { toast(err.message, true); }
-        finally { submitting = false; }
-    }
-    async function pay(e) {
-        e.preventDefault();
-        if (submitting) return;
-        submitting = true;
-        try { await post(`/api/recurring/${paying.id}/pay`, { amount: Number(paying.amount), date: paying.date, due:paying.next_due }); toast(`${paying.name}: pagado`); paying = null; changed(); }
         catch (err) { toast(err.message, true); }
         finally { submitting = false; }
     }
@@ -65,7 +59,7 @@
                     <span class="chip {d < 0 ? 'crit' : d <= 3 ? 'warn' : ''}">{d < 0 ? `vencido hace ${-d} d` : d === 0 ? 'hoy' : `en ${d} d`}</span>
                     <b class="num amt">{money(r.amount)}</b>
                     <div class="actions">
-                        <button class="btn sm primary" disabled={!!paying} onclick={() => { paying = { ...r, amount: r.amount ?? '', date: today() }; }}>Pagado</button>
+                        <button class="btn sm primary" disabled={!!paying} onclick={() => { paying = r; }}>Pagado</button>
                         <button class="btn sm ghost" onclick={() => { form = { ...r, auto: !!r.auto, amount: r.amount ?? '', category_id: r.category_id || '', match: r.match || '', note: r.note || '' }; }}>Editar</button>
                         <button class="btn sm ghost" onclick={() => active(r, false)}>Pausar</button>
                     </div>
@@ -82,9 +76,8 @@
 {/if}
 
 {#if form}
-    <dialog open>
+    <Modal title={form.id ? 'Editar' : form.kind === 'subscription' ? 'Nueva suscripción' : 'Nueva factura'} onclose={() => { form = null; }} busy={submitting}>
         <form onsubmit={save} class="f">
-            <h2>{form.id ? 'Editar' : form.kind === 'subscription' ? 'Nueva suscripción' : 'Nueva factura'}</h2>
             <label class="field">Nombre<input bind:value={form.name} placeholder={form.kind === 'subscription' ? 'Netflix' : 'Luz (Naturgy)'} required maxlength="80" /></label>
             <div class="fields">
                 <label class="field">Monto normal ($)<input type="number" step="0.01" bind:value={form.amount} placeholder="Si varía, el aproximado" /></label>
@@ -104,22 +97,12 @@
             <label class="field">Categoría<select bind:value={form.category_id}><option value="">{form.kind === 'subscription' ? 'Suscripciones' : 'Servicios de la casa'}</option>{#each cats as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</select></label>
             <label class="field">Texto en el correo (opcional)<input bind:value={form.match} placeholder="naturgy" maxlength="80" />
                 <small class="muted">Cuando confirmes un recibo de Gmail que diga esto, el pago se marca solo.</small></label>
-            <div class="row"><span class="grow"></span><button type="button" class="btn ghost" disabled={submitting} onclick={() => { form = null; }}>Cancelar</button><button class="btn primary" disabled={submitting}>{submitting ? 'Guardando…' : 'Guardar'}</button></div>
+            <div class="pie"><span class="grow"></span><button type="button" class="btn ghost" disabled={submitting} onclick={() => { form = null; }}>Cancelar</button><button class="btn primary" disabled={submitting}>{submitting ? 'Guardando…' : 'Guardar'}</button></div>
         </form>
-    </dialog>
+    </Modal>
 {/if}
 {#if paying}
-    <dialog open>
-        <form onsubmit={pay} class="f">
-            <h2>{paying.name}: pagado</h2>
-            <div class="fields">
-                <label class="field">Cuánto pagaste ($)<input type="number" step="0.01" bind:value={paying.amount} required /></label>
-                <label class="field">Fecha<input type="date" bind:value={paying.date} max={today()} required /></label>
-            </div>
-            <p class="muted small">Se guarda como gasto y el próximo pago pasa a {CADENCE[paying.cadence].toLowerCase()} después.</p>
-            <div class="row"><span class="grow"></span><button type="button" class="btn ghost" disabled={submitting} onclick={() => { paying = null; }}>Cancelar</button><button class="btn primary" disabled={submitting}>{submitting ? 'Guardando…' : 'Guardar'}</button></div>
-        </form>
-    </dialog>
+    <PagarPago pago={paying} onclose={() => { paying = null; }} ondone={() => { paying = null; }} />
 {/if}
 
 <style>
@@ -134,7 +117,6 @@
     .txt small { line-height:1.45; overflow-wrap:anywhere; }
     .amt { min-width: 90px; text-align: right; }
     .actions { display:flex; align-items:center; gap:7px; }
-    dialog[open] { position: fixed; inset: 0; margin: auto; z-index: 40; max-height: calc(100dvh - 24px); overflow: auto; box-shadow: 0 0 0 100vmax rgba(0,0,0,.5); }
     .f { display: flex; flex-direction: column; gap: 12px; }
     .auto-option { display: flex; align-items: center; gap: 12px; cursor: pointer; }
     .auto-option small { display: block; margin-top: 2px; }

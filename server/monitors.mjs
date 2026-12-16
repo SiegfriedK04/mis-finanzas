@@ -1,7 +1,9 @@
+import { round2 } from './dinero.mjs';
 // Vigilancia cada 5 minutos: espacio en disco, servicios caídos, pagos, recordatorios, agenda, respaldos y cuota de Codex.
 // No decide nada por su cuenta: solo mide y avisa a quien activó ese tema. Reiniciar servicios lo hace Windows
 // (npm run entretenimiento:recuperacion), porque Casita corre sin permisos de administrador.
 import { statfsSync } from 'node:fs';
+import { totalmem, freemem } from 'node:os';
 import { panamaDay } from './briefing.mjs';
 
 const GB = 1024 ** 3;
@@ -9,12 +11,25 @@ export const DISK_WARN = 30 * GB, DISK_STOP = 15 * GB;
 const NAMES = { qbittorrent: 'qBittorrent', sonarr: 'Sonarr', radarr: 'Radarr', prowlarr: 'Prowlarr', bazarr: 'Bazarr', jellyfin: 'Jellyfin' };
 const addDays = (day, n) => new Date(Date.parse(day + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 const panamaHM = at => new Date(at - 5 * 3600000).toISOString().slice(11, 16);
-const usd = n => '$' + (Math.round(Number(n) * 100) / 100).toFixed(2);
+const usd = n => '$' + (round2(Number(n))).toFixed(2);
 
 export function createMonitors({ store, notifier, reminders, media = null, backups = null, aiTeam = null, drive = 'C:\\',
-    now = Date.now, statfs = statfsSync, log = console }) {
+    now = Date.now, statfs = statfsSync, memory = () => ({ total: totalmem(), free: freemem() }), log = console }) {
     const state = { disk: null, services: {}, checkedAt: null };
     const fails = {};
+    let ramAlta = 0;
+
+    // El 14-dic Casita se apagó porque la laptop se quedó sin memoria. Con dos revisiones seguidas (10 min)
+    // por encima del 90 % se avisa, como mucho una vez cada 6 horas.
+    async function checkMemory() {
+        const { total, free } = memory();
+        if (!(total > 0)) return;
+        const usado = Math.round(100 * (total - free) / total);
+        ramAlta = usado >= 90 ? ramAlta + 1 : 0;
+        if (ramAlta !== 2) return;
+        await notifier.notify('servicios', { title: 'La laptop se está quedando sin memoria', urgent: true, tag: 'ram-alta', dedupeMs: 6 * 3600000, url: '/#servidor',
+            body: `Está usando el ${usado} % de la RAM. Cierra lo que no uses (Codex, juegos, pestañas): si se llena, Casita puede apagarse unos minutos.` });
+    }
 
     function disk() {
         try {
@@ -110,7 +125,7 @@ export function createMonitors({ store, notifier, reminders, media = null, backu
     let timer, running;
     async function tick() {
         const at = now(), today = panamaDay(at), hm = panamaHM(at);
-        for (const step of [checkDisk, checkServices, () => checkPayments(today, hm), () => checkReminders(today, hm), () => checkAgenda(today, hm), checkBackups, checkCodex]) {
+        for (const step of [checkDisk, checkMemory, checkServices, () => checkPayments(today, hm), () => checkReminders(today, hm), () => checkAgenda(today, hm), checkBackups, checkCodex]) {
             try { await step(); } catch { log.error('Falló una revisión automática.'); }
         }
         state.checkedAt = at;

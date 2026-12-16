@@ -2,13 +2,13 @@ import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as esperar } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
-import { SECTIONS } from '../web/lib/secciones.js';
+import { SECTIONS, WIDTHS } from '../web/lib/secciones.js';
 import { api, modeloDePrueba, poblar } from './capturas-datos.mjs';
 
 // Datos planos para probar las reglas sin navegador.
@@ -121,10 +121,17 @@ async function arrancar(dir, modelo) {
 }
 
 function* pantallas() {
+    yield { ruta: 'dispositivos?equipo=tv.lg', nombre: 'dispositivos' };
+    yield { ruta: 'dispositivos?equipo=aire', nombre: 'aire' };
+    yield { ruta: 'ajustes?grupo=equipos', nombre: 'ajustes-equipos' };
+    yield { ruta: 'ajustes?grupo=ia', nombre: 'ajustes-ia' };
+    yield { ruta: 'ajustes?grupo=inicio', nombre: 'ajustes-inicio' };
+    yield { ruta: 'ajustes?grupo=avisos', nombre: 'ajustes-avisos' };
     yield { ruta: 'entretenimiento?vista=ahora', nombre: 'cancion-con-letra', cancion: true, letra: true };
     yield { ruta: 'resumen', nombre: 'cancion-letra-larga', cancion: true, letra: 'larga' };
     yield { ruta: 'resumen', nombre: 'cancion-aparatos', cancion: true, aparatos: true };
     yield { ruta: 'resumen', nombre: 'cancion-sin-letra', cancion: true };
+    yield { ruta: 'entretenimiento?vista=ahora', nombre: 'musica-ultima', ultima: true };
     for (const pagina of SECTIONS.flatMap(s => s.pages)) {
         const vistas = pagina === 'gastos' ? ['resumen', 'movimientos', 'fijos', 'revisar'] :
             pagina === 'entretenimiento' ? ['ahora', 'series', 'peliculas', 'estrenos', 'pedidos', 'descargas'] : [''];
@@ -132,7 +139,7 @@ function* pantallas() {
         for (const vista of vistas) for (const modo of modos) {
             const ruta = pagina + (vista ? '?vista=' + vista : '');
             const nombre = [pagina, vista, modo].filter(Boolean).join('-');
-            yield { ruta, nombre, modo };
+            yield { ruta, nombre: pagina === 'dispositivos' ? 'hogar' : nombre, modo };
             if (pagina === 'gastos' && ['resumen','movimientos'].includes(vista)) {
                 for (const periodo of ['Semana', 'Año']) yield { ruta, nombre: nombre + '-' + periodo.toLowerCase(), modo, periodo };
             }
@@ -143,24 +150,96 @@ function* pantallas() {
     yield { ruta: 'resumen', nombre: 'chat-resumenes', chat: true, resumenes: true };
 }
 
-async function simularSpotify(page, letra) {
+// Solo en el navegador temporal. Ninguna orden se envía a un equipo.
+async function simularCasa(contexto, url) {
+    const tv = (id, name, online, model) => ({
+        id, name, model, online, type: 'DEVICE_TV', source: 'local', remote: true,
+        wake_available: true, auto_launch: online, state: online ? 'En línea' : 'Apagada',
+        readings: [], actions: []
+    });
+    const aire = (id, name, on) => ({
+        id, name, type: 'DEVICE_AIR_CONDITIONER', type_name: 'Aire acondicionado',
+        online: true, state: on ? 'Encendido' : 'Apagado',
+        readings: on ? Object.entries({ Temperatura: 25, 'Temperatura objetivo': 23, Humedad: '62 %',
+            Modo: 'Enfriar', Ventilador: 'Baja', Oscilación: 'Vertical', 'Filtro restante': '12 días',
+            Consumo: '1.8 kWh', 'Horas restantes': '3 h', Conexión: 'LG ThinQ' }).map(([label,value]) => ({ label,value })) : [],
+        actions: [
+            { id:'power', control:'button', label:on?'Apagar':'Encender', value:on?'POWER_OFF':'POWER_ON' },
+            { id:'temperature', control:'number', label:'Temperatura', value:23, min:16, max:30, step:1 },
+            { id:'mode', control:'select', label:'Modo', value:'COOL', options:['COOL','AIR_DRY','FAN','AUTO'] },
+            { id:'fan', control:'select', label:'Ventilador', value:'LOW', options:['LOW','MID','HIGH','AUTO'] }
+        ]
+    });
+    const devices = [tv('tv.lg','TV de la sala',true,'LG OLED55 · webOS 24'), aire('aire','Aire del cuarto',true),
+        aire('aire2','Aire de la sala',false), tv('tv2','TV del cuarto',false,'UA8000')];
+    const apps = ['Netflix','YouTube','Jellyfin','Spotify','Disney+','Prime Video','Navegador','LG Channels']
+        .map((name,i) => ({id:'app'+i,name}));
+    await contexto.addInitScript(() => {
+        const key = 'casita.webos.launcher.tv.lg';
+        if (location.protocol === 'http:' && !localStorage.getItem(key))
+            localStorage.setItem(key, JSON.stringify({hidden:['app6','app7']}));
+    });
+    const movies = ['El faro del sur','Noche de estrellas','Cumbre','Marea alta','Ciudad de papel','Siete Luceros']
+        .map((title,i) => ({ id:'p'+i, title, year:2025-i%4, status:'Lista para ver' }));
+    const fecha = n => new Date(Date.now()+86400000*n).toLocaleDateString('sv-SE');
+    const series = ['Los Prado','Verano en Coral','La cocina de Ana'].map((title,i) =>
+        ({id:'s'+i, title, year:2024-i, status:'Lista para ver', next:fecha(4+i)}));
+    const capitulos = ['El mapa del abuelo','Lluvia en la terraza','La mudanza','La llegada','El pastel']
+        .map((title,i) => ({id:'e'+i, title, series:series[Math.max(0,i-2)].title, progress:i===2?35:0}));
+    const servicio = { configured:true, ok:true };
+    const datos = {
+        '/api/devices/overview': { devices, connected:true, country:'PA', cloudAvailable:true },
+        '/api/devices/tv.lg/apps': apps,
+        '/api/devices/action': { ok:true },
+        '/api/home/devices': { connected:true, items:devices.map(({id,name,type,state,online}) =>
+            ({id,name,type,state,online,...(id==='tv.lg'?{app:'Netflix'}:id==='aire'?
+                {temperature:'25 °C',target:'23 °C',mode:'Enfriar',fan:'Baja'}:{})})) },
+        '/api/alexa/status': { connected:true, configured:true },
+        '/api/alexa/devices': [{ name:'Echo Dot', serial:'uno', online:true }],
+        '/api/alexa/now-playing': { state:'PLAYING', volume:40, title:'Luces de diciembre', artist:'Orquesta Brisa Azul' },
+        '/api/alexa/routines': [{ id:'noche', name:'Modo noche' }],
+        '/api/alexa/command': {},
+        '/api/security': { devices:[{id:'nuevo',label:'iPhone',profile:'member',created:Date.now()-120000},
+            {id:'pc',label:'Computadora',profile:'owner',approved:true,seen:Date.now()}],
+            locals:[], permissions:{enabled:true,dns:true,integrations:false}, linked:{}, activity:[] },
+        '/api/media/status': { admin:true, services:{ jellyfin:servicio, sonarr:servicio, radarr:servicio,
+            prowlarr:{...servicio,indexers:0} } },
+        '/api/media/movies': movies, '/api/media/series': series,
+        '/api/media/jellyfin/latest': [...movies,...capitulos],
+        '/api/media/jellyfin/resume': movies.slice(3).map((item,i)=>({...item,progress:[60,42,80][i]})),
+        '/api/media/movies/calendar': [],
+        '/api/media/series/calendar': series.map((item,i)=>({...item,date:item.next,season:2,episode:6+i})),
+        '/api/media/requests': ['Viaje al centro','Puerto escondido'].map((title,i)=>
+            ({title,id:i+1,kind:i?'series':'movies',state:'pending',created:Date.now()}))
+    };
+    await contexto.route(url+'/api/**', route => {
+        const path = new URL(route.request().url()).pathname;
+        return Object.hasOwn(datos,path) ? route.fulfill({json:datos[path]}) : route.fallback();
+    });
+}
+
+async function simularSpotify(page, letra, ultima = false) {
     const portada = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600">
-        <linearGradient id="cielo" x2="0" y2="1"><stop stop-color="#442670"/><stop offset="1" stop-color="#ff8759"/></linearGradient>
-        <rect width="600" height="600" fill="url(#cielo)"/><circle cx="300" cy="315" r="150" fill="#ffdc91"/>
-        <path d="M0 345 Q150 290 300 360 T600 340 V600 H0Z" fill="#382b68"/>
-        <path d="M0 430 Q160 520 300 430 T600 440 V600 H0Z" fill="#161936"/></svg>`;
+        <linearGradient id="cielo" x2=".5" y2="1"><stop stop-color="coral"/><stop offset=".55" stop-color="palevioletred"/><stop offset="1" stop-color="indigo"/></linearGradient>
+        <radialGradient id="sol"><stop stop-color="moccasin"/><stop offset="1" stop-color="sandybrown" stop-opacity=".35"/></radialGradient>
+        <rect width="600" height="600" fill="url(#cielo)"/><circle cx="480" cy="450" r="270" fill="url(#sol)"/></svg>`;
     const datos = {
         status: { configured: true, connected: true },
         devices: [],
+        playlists: ['Para cocinar', 'Lo-fi para trabajar', 'Salsa de siempre', 'Domingo tranquilo', 'Navidad en casa', 'Top Panamá']
+            .map((title, i) => ({ title, uri: 'spotify:playlist:p' + i, image: '/api/spotify/portada.svg', tracks: 20 + i })),
         targets: { devices: [{ id: 'uno', name: 'Echo Dot', active: true }, { id: 'dos', name: 'Oficina', shared: true }],
             echos: [{ serial: 'uno', name: 'Echo Dot' }, { serial: 'tres', name: 'Cocina' }],
             tvs: [{ id: 'tv.lg', name: 'Sala', online: true }] },
-        'now-playing': { uri: 'spotify:track:prueba', title: 'La última luz', artists: ['Mar de fondo'], album: 'Horizonte',
-            image: '/api/spotify/portada.svg', durationMs: 190000, progressMs: 33000, playing: true,
+        'now-playing': { uri: 'spotify:track:prueba', title: 'Luces de diciembre', artists: ['Orquesta Brisa Azul'], album: 'Horizonte',
+            image: '/api/spotify/portada.svg', durationMs: 238000, progressMs: letra === 'larga' ? 33000 : 102000, playing: true,
             device: { id: 'uno', name: 'Echo Dot', volume: 42 } },
-        lyrics: { synced: letra ? '[00:04] Baja la tarde\n[00:30] El cielo se vuelve coral\n[00:45] Las olas nos siguen\n[01:00] Camino de casa' : null,
+        lyrics: { synced: letra ? '[01:20] Y la ciudad se enciende despacio\n[01:30] como si nadie tuviera prisa\n[01:40] luces de diciembre en tu ventana\n[01:50] y el año se queda a mirar\n[02:00] cantamos bajito para no despertar' : null,
             plain: null, instrumental: false }
     };
+    // nada suena: Música muestra lo último que sonó
+    if (ultima) datos['now-playing'] = { playing: null, last: { title: 'Luces de diciembre', artists: ['Orquesta Brisa Azul'], uri: 'spotify:track:prueba',
+        image: '/api/spotify/portada.svg', device: 'Echo Dot' } };
     if (letra === 'larga') datos.lyrics.synced = [
         '[00:01] We left the station just before the morning rain',
         '[00:12] All the little boats are coming back across the bay',
@@ -186,16 +265,32 @@ async function mostrar(page, pantalla, mode) {
     await page.goto('about:blank');
     await page.unroute('**/api/spotify/**');
     await page.unroute('**/api/alexa/music');
-    if (pantalla.cancion) await simularSpotify(page, pantalla.letra);
-    await api(page.request, 'profile', { mode, detailed: modo === 'detallada', views: {} }, 'PATCH');
+    await simularSpotify(page, pantalla.cancion ? pantalla.letra : true, !!pantalla.ultima);
+    // La referencia clara de Inicio usa Índigo. El resto usa Apple.
+    const paleta = ruta==='resumen' && mode==='light' ? {primary:'#5856d6',secondary:'#ff2d55'} : {primary:'#007aff',secondary:'#34c759'};
+    await api(page.request, 'profile', { mode, ...paleta, detailed: modo === 'detallada', views: ruta === 'agenda' && page.viewportSize().width >= 820 ? { agenda:true } : {} }, 'PATCH');
     await page.goto('/#' + ruta);
     await page.locator(`html[data-mode="${mode}"] main`).waitFor();
+    if (ruta==='resumen') {
+        await page.locator('.pagos .paid').first().waitFor();
+        await page.locator('.casa .device').nth(4).waitFor();
+    }
+    if (ruta==='ajustes') {
+        // teléfono: lista de grupos; computadora: pestañas arriba (ronda 5c)
+        await page.locator('.hint:text-is("Personalizado"), .tira .punto').first().waitFor();
+        await page.locator('.rows [aria-label="1 por aprobar"], .tira [aria-label="1 por aprobar"]').first().waitFor();
+    }
+    if (ruta==='ajustes?grupo=ia') {
+        for (const href of ['equipo-ai','uso-ia']) await page.locator('main a[href="#'+href+'"]').waitFor();
+    }
+    if (ruta==='entretenimiento?vista=peliculas') await page.locator('.estante .poster').nth(5).waitFor();
+    if (ruta==='entretenimiento?vista=series') await page.locator('.serie').nth(2).waitFor();
     if (pantalla.cancion) {
         await page.getByRole('button', { name: 'Abrir la canción' }).click();
         const dialogo = page.getByRole('dialog', { name: 'Canción en reproducción' });
         await dialogo.locator('.cover').evaluate(img => img.decode());
         if (pantalla.letra === 'larga') await dialogo.locator('.line.now').filter({ hasText: 'I saved' }).waitFor();
-        else if (pantalla.letra) await dialogo.locator('.line.now').filter({ hasText: 'El cielo se vuelve coral' }).waitFor();
+        else if (pantalla.letra) await dialogo.locator('.line.now').filter({ hasText: 'luces de diciembre en tu ventana' }).waitFor();
         else await dialogo.getByText('No se encontró la letra de esta canción.').waitFor();
     }
     if (modo) await page.locator('.views button[aria-pressed=true]').filter({ hasText: modo === 'rapida' ? 'Rápida' : 'Detallada' }).waitFor();
@@ -203,7 +298,7 @@ async function mostrar(page, pantalla, mode) {
     if (pantalla.personal) await page.getByRole('button', { name: 'Solo yo' }).click();
     if (ruta.startsWith('gastos?vista=revisar')) await page.locator('.drafts').waitFor();
     if (chat) {
-        await page.getByRole('button', { name: 'Abrir asistente', exact: true }).click();
+        await page.getByRole('button', { name: 'Abrir Casita', exact: true }).click();
         if (resumenes) await page.getByRole('tab', { name: 'Resúmenes' }).click();
     }
     if ((chat && !resumenes) || ruta === 'asistente') {
@@ -213,15 +308,15 @@ async function mostrar(page, pantalla, mode) {
     await page.waitForTimeout(350);
     if (pantalla.cancion) {
         const dialogo = page.getByRole('dialog', { name: 'Canción en reproducción' });
-        const visibles = await dialogo.locator('.cover, .times, input[type=range], button:not(dialog *)').evaluateAll(elementos =>
-            elementos.every(el => {
+        const recortados = await dialogo.locator('.cover, .times, input[type=range], button:not(dialog *)').evaluateAll(elementos =>
+            elementos.filter(el => {
                 const rect = el.getBoundingClientRect();
-                if (el.matches('button') && (rect.width < 40 || rect.height < 40)) return false;
-                if (el.matches('.line:not(.now)')) return true;
-                return [rect.top + 1, rect.bottom - 1].every(y =>
+                if (el.matches('button') && (rect.width < 40 || rect.height < 40)) return true;
+                if (el.matches('.line:not(.now)')) return false;
+                return ![rect.top + 1, rect.bottom - 1].every(y =>
                     el.contains(document.elementFromPoint(rect.left + rect.width / 2, y)));
-            }));
-        if (!visibles) throw Error('Carátula, tiempos o controles recortados o demasiado pequeños');
+            }).map(el => el.getAttribute('aria-label') || el.classList[0]));
+        if (recortados.length) throw Error('Elementos recortados o demasiado pequeños: '+recortados.join(', '));
         if (pantalla.letra === 'larga') {
             await page.waitForFunction(() => {
                 const centro = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
@@ -260,7 +355,7 @@ async function probarDestinos(page) {
         ['Oficina', 'spotify/transfer', { deviceId: 'dos', shared: true }],
         ['Echo Dot', 'spotify/transfer', { deviceId: 'uno', shared: false }],
         ['Sala', 'spotify/tv', { entityId: 'tv.lg', uri: 'spotify:track:prueba' }],
-        ['Cocina', 'alexa/music', { serial: 'tres', phrase: 'La última luz de Mar de fondo' }]
+        ['Cocina', 'alexa/music', { serial: 'tres', phrase: 'Luces de diciembre de Orquesta Brisa Azul' }]
     ]) {
         if (!await hoja.isVisible()) await page.getByRole('button', { name: 'Elegir dónde suena' }).click();
         const solicitud = page.waitForRequest('**/api/' + ruta);
@@ -297,8 +392,13 @@ async function recorrer(contexto, url, destino, base) {
         if (pathname === '/api/network') return route.fulfill({ json: { connected: false } });
         return route.continue();
     });
+    await simularCasa(contexto, url);
     const page = await contexto.newPage();
     page.setDefaultTimeout(8000);
+    // al fallar, el informe dice qué mostró la página y qué errores dio la consola (CSP, scripts, API)
+    const consola = [];
+    page.on('console', m => { if (m.type() === 'error') consola.push(m.text().slice(0, 300)); });
+    page.on('pageerror', e => consola.push(String(e.message).slice(0, 300)));
     const lineas = [], cambios = [];
     const escapar = s => s.replaceAll('|', '\\|').replaceAll('\n', ' ');
     let total = 0, cantidad = 0;
@@ -309,16 +409,24 @@ async function recorrer(contexto, url, destino, base) {
             try {
                 await mostrar(page, pantalla, mode);
                 const problemas = revisar(await page.evaluate(medir));
-                const png = await page.screenshot({ path: join(destino, archivo), fullPage: !pantalla.chat && !pantalla.cancion, animations: 'disabled' });
+                // Medir a 844 px primero. Para la toma larga, la barra fija va al pie del documento.
+                const larga = !pantalla.chat && !pantalla.cancion;
+                if (larga) await page.setViewportSize({ width:390, height:await page.evaluate(()=>document.documentElement.scrollHeight) });
+                const png = await page.screenshot({ path: join(destino, archivo), fullPage: larga, animations: 'disabled' });
+                if (larga) await page.setViewportSize({width:390,height:844});
                 if (pantalla.aparatos) await probarDestinos(page);
                 if (base && await comparar(base, archivo, png)) cambios.push(archivo);
                 cantidad++;
                 total += problemas.length;
-                console.log(archivo, problemas.length);
+                console.log(archivo, problemas.length, ...problemas.map(p=>p.tipo+' '+p.texto+' '+p.medida));
                 for (const p of problemas) {
                     lineas.push('| ' + [`[${pantalla.nombre}](${archivo})`, tema, p.tipo, p.selector, p.texto || '—', p.medida].map(escapar).join(' | ') + ' |');
                 }
-            } catch (error) { throw Error(archivo + ' · ' + error.message); }
+            } catch (error) {
+                await page.screenshot({ path: join(destino, 'fallo.png') }).catch(() => {});
+                const texto = await page.locator('body').innerText().catch(() => '');
+                throw Error(archivo + ' · ' + error.message + '\nPágina: ' + texto.slice(0, 300).replace(/\s+/g, ' ') + '\nConsola: ' + (consola.slice(-5).join(' | ') || 'sin errores'));
+            }
         }
     }
     const resumen = `${total} problemas en ${cantidad} capturas revisadas.`;
@@ -330,8 +438,62 @@ async function recorrer(contexto, url, destino, base) {
     return total ? 1 : 0;
 }
 
+// Escritorio (1440 × 900, tema oscuro): una captura por pantalla para revisar la composición, sin las medidas del teléfono.
+async function escritorio(navegador, contexto, url, destino) {
+    const ancho = await navegador.newContext({ baseURL: url, viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1,
+        locale: 'es-PA', serviceWorkers: 'block', storageState: await contexto.storageState() });
+    try {
+        await ancho.route('**/*', route => {
+            const { origin, pathname } = new URL(route.request().url());
+            if (origin !== url) return route.abort();
+            if (pathname === '/api/ai/team') return route.fulfill({ json: { agents: [], resets: [], announced: {}, checkedAt: Date.now() } });
+            if (pathname === '/api/network') return route.fulfill({ json: { connected: false } });
+            return route.continue();
+        });
+        await simularCasa(ancho, url);
+        const page = await ancho.newPage();
+        page.setDefaultTimeout(8000);
+        await mkdir(join(destino, 'escritorio'));
+        for (const pantalla of pantallas()) {
+            if ((pantalla.cancion && pantalla.letra !== true) || pantalla.periodo || pantalla.personal || pantalla.modo === 'rapida') continue;
+            await mostrar(page, pantalla, 'dark');
+            await page.screenshot({ path: join(destino, 'escritorio', pantalla.nombre + '.png'), fullPage: !pantalla.chat && !pantalla.cancion, animations: 'disabled' });
+            console.log('escritorio/' + pantalla.nombre + '.png');
+        }
+        // Agenda › Semana: esta semana y la siguiente deben tener filas del mismo alto
+        await api(ancho.request, 'profile', { views: {} }, 'PATCH');
+        await page.goto(url + '/#agenda');
+        await page.locator('.filas .fila').first().waitFor();
+        const altos = [];
+        for (const nombre of ['agenda-semana', 'agenda-semana-siguiente']) {
+            await page.waitForTimeout(400);
+            altos.push(await page.locator('.filas .fila').evaluateAll(f => f.map(x => Math.round(x.getBoundingClientRect().height))));
+            await page.screenshot({ path: join(destino, 'escritorio', nombre + '.png'), fullPage: true, animations: 'disabled' });
+            console.log('escritorio/' + nombre + '.png');
+            await page.getByRole('button', { name: 'Semana siguiente' }).click();
+        }
+        console.log('Altos de las filas de la semana:', JSON.stringify(altos));
+    } finally { await ancho.close(); }
+}
+
+// Cada corrida deja ~20 MB de imágenes. Se conservan las 8 últimas y las que citan los documentos (bitácora, planes y memoria).
+export async function limpiarCapturas(raiz = 'capturas', conservar = 8) {
+    const corridas = (await readdir(raiz, { withFileTypes: true }).catch(() => [])).filter(d => d.isDirectory()).map(d => d.name).sort();
+    const citadas = new Set();
+    for (const carpeta of ['docs', 'planes', 'memoria']) {
+        for (const f of await readdir(carpeta, { recursive: true }).catch(() => [])) {
+            if (!f.endsWith('.md')) continue;
+            const texto = await readFile(join(carpeta, f), 'utf8').catch(() => '');
+            for (const m of texto.matchAll(/capturas\/(20[0-9T.Z-]+?)(?=-?[^0-9T.Z-]|-?$)/g)) citadas.add(m[1]);
+        }
+    }
+    const viejas = corridas.slice(0, -conservar).filter(n => !citadas.has(n));
+    for (const n of viejas) await rm(join(raiz, n), { recursive: true, force: true });
+    return viejas.length;
+}
+
 async function ejecutar() {
-    const { values: { base } } = parseArgs({ options: { base: { type: 'string' } } });
+    const { values: { base, escritorio: conEscritorio } } = parseArgs({ options: { base: { type: 'string' }, escritorio: { type: 'boolean' } } });
     if (base) await access(join(resolve(base), 'informe.md'));
     await access('dist/index.html').catch(() => { throw Error('Falta compilar la app con npm run build'); });
     const { chromium } = await import('playwright-core');
@@ -352,9 +514,19 @@ async function ejecutar() {
         const contexto = await navegador.newContext({ baseURL: app.url, viewport: { width: 390, height: 844 },
             deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'es-PA', serviceWorkers: 'block' });
         await poblar(contexto.request);
+        await api(contexto.request, 'profile', { order:Object.keys(WIDTHS), hidden:['atender','meta','adguard','equipo','biblioteca'], notifications:false }, 'PATCH');
+        await api(contexto.request,'reminders',{title:'Regar las plantas del balcón',every:3,unit:'dias',icon:'plant',next_due:new Date().toLocaleDateString('sv-SE')});
+        await api(contexto.request,'reminders',{title:'Cambiar el filtro del aire',every:3,unit:'meses',icon:'wind',next_due:new Date(Date.now()+7*864e5).toLocaleDateString('sv-SE')});
+        const lista = await api(contexto.request,'lists',{name:'Súper'});
+        for (const name of ['Leche','Huevos','Pan integral','Café','Limones','Detergente'])
+            await api(contexto.request,'lists/'+lista.id+'/items',{name,qty:'1',price:2});
         const destino = join('capturas', new Date().toISOString().replaceAll(':', '-'));
         await mkdir(destino, { recursive: true });
-        return await recorrer(contexto, app.url, destino, base);
+        const codigo = await recorrer(contexto, app.url, destino, base);
+        const borradas = await limpiarCapturas();
+        if (borradas) console.log(`Se borraron ${borradas} corridas viejas de capturas.`);
+        if (conEscritorio) await escritorio(navegador, contexto, app.url, destino);
+        return codigo;
     } finally {
         process.off('SIGINT', detener);
         process.off('SIGTERM', detener);

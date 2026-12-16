@@ -1,27 +1,41 @@
 <script>
-    import { FileUp } from '@lucide/svelte';
+    import { FileUp, Plus } from '@lucide/svelte';
+    let { secciones = null } = $props();
     import { session, api, post, ui, toast, changed } from '../lib/api.svelte.js';
-    import { money, thisMonth, monthName, today, day, SOURCE, photoData } from '../lib/fmt.js';
+    import { money, monthName, today, day, SOURCE, photoData } from '../lib/fmt.js';
     import Pagos from './Pagos.svelte';
-    import {ledger,detailed,personFor,selectPerson} from '../lib/profile.svelte.js';
-    import Head from '../components/Head.svelte';
+    import { ledger, detailed } from '../lib/profile.svelte.js';
+    import { personas } from '../lib/personas.svelte.js';
+    import { finanzas, seguirFinanzas, elegirPersona, nombrePersona } from '../lib/finanzas.svelte.js';
+    import CabeceraFinanzas from '../components/finanzas/CabeceraFinanzas.svelte';
+    import Mes from '../components/finanzas/Mes.svelte';
+    import IngresoExtra from '../components/finanzas/IngresoExtra.svelte';
     import MonthPicker from '../components/MonthPicker.svelte';
     import ExpenseForm from '../components/ExpenseForm.svelte';
     import ImportarEstado from '../components/ImportarEstado.svelte';
     import CategoryIcon from '../components/CategoryIcon.svelte';
+    import Cargando from '../components/Cargando.svelte';
+    import ErrorCarga from '../components/ErrorCarga.svelte';
 
-    const views={resumen:'Resumen',movimientos:'Movimientos',fijos:'Pagos fijos',revisar:'Por revisar'};
+    seguirFinanzas();
+    const views={resumen:'Mes',movimientos:'Movimientos',fijos:'Pagos fijos',revisar:'Por revisar'};
     const tab=$derived(Object.hasOwn(views,ui.expenseTab)?ui.expenseTab:'resumen');
-    let menu=$state(false),startKind=$state(''),importing=$state(false);
+    let menu=$state(false),startKind=$state(''),importing=$state(false),extra=$state(false);
     const sources = { ...SOURCE, bank: 'Estado de cuenta' };
     const month=$derived(ledger.month);
+    const people=$derived(personas.lista);
+    const person=$derived(finanzas.person);
     function switchTo(id){
         if(id!=='fijos')startKind='';
         menu=false;ui.expenseTab=id;
         history.replaceState(null,'','#gastos?vista='+id);
     }
-    let period = $state('month'), anchor = $state(today()), year = $state(Number(today().slice(0,4))), category = $state(''), q = $state('');
-    let rows = $state(null), summary = $state(null), drafts = $state([]), cats = $state([]), projects = $state([]), people = $state([]), person = $state(''), editing = $state(null), adding = $state(false), busy = $state(''), photoInput;
+    // El período (semana, mes, año) solo existe en Movimientos; el Mes siempre es un mes.
+    let periodo = $state('month'), anchor = $state(today()), year = $state(Number(today().slice(0,4))), category = $state(''), q = $state(''), qBuscar = $state('');
+    const period = $derived(tab==='movimientos' ? periodo : 'month');
+    // La búsqueda espera 300 ms tras la última tecla antes de preguntar al servidor.
+    $effect(() => { const texto = q; const t = setTimeout(() => { qBuscar = texto; }, 300); return () => clearTimeout(t); });
+    let loadError = $state(''), rows = $state(null), drafts = $state([]), cats = $state([]), projects = $state([]), editing = $state(null), adding = $state(false), busy = $state(''), photoInput;
     function iso(d){ return d.toLocaleDateString('en-CA'); }
     function dates(){
         if(period==='month') return {month};
@@ -30,26 +44,35 @@
         return {from:iso(monday),to:iso(sunday)};
     }
     const periodLabel = $derived(period==='month' ? monthName(month) : period==='year' ? String(year) : `Semana del ${day(dates().from)} al ${day(dates().to)}`);
+    // Los movimientos solo se piden cuando se ven; los borradores siempre, para el contador de «Por revisar».
     $effect(() => {
         ui.refresh;
         let current=true;
-        period; anchor; year; month;
-        const params = new URLSearchParams({ ...dates(), ...(category && tab==='movimientos' ? { category } : {}), ...(person ? { person } : {}), ...(tab==='movimientos'&&q.trim() ? { q: q.trim() } : {}) });
-        api(`/api/expenses?${params}`).then(v => { if(current)rows = v; }).catch(e => toast(e.message, true));
-        if(period==='month') api(`/api/summary?month=${month}${person?`&person=${person}`:''}`).then(v=>{if(current)summary=v}).catch(()=>{}); else summary=null;
         api('/api/drafts').then(v => { if(current)drafts = v; }).catch(() => {});
+        if(tab!=='movimientos'){ return ()=>{current=false}; }
+        period; anchor; year; month;
+        const params = new URLSearchParams({ ...dates(), ...(category ? { category } : {}), ...(person ? { person } : {}), ...(qBuscar.trim() ? { q: qBuscar.trim() } : {}) });
+        loadError = '';
+        api(`/api/expenses?${params}`).then(v => { if(current)rows = v; }).catch(e => { if(current){ loadError = e.message; toast(e.message, true); } });
         return ()=>{current=false};
     });
-    $effect(() => { ui.refresh; api('/api/categories').then(v => { cats = v; }).catch(() => {}); api('/api/projects').then(v => { projects = v; }).catch(() => {}); api('/api/people').then(v => { people = v; if (!person) { person=personFor(v); } }).catch(() => {}); });
+    $effect(() => { ui.refresh; api('/api/categories').then(v => { cats = v; }).catch(() => {}); api('/api/projects').then(v => { projects = v; }).catch(() => {}); });
     const catOf = (id) => cats.find(c => c.id === id);
     const projectOf = (id) => projects.find(p => p.id === id);
+    // UI-7: mientras los datos no llegan se muestra «—», no $0.00
+    const dinero = v => rows === null ? '—' : money(v);
     const total = $derived((rows || []).reduce((a, r) => a + (r.amount || 0), 0));
-    const fixedTotal = $derived((rows || []).filter(r=>r.recurring_id||r.source==='recurring').reduce((a,r)=>a+(r.amount||0),0));
-    const extraTotal = $derived(total-fixedTotal);
+    const personName = $derived(nombrePersona());
+    const quien = r => people.find(p => p.id === r.person_id && p.scope !== 'household')?.name || '';
+    const porDia = $derived.by(() => { const m = new Map(); for (const r of rows || []) { if (!m.has(r.date)) m.set(r.date, []); m.get(r.date).push(r); } return [...m]; });
+    const fecha = d => new Date(d + 'T12:00:00');
+    const diaLargo = d => { const t = fecha(d).toLocaleDateString('es-PA', { weekday: 'long', day: 'numeric', month: 'long' }); return d === today() ? 'Hoy, ' + t : t[0].toUpperCase() + t.slice(1); };
 
     async function confirm(d) {
         if (d.amount == null) { editing = d; return; }
-        try { await api(`/api/expenses/${d.id}`, { method: 'PATCH', body: { status: 'confirmed' } }); toast(`Confirmado: ${money(d.amount)} ${d.vendor || ''}`); changed(); } catch (e) { toast(e.message, true); }
+        if (busy) return;
+        busy = `c${d.id}`;
+        try { await api(`/api/expenses/${d.id}`, { method: 'PATCH', body: { status: 'confirmed' } }); toast(`Confirmado: ${money(d.amount)} ${d.vendor || ''}`); changed(); } catch (e) { toast(e.message, true); } finally { busy = ''; }
     }
     async function reread(d) {
         busy = `r${d.id}`;
@@ -80,22 +103,36 @@
     }
 </script>
 
-<Head title="Gastos" eyebrow={tab==='fijos'?'Facturas y suscripciones':tab==='revisar'?'Recibos sin confirmar':periodLabel}>
-    <button class="btn primary" aria-expanded={menu} onclick={()=>menu=!menu}>+ Agregar</button>
-</Head>
-<div class="tabs">
-    {#each Object.entries(views) as [key,label]}
-        <button class:chosen={tab===key} aria-pressed={tab===key} onclick={()=>switchTo(key)}>{label}{key==='revisar'&&drafts.length?' · '+drafts.length:''}</button>
-    {/each}
-</div>
+<CabeceraFinanzas title="Finanzas" resumen={tab==='fijos'?'Facturas y suscripciones':tab==='revisar'?'Recibos sin confirmar':tab==='movimientos'?`${periodLabel} · ${personName} · ${rows?.length ?? 0} movimientos`:`${monthName(month)} · ${personName}`} {secciones}>
+    {#snippet acciones()}
+        <button class="btn primary" aria-expanded={menu} onclick={()=>menu=!menu}><Plus size={17}/>Agregar</button>
+    {/snippet}
+    {#snippet barra()}
+        {#if tab==='resumen'||tab==='movimientos'}
+            {#if period==='month'}<MonthPicker bind:value={ledger.month}/>{:else if period==='week'}<input class="flt date" type="date" bind:value={anchor} aria-label="Semana que contiene esta fecha"/>{:else}<input class="flt year" type="number" min="2000" max="2100" bind:value={year} aria-label="Año"/>{/if}
+            {#if tab==='movimientos'}<div class="seg periodo"><button class:on={periodo==='week'} onclick={()=>periodo='week'}>Semana</button><button class:on={periodo==='month'} onclick={()=>periodo='month'}>Mes</button><button class:on={periodo==='year'} onclick={()=>periodo='year'}>Año</button></div>{/if}
+            <span class="sep"></span>
+        {/if}
+        <div class="pestanas" role="group" aria-label="Vistas de Finanzas">
+            {#each Object.entries(views) as [key,label]}
+                <button class:chosen={tab===key} aria-pressed={tab===key} onclick={()=>switchTo(key)}>{#if key==='revisar'&&drafts.length}<i class="punto"></i>{/if}{label}{key==='revisar'&&drafts.length?' · '+drafts.length:''}</button>
+            {/each}
+        </div>
+        {#if tab==='resumen'||tab==='movimientos'}
+            <select class="flt persona" value={person} onchange={e=>elegirPersona(e.currentTarget.value)} aria-label="Persona">{#each people as p (p.id)}<option value={String(p.id)}>{p.name}</option>{/each}</select>
+        {/if}
+    {/snippet}
+</CabeceraFinanzas>
 {#snippet importButton()}
     <button class="btn" onclick={() => { menu = false; importing = true; }} disabled={!!busy}>
         <FileUp size={17} /> Importar estado de cuenta
     </button>
 {/snippet}
+{#if busy==='photo'}<p class="panel leyendo" role="status" aria-live="polite">Leyendo recibo…</p>{/if}
 {#if menu}
     <div class="panel addmenu">
         <button class="btn" onclick={()=>{adding=true;menu=false}}>Gasto</button>
+        <button class="btn" onclick={()=>{extra=true;menu=false}}>Ingreso extra</button>
         {#each [['bill','Factura'],['subscription','Suscripción']] as [kind,label]}
             <button class="btn" onclick={()=>{startKind=kind;switchTo('fijos')}}>{label}</button>
         {/each}
@@ -107,7 +144,21 @@
 <input type="file" accept="image/*" hidden bind:this={photoInput} onchange={photo} />
 {#if adding}<ExpenseForm categories={cats} {projects} {people} onclose={() => { adding = false; }} />{/if}
 {#if editing}<ExpenseForm expense={editing.source === 'bank' ? { ...editing, source: sources.bank } : editing} categories={cats} {projects} {people} onclose={() => { editing = null; }} />{/if}
+{#if extra}<IngresoExtra onclose={() => { extra = false; }} />{/if}
 {#if importing}<ImportarEstado onclose={() => { importing = false; }} onimport={imported} />{/if}
+
+{#snippet movimiento(r)}
+    {@const c = catOf(r.category_id)}
+    <li>
+        <CategoryIcon name={c?.name || 'Otros'} color={c?.color || '#888'} />
+        <button class="grow txt" onclick={() => { editing = r; }}>
+            <b>{r.vendor || c?.name || 'Gasto'}</b>
+            <small class="muted">{c?.name || 'Otros'}{quien(r) ? ' · ' + quien(r) : ''}{r.recurring_id ? ' · pago fijo' : ''}{r.project_id ? ` · ${projectOf(r.project_id)?.name || 'Proyecto'}` : ''}{detailed()&&r.method ? ` · ${r.method}` : ''}{detailed()&&r.note ? ` · ${r.note}` : ''}</small>
+        </button>
+        {#if detailed() && r.source !== 'manual' && !r.recurring_id}<span class="chip">{sources[r.source] || r.source}</span>{/if}
+        <b class="num amt">{money(r.amount)}</b>
+    </li>
+{/snippet}
 
 {#if tab==='fijos'}
     <Pagos bind:startKind/>
@@ -132,7 +183,7 @@
                     <div class="row actions">
                         {#if d.data?.raw}<button class="btn sm" disabled={!!busy} onclick={() => reread(d)}>{busy === `r${d.id}` ? 'Leyendo…' : 'Leer con IA'}</button>{/if}
                         <button class="btn sm" onclick={() => { editing = d; }}>Revisar</button>
-                        <button class="btn sm primary" onclick={() => confirm(d)}>Confirmar</button>
+                        <button class="btn sm primary" disabled={!!busy} onclick={() => confirm(d)}>{busy === `c${d.id}` ? 'Guardando…' : 'Confirmar'}</button>
                     </div>
                 </li>
             {/each}
@@ -140,79 +191,57 @@
     </section>
 {/if}
 
-{:else}
-<div class="filters"><section class="panel">
-    <header>
-        <div class="seg"><button class:on={period==='week'} onclick={()=>period='week'}>Semana</button><button class:on={period==='month'} onclick={()=>period='month'}>Mes</button><button class:on={period==='year'} onclick={()=>period='year'}>Año</button></div>
-        {#if period==='month'}<MonthPicker bind:value={ledger.month}/>{:else if period==='week'}<input class="flt date" type="date" bind:value={anchor} aria-label="Semana que contiene esta fecha"/>{:else}<input class="flt year" type="number" min="2000" max="2100" bind:value={year} aria-label="Año"/>{/if}
-        <span class="grow"></span>
-        <select class="flt" bind:value={person} onchange={e=>selectPerson(e.currentTarget.value)} aria-label="Persona">{#each people as p (p.id)}<option value={String(p.id)}>{p.name}</option>{/each}</select>
-        {#if tab==='movimientos'}<select class="flt" bind:value={category} aria-label="Categoría"><option value="">Todas las categorías</option>{#each cats as c (c.id)}<option value={String(c.id)}>{c.name}</option>{/each}</select>
-        <input class="flt" type="search" placeholder="Buscar comercio o nota" bind:value={q} />
-        {#if period==='month'}<a class="btn ghost sm" href="/api/export.csv?month={month}" download>Exportar CSV</a>{/if}
-        {/if}
-    </header>
-</section></div>
-<div class="kpis panel"><div class="kpi"><small>Gastado en el período</small><b>{money(total)}</b></div><div class="kpi"><small>Pagos fijos pagados</small><b>{money(fixedTotal)}</b></div><div class="kpi"><small>Gastos adicionales</small><b>{money(extraTotal)}</b></div>{#if period==='month'}<div class="kpi"><small>Fijos aún pendientes</small><b>{money(summary?.scheduledRecurring||0)}</b></div>{/if}</div>
-
-{#if tab==='resumen' && period==='month' && summary?.scheduledPayments?.length}
-    <section class="panel pending"><header><h2 class="grow">Pagos fijos por realizar</h2><span class="muted small">Pendientes del mes · <a href="#pagos">Gestionar pagos</a></span></header><ul class="list">{#each (detailed()?summary.scheduledPayments:summary.scheduledPayments.slice(0,3)) as p (p.id+p.due)}<li><div class="grow"><b>{p.name}</b><small class="muted">{day(p.due)} · {p.person_name}</small></div><span class="chip">Pendiente</span><b class="num">{money(p.amount)}</b></li>{/each}</ul></section>
-{/if}
-
-<section class="panel">
-    <header><h2 class="grow">{tab==='resumen'?'Últimos movimientos':'Movimientos'} · {rows?.length||0}</h2>
-    {#if tab==='resumen'}<button class="btn ghost" onclick={()=>switchTo('movimientos')}>Ver todos</button>{/if}</header>
-    {#if rows && !rows.length}<p class="empty">Sin gastos {category || q ? 'con ese filtro' : 'en este período'}. Agrégalos con "+ Gasto", una foto o Gmail.</p>{/if}
-    <ul class="list">
-        {#each (tab==='resumen'&&!detailed()?(rows||[]).slice(0,5):rows||[]) as r (r.id)}
-            {@const c = catOf(r.category_id)}
-            <li>
-                <CategoryIcon name={c?.name || 'Otros'} color={c?.color || '#888'} />
-                <button class="grow txt" onclick={() => { editing = r; }}>
-                    <b>{r.vendor || c?.name || 'Gasto'}</b>
-                    <small class="muted">{day(r.date)} · {c?.name || 'Otros'}{r.project_id ? ` · ${projectOf(r.project_id)?.name || 'Proyecto'}` : ''}{detailed()&&r.method ? ` · ${r.method}` : ''}{detailed()&&r.note ? ` · ${r.note}` : ''}</small>
-                </button>
-                {#if detailed() && r.created_by}<small class="muted">{r.created_by==='owner'?'Gabriel':'Stephany'}</small>{/if}
-                {#if r.recurring_id}<span class="chip">Fijo</span>{:else if detailed() && r.source !== 'manual'}<span class="chip">{sources[r.source] || r.source}</span>{/if}
-                <b class="num amt">{money(r.amount)}</b>
-            </li>
+{:else if tab==='movimientos'}
+    <section class="panel">
+        <header class="mov-head">
+            <h2 class="grow">Movimientos · {rows ? rows.length : '—'}<small class="muted"> · {dinero(total)}</small></h2>
+            <select class="flt" bind:value={category} aria-label="Categoría"><option value="">Todas las categorías</option>{#each cats as c (c.id)}<option value={String(c.id)}>{c.name}</option>{/each}</select>
+            <input class="flt" type="search" placeholder="Buscar comercio o nota" bind:value={q} aria-label="Buscar comercio o nota" />
+            {#if period==='month'}<a class="btn ghost sm" href="/api/export.csv?month={month}" download>Exportar CSV</a>{/if}
+        </header>
+        {#if loadError && rows === null}<ErrorCarga text={loadError} onretry={() => ui.refresh++} />{:else if rows === null}<Cargando />{/if}
+        {#if rows && !rows.length}<p class="empty">Sin gastos {category || q ? 'con ese filtro' : 'en este período'}. Agrégalos con «Agregar», una foto o Gmail.</p>{/if}
+        {#each porDia as [fecha, lista] (fecha)}
+            <h3 class="dia-h"><span>{diaLargo(fecha)}</span><b class="num">{money(lista.reduce((a,r)=>a+(r.amount||0),0))}</b></h3>
+            <ul class="list">{#each lista as r (r.id)}{@render movimiento(r)}{/each}</ul>
         {/each}
-    </ul>
-</section>
-
+    </section>
+{:else}
+    <Mes ir={switchTo} />
 {/if}
-<style>
-    .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:var(--gap);overflow-x:auto;scrollbar-width:none}
-    .tabs button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:10px 14px;font-weight:550;cursor:pointer;color:var(--ink-2);font-size:14px;white-space:nowrap;flex:none}.tabs button:hover{color:var(--ink)}
-    .tabs .chosen{color:var(--accent-ink);border-bottom-color:var(--accent)}
-    .filters,.addmenu{margin-bottom:var(--gap)}.addmenu{flex-direction:row;flex-wrap:wrap}
-    @media(max-width:650px){.tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border-bottom:0;overflow:visible}.tabs button{border:1px solid var(--line);border-radius:12px;margin:0;padding:9px 8px;text-align:center}.tabs .chosen{background:var(--accent-soft);border-color:var(--accent)}.kpis .kpi b{font-size:19px}.list li{flex-wrap:wrap}.list li .grow{min-width:100px}}
 
-    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:0; padding:0; margin-bottom:var(--gap); } .kpi { display:flex; flex-direction:column; gap:4px; padding:16px 20px; border-left:1px solid var(--line); } .kpi:first-child { border-left:0; } .kpi small { color:var(--ink-3); font-size:12.5px; } .kpi b { font-size:24px; font-weight:650; letter-spacing:-.01em; } .pending { margin-bottom:var(--gap); }
+<style>
+    .leyendo{margin-bottom:var(--gap);color:var(--ink-2);font-size:14px}
+    .addmenu{margin-bottom:var(--gap);flex-direction:row;flex-wrap:wrap}
+    .periodo{width:auto}
+    .pestanas{display:flex;gap:6px;flex-wrap:wrap}
+    .pestanas button{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 13px;border-radius:999px;border:1px solid var(--line-2);background:transparent;color:var(--ink-2);font:inherit;font-size:13.5px;cursor:pointer;white-space:nowrap}
+    .pestanas button:hover{color:var(--ink)}
+    .pestanas .chosen{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 60%,transparent);color:var(--accent-ink);font-weight:600}
+    .punto{width:7px;height:7px;border-radius:50%;background:var(--warn)}
+    .flt{width:auto !important;min-width:150px}
+    .persona{min-width:130px}
+    .date{min-width:145px}.year{min-width:90px;width:100px!important}
+    .mov-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .mov-head h2{margin:0;font-size:17px}
+    .dia-h{display:flex;justify-content:space-between;gap:8px;margin:16px 0 4px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
+    .dia-h b{color:var(--ink-2);letter-spacing:0}
     .drafts { margin-bottom: var(--gap); border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); }
     .drafts .txt b { overflow-wrap: anywhere; }
-    @media(max-width:650px) {
-        .drafts .actions { flex-basis: 100%; }
-        .drafts .actions .btn { flex: 1; min-height: 44px; }
-    }
-    .txt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; }
+    .txt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; min-width:0; }
     .list li>.grow { display:flex; flex-direction:column; gap:4px; }
-    .txt b { font-weight: 500; }
+    .txt b { font-weight: 550; }
     .txt small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-    .amt { min-width: 90px; text-align: right; }
-    .flt { width: auto !important; min-width: 180px; }
-    .date { min-width:145px; } .year { min-width:90px; width:100px!important; }
-    @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.kpi:nth-child(3){border-left:0}.kpi:nth-child(n+3){border-top:1px solid var(--line)}}
-    @media(max-width:560px){
-        .kpis{grid-template-columns:1fr}.kpi{border-left:0;border-top:1px solid var(--line)}.kpi:first-child{border-top:0}
-        .panel > header { align-items:stretch; }
-        .panel > header .seg { flex-basis:100%; }
-        .flt { width:100% !important; min-width:0; }
-        .panel > header :global(.mp) { flex-basis:100%; }
-        .panel > header .btn { width:100%; }
-        .list > li { gap:9px; }
-        .list .txt small { max-width:100%; }
+    .amt { min-width: 80px; text-align: right; }
+    @media(width < 820px){
+        .pestanas{display:grid;grid-template-columns:1fr 1fr;flex:1 1 100%}
+        .pestanas button{min-height:44px;justify-content:center}
+        .periodo{flex:1}
+        .persona{flex:1 1 100%;min-width:0;width:100% !important}
+        .mov-head .flt{flex:1 1 100%;width:100% !important}
+        .drafts .actions { flex-basis: 100%; justify-content:flex-end; }
+        .drafts .actions .btn { min-height: 44px; }
+        .list li{flex-wrap:wrap}.list li .grow{min-width:100px}
+        .txt small { white-space:normal; overflow:visible; text-overflow:clip; line-height:1.35; }
     }
-    /* teléfono: nada cortado y botones de al menos 40 px para el dedo (informe de npm run capturas) */
-    @media(max-width:600px){ .txt small { white-space:normal; overflow:visible; text-overflow:clip; line-height:1.35; } }
 </style>

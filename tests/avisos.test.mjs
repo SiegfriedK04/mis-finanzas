@@ -133,3 +133,37 @@ test('disco: avisa con menos de 30 GB y la puerta no reanuda con menos de 15 GB'
     assert.equal(items[0].reason, lowSpace);
     assert.ok(!qbCalls.includes('resume'));
 });
+
+test('memoria: avisa tras dos revisiones seguidas sobre el 90 %, no por un pico', async () => {
+    const store = openStore(':memory:'), calls = [];
+    const notifier = { notify: async (cat, m) => { calls.push([cat, m.tag]); return 1; } };
+    let free = 0.05;
+    const mon = createMonitors({ store, notifier, reminders: createReminders({ db: store.db }), now: () => MON10, log: { error() {} },
+        statfs: () => ({ bavail: 1e9, bsize: 4096, blocks: 1e9 }), memory: () => ({ total: 1, free }) });
+    await mon.tick();
+    free = 0.5; await mon.tick();                      // bajó: el pico no cuenta
+    free = 0.05; await mon.tick();
+    assert.equal(calls.filter(c => c[1] === 'ram-alta').length, 0);
+    await mon.tick();
+    assert.deepEqual(calls.filter(c => c[1] === 'ram-alta'), [['servicios', 'ram-alta']]);
+    await mon.tick();
+    assert.equal(calls.filter(c => c[1] === 'ram-alta').length, 1);   // sigue alta: no repite en cada revisión
+});
+
+test('resumen de la mañana: cada perfil puede reescribir sus frases, con variables y sin símbolos raros', async () => {
+    const store = openStore(':memory:'), reminders = createReminders({ db: store.db });
+    const db = store.db, t = Date.now();
+    db.prepare("INSERT INTO calendar_event(title,date,time,created,updated) VALUES('Cita del dentista','2026-12-14','15:30',?,?)").run(t, t);
+    const b = createBriefing({ store, reminders, now: () => Date.parse('2026-12-14T12:00:00Z') });
+    b.save('member', { texts: { intro: '¡Arriba, {nombre}! 🌞 {saludo}.', agenda: 'En tu agenda: {lista}. Son {cantidad}.', outro: 'Que tengas buen día, {nombre}. {raro}', nada: 'x' } });
+    const said = await b.compose('member');
+    assert.match(said, /^¡Arriba, Stephany! Buenos días\./);
+    assert.match(said, /En tu agenda: Cita del dentista a las 3:30 de la tarde\. Son un evento\./);
+    assert.match(said, /Que tengas buen día, Stephany\.$/);
+    assert.doesNotMatch(said, /🌞|\{raro\}/);
+    assert.equal(b.settings('member').texts.nada, undefined);
+    assert.match(await b.compose('owner'), /^Buenos días, Gabriel\. Hoy tienes un evento: /);   // el otro perfil no cambia
+    b.save('member', { texts: { intro: '', agenda: '', outro: '' } });                           // vacío vuelve a la frase de siempre
+    assert.match(await b.compose('member'), /^Buenos días, Stephany\. Hoy tienes un evento: /);
+    assert.equal(b.save('member', { texts: { intro: 'a'.repeat(500) } }).texts.intro.length, 200);
+});

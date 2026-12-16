@@ -2,8 +2,24 @@
 
 ## [Sin publicar]
 
+### Seguridad
+
+- Cada teléfono o PC que entra por Tailscale se aprueba una vez con un código: la identidad de Tailscale sola ya no da acceso (un programa de la PC podía fingirla).
+- La API rechaza nombres de host desconocidos, peticiones de otras páginas web y `Origin: null`; la página lleva CSP.
+- Codex, Claude y Ollama se ejecutan sin las variables secretas de la app; el filtro de la ruta rápida oculta nombres y apodos (las cifras y la moneda se mantienen).
+- Las respuestas que usan la suscripción (Claude/Codex) dicen «Nube · Claude/Codex».
+- Login con espera creciente; webOS no vuelve a una conexión sin cifrar; el texto completo de correos no leídos se borra al confirmar o a los 60 días.
+
+### Corregido
+
+- Agenda se quedaba en «Cargando…» por un nombre que chocaba con `$state` en Recordatorios del hogar.
+
 ### Agregado
 
+- Motor propio del asistente (`server/asistente/`): responde al instante lo cotidiano sin modelo, maneja equipos, música, gastos, agenda, recordatorios y alarmas desde el chat (con confirmación o «Deshacer»), arma planes guiados de viaje y aprende frases por perfil. Ollama queda apagado por defecto y solo como respaldo (#41).
+- Voz local con Whisper para dictar y Dalia para leer; si Dalia falla, se usa la voz del aparato (#41).
+- Llegadas a casa detectadas escuchando la red de forma pasiva, sin pings, y nombres propios para los equipos de la red (#41).
+- Sección Estado del servidor: recursos de la laptop, conexión, velocidad, eventos y botón «Reiniciar Casita» (#41).
 - Dos perfiles (Gabriel y Stephany) por Tailscale, con eventos, tareas e historial del asistente privados filtrados en SQLite, y vistas que cada perfil puede ocultar (#30).
 - Asistente enrutado: IA local con Ollama, modo Profundo con Codex y modelos rápidos (Groq, OpenRouter, Cerebras) sin datos de la casa; respuestas con viñetas y fuentes web para precios y viajes (#31).
 - Actualización en vivo: un cambio hecho desde Siri, otro teléfono o la PC aparece en todas las pantallas abiertas.

@@ -23,9 +23,11 @@ Una nota por hecho. Antes de crear una, busca si ya existe y actualízala. Nunca
 
 - [Descargas seguras en qBittorrent](descargas-seguras.md) — Exclusiones compartidas con el guardián y verificación local sin reinstalar.
 
-- [Ollama con qwen3:4b es el asistente local](asistente-ollama-qwen3.md) — Ollama corre en `127
+- [El asistente responde con su motor propio](asistente-ollama-qwen3.md) — Lo cotidiano lo responde `server/asistente/` sin modelo; qwen3.5:9b es solo el respaldo verificado y, en modo juego, Claude con totales.
 - [La TV usa un launcher propio en tv-launcher/](tv-launcher-propio.md) — `tv-launcher/` es una app webOS con inicio automático, apps y fondos configurables y repos
 - [La red usa AdGuard DNS privado en el router](adguard-dns-en-router.md) — El DNS privado de AdGuard está configurado en el router Tigo ARRIS, con filtros, cuota y r
+
+- [La laptop tiene 16 GB soldados y qué se apagó para liberar RAM](memoria-ram-de-la-laptop.md) — Fuga de OCControl (AWCC), optimización del 14-dic y cómo deshacerla
 
 ## Referencias
 

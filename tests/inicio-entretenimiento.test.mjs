@@ -30,6 +30,7 @@ test('solo consulta novedades si la lista de pendientes llegó vacía', async ()
 test('Spotify tiene prioridad y solo se conserva la pausa solicitada en Inicio', async () => {
     const pista = { title: 'Canción', artists: ['A', 'B'], playing: true, device: { name: 'Sala' } };
     const activa = await sonido(ruta => {
+        if (ruta === '/api/alexa/status') return { connected: true };
         assert.equal(ruta, '/api/spotify/now-playing');
         return pista;
     });
@@ -46,7 +47,9 @@ test('Alexa busca el aparato que suena aunque otro esté sin conexión o falle',
         '/api/alexa/status': { connected: true },
         '/api/alexa/devices': [{ serial: 'X', online: false }, { serial: 'Y', online: true }, { serial: 'A+B', online: true, name: 'Sala' }],
         '/api/alexa/now-playing?serial=Y': null,
-        '/api/alexa/now-playing?serial=A%2BB': { title: 'Radio', state: 'PLAYING' }
+        '/api/alexa/now-playing?serial=A%2BB': { title: 'Radio', state: 'PLAYING' },
+        // sin carátula de Alexa, se busca en Spotify por el nombre de la Echo
+        '/api/spotify/now-playing?device=Sala': null
     };
     const get = ruta => { assert.ok(ruta in respuestas); return respuestas[ruta]; };
     const activa = await sonido(get);
