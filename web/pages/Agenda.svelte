@@ -1,15 +1,16 @@
 <script>
     let { secciones } = $props();
     import { MediaQuery } from 'svelte/reactivity';
-    import { ChevronLeft, ChevronRight, Plus, Search, X } from '@lucide/svelte';
+    import { ChevronLeft, ChevronRight, Plus, Search } from '@lucide/svelte';
     import { api, post, patch, ui, toast, changed, session } from '../lib/api.svelte.js';
     import { preferences, updatePrefs } from '../lib/profile.svelte.js';
     import { monthName, shortMonth, today, day, money } from '../lib/fmt.js';
     import RecordatoriosHogar from '../components/RecordatoriosHogar.svelte';
     import Calendario from '../components/agenda/Calendario.svelte';
     import Dia from '../components/agenda/Dia.svelte';
+    import Modal from '../components/Modal.svelte';
     import Editor from '../components/agenda/Editor.svelte';
-    import { agrupar, calendario, cambiarMes, grupo, modal, numero, sumar, tipos, resumen, titulo as tituloDe, abreviado } from '../components/agenda/calendario.js';
+    import { agrupar, calendario, cambiarMes, grupo, numero, sumar, tipos, resumen, titulo as tituloDe, abreviado, fechaLarga, cuentaTexto } from '../components/agenda/calendario.js';
 
     const movil = new MediaQuery('(width < 820px)');
     const hoy = today();
@@ -45,6 +46,9 @@
     const porDia = $derived(agrupar(datos?.events || [], oculto ? [] : hogar?.items || [], filtros, busqueda));
     const lista = $derived(fechas.filter(f => f.startsWith(periodo) && porDia.has(f)));
     // teléfono, vista semana: los 6 días que siguen al elegido, en tarjetas de dos en dos (la carga ya trae 6 días más)
+    // Lista de los próximos 14 días con actividades, para el teléfono (en el mes, el calendario solo muestra puntos).
+    const base14 = $derived(fechas.includes(hoy) ? hoy : fechas[0]);
+    const quince = $derived(Array.from({ length:14 }, (_, i) => sumar(base14, i)).filter(f => (porDia.get(f) || []).length));
     const proximos = $derived(Array.from({ length:6 }, (_, i) => sumar(seleccion, i + 1)));
     const esta = $derived(resumen(fechas, porDia, filtros, hoy, money));
     const vacio = $derived(fallo || (!datos ? 'Cargando…' : busqueda.trim() ? 'Sin coincidencias.' :
@@ -173,6 +177,25 @@
     <div class="contenido" class:mes class:lista={!mes && !semana} class:semana-pc={semana && !movil.current}>
         {#if mes || (semana && !movil.current)}
             <Calendario {fechas} {hoy} {seleccion} {semana} movil={movil.current} {porDia} {elegir} {abrir} agregar={semana ? nuevo : null}/>
+            {#if mes && movil.current}
+                <section class="panel quince" aria-label="Próximos 14 días">
+                    <h2>{base14 === hoy ? 'Próximos 14 días' : 'Primeros 14 días del período'}</h2>
+                    {#each quince as fecha (fecha)}
+                        {@const items = porDia.get(fecha) || []}
+                        <button class="q-dia" aria-label={fechaLarga(fecha) + ', ' + cuentaTexto(items.length)} onclick={() => elegir(fecha)}>
+                            <span class="q-fecha"><small>{abreviado(fecha)}</small><b>{numero(fecha)}</b></span>
+                            <span class="q-items">
+                                {#each items.slice(0, 3) as e (e.type + e.id)}
+                                    <span class="resto-item" data-grupo={grupo(e.type)}><i></i><span class="grow">{tituloDe(e, money)}</span></span>
+                                {/each}
+                                {#if items.length > 3}<span class="prox-nota">+{items.length - 3} más</span>{/if}
+                            </span>
+                        </button>
+                    {:else}
+                        <p class="muted small">Nada en los próximos 14 días.</p>
+                    {/each}
+                </section>
+            {/if}
         {:else if semana}
             <div class="dias">
                 {@render dia(seleccion, false, true, true)}
@@ -236,10 +259,10 @@
     {/if}
 
     {#if mostrarDia}
-        <dialog use:modal aria-label="Agenda del día" oncancel={() => mostrarDia = false}>
-            <button class="btn ghost circular cerrar" aria-label="Cerrar" onclick={() => mostrarDia = false}><X size={16}/></button>
+        <Modal title="Agenda del día" onclose={() => mostrarDia = false}>
             {@render dia(seleccion, false, true)}
-        </dialog>
+            <div class="pie"><span class="grow"></span><button class="btn ghost" onclick={() => mostrarDia = false}>Cerrar</button></div>
+        </Modal>
     {/if}
     {#if entrada}
         <Editor {entrada} cerrar={() => entrada = null} {guardado} {completar} {ocupado}/>
@@ -275,8 +298,6 @@
     .alertas button { border:0; border-top:1px solid var(--line); text-align:left; background:none; min-height:44px; cursor:pointer; padding:6px 0; font-size:14px; overflow-wrap:anywhere; }
     .alertas button:hover { color:var(--accent-ink); }
     .alertas small { display:block; color:var(--ink-3); }
-    dialog { padding:0; border:0; max-height:92dvh; overflow:auto; }
-    .cerrar { position:absolute; top:6px; right:10px; width:30px; height:30px; padding:0; }
     @media(width >= 1024px) {
         .mes, .lista, .semana-pc { grid-template-columns:minmax(0,1fr) clamp(245px,29%,320px); }
     }
@@ -285,6 +306,10 @@
     .esta-fila i, .resto-item i { width:8px; height:8px; border-radius:50%; background:var(--tono); flex:none; margin-top:6px; }
     .esta-fila span { display:grid; gap:2px; min-width:0; } .esta-fila b { font-size:14px; } .esta-fila small { font-size:12.5px; color:var(--ink-3); overflow-wrap:anywhere; }
     .resto { gap:12px; }
+    .quince { display:grid; gap:8px; }
+    .q-dia { display:grid; grid-template-columns:52px minmax(0,1fr); gap:10px; align-items:start; text-align:left; padding:8px 4px; border-top:1px solid var(--line); min-height:44px; }
+    .q-fecha { display:grid; justify-items:center; } .q-fecha small { font-size:12px; color:var(--ink-3); } .q-fecha b { font-size:18px; }
+    .q-items { display:grid; gap:3px; min-width:0; }
     .proximos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
     .prox { display:grid; align-content:start; gap:4px; min-width:0; min-height:86px; padding:10px 12px; border-radius:14px;
         border:1px solid var(--line-2); background:var(--surface-2); color:var(--ink); font:inherit; text-align:left; cursor:pointer; }

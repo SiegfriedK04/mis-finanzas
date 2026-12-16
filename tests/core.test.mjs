@@ -156,6 +156,22 @@ test('recurring: "Pagado" records the expense and moves the date', () => {
     assert.equal(s.recurring().length, 1);
 });
 
+test('recurring: lo vencido de meses anteriores sin pagar cuenta en el mes en curso como atrasado', () => {
+    const s = fresh();
+    const mes = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Panama' }).slice(0, 7);
+    const [y, m] = mes.split('-').map(Number);
+    const antes = new Date(Date.UTC(y, m - 3, 10)).toISOString().slice(0, 10);   // hace dos meses, día 10
+    s.saveRecurring({ kind: 'bill', name: 'Internet', amount: 40, cadence: 'monthly', next_due: antes });
+    const actual = s.summary(mes);
+    const atrasados = actual.scheduledPayments.filter(p => p.overdue);
+    assert.equal(atrasados.length, 2);                              // los dos meses sin pagar
+    assert.equal(actual.scheduledPayments.filter(p => !p.overdue).length, 1);   // y el de este mes
+    assert.equal(actual.scheduledRecurring, 120);
+    // un mes pasado se ve como fue: sin arrastrar atrasos
+    const pasado = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+    assert.ok(s.summary(pasado).scheduledPayments.every(p => !p.overdue));
+});
+
 test('projects: contributions, tasks, linked spending and agenda stay consistent', () => {
     const s = fresh();
     const project = s.saveProject({ name: 'Renovar la cocina', description: 'Proyecto familiar', target_amount: 3000, deadline: '2027-06-30', priority: 'high' });

@@ -1,4 +1,5 @@
 import {session,ui,patch,toast} from './api.svelte.js';
+import { colorLegible } from './contraste.js';
 
 import { normalizeCards } from './secciones.js';
 
@@ -36,6 +37,12 @@ function render(){
     document.documentElement.dataset.mode=v.mode;
     document.documentElement.style.setProperty('--user-primary',v.primary);
     document.documentElement.style.setProperty('--user-secondary',v.secondary);
+    document.documentElement.style.setProperty('--user-primary-btn',colorLegible(v.primary));
+    // index.html lee estas claves antes de pintar: así quien usa el tema oscuro no ve un destello claro al abrir
+    try{ localStorage.setItem('mf.mode',v.mode); localStorage.setItem('mf.primary',v.primary); localStorage.setItem('mf.secondary',v.secondary); }catch{}
+    // color de la barra del sistema (iPhone/Android) igual al fondo del tema elegido
+    const meta=document.querySelector('meta[name="theme-color"]');
+    if(meta) meta.content=getComputedStyle(document.body).backgroundColor||meta.content;
 }
 export function setupProfile(){
     shared={...session.preferences};

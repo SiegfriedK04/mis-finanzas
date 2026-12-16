@@ -4,7 +4,7 @@
     import { api, post, toast } from '../lib/api.svelte.js';
     import { preferences, updatePrefs } from '../lib/profile.svelte.js';
     import { ago } from '../lib/fmt.js';
-    import { Bell, BellOff, Send, Sunrise, Play, Eye, Trash2, MessageSquareQuote, RotateCcw } from '@lucide/svelte';
+    import { Bell, BellOff, Send, Sunrise, Play, Eye, Trash2, MessageSquareQuote, RotateCcw, House } from '@lucide/svelte';
 
     let n = $state(null), busy = $state(''), brief = $state(null), sections = $state([]), texts = $state([]), echos = $state([]), preview = $state('');
     let editing = $state({});   // lo que se está escribiendo en cada frase, antes de guardarlo
@@ -15,6 +15,7 @@
 
     async function load() {
         try { n = await api('/api/notify/state'); } catch (e) { toast(e.message, true); }
+        try { tel = await api('/api/llegada/telefono'); } catch { tel = null; }
         try { const b = await api('/api/briefing'); brief = b.settings; sections = b.sections; texts = b.texts || []; } catch { brief = null; }
         try { const st = await api('/api/alexa/status'); echos = st.connected ? await api('/api/alexa/devices') : []; } catch { echos = []; }
     }
@@ -24,9 +25,11 @@
     async function enable() {
         busy = 'enable';
         try {
+            // UI-15: WebKit exige pedir el permiso durante el toque, antes de cualquier await.
+            const permiso = Notification.requestPermission();
             const reg = await navigator.serviceWorker.register('/sw.js');
             await navigator.serviceWorker.ready;
-            if (await Notification.requestPermission() !== 'granted') throw new Error('El teléfono no dio permiso. Actívalo en Ajustes del iPhone › Notificaciones › Casita Hub.');
+            if (await permiso !== 'granted') throw new Error('El teléfono no dio permiso. Actívalo en Ajustes del iPhone › Notificaciones › Casita Hub.');
             const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(n.publicKey) });
             n = await post('/api/notify/subscribe', { subscription: sub.toJSON() });
             if (!n.prefs.enabled) n = await post('/api/notify/prefs', { enabled: true });
@@ -56,6 +59,10 @@
     }
     const areas = {};
     let todos = $state(false);
+    // Mi teléfono: Casita lo reconoce al conectarse al Wi-Fi de la casa y envía los recordatorios «cuando llegue a casa».
+    let tel = $state(null);
+    async function elegirTel(key) { try { tel = await post('/api/llegada/telefono', { key: key || null }); toast(key ? 'Listo, Casita reconocerá tu teléfono al llegar' : 'Quitado'); } catch (e) { toast(e.message, true); } }
+    const etiquetaTel = e => (e.nombre || 'Teléfono o tableta') + ' · ' + e.ip + (e.presente ? ' · conectado ahora' : '');
 </script>
 
 <div class="avisos-grid">
@@ -145,6 +152,16 @@
         </fieldset>
     {/if}
     <label class="line"><input type="checkbox" checked={preferences.values.notifications} onchange={()=>updatePrefs({notifications:!preferences.values.notifications})}/>Mostrar avisos de Agenda en el menú</label>
+</section>
+
+<section class="panel llegada">
+    <header class="cab-card"><span class="mark"><House size={18} /></span><div class="grow"><h2>Al llegar a casa</h2><small class="muted">{tel?.elegido ? 'Tu teléfono está elegido' : 'Elige tu teléfono'}</small></div></header>
+    <p class="muted small">Si le pides al asistente «recuérdame … cuando llegue a casa», te llega el aviso cuando tu teléfono se conecta al Wi‑Fi de la casa. No hace falta ningún Atajo.</p>
+    {#if !tel}<p class="muted small">Cargando…</p>
+    {:else}
+        <label>Mi teléfono<select value={tel.elegido || ''} onchange={e => elegirTel(e.currentTarget.value)}><option value="">Ninguno</option>{#each tel.equipos as e (e.key)}<option value={e.key}>{etiquetaTel(e)}</option>{/each}</select></label>
+        <p class="muted small">Elígelo estando en casa: el tuyo aparece como «conectado ahora». En el iPhone, Ajustes › Wi‑Fi › tu red › «Dirección privada de Wi‑Fi» debe estar en <b>Fija</b> o desactivada.</p>
+    {/if}
 </section>
 
 <section class="panel ultimos">

@@ -1,7 +1,7 @@
+import { panamaToday } from './fechas.mjs';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { pickCategory } from './ai-gastos.mjs';
 
-const panama = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Panama' });
 // hora del pago en Panamá: la automatización de Wallet corre al momento, así que la hora de llegada es la del cobro
 const hour = stamp => new Date(stamp).toLocaleTimeString('es-PA', { timeZone: 'America/Panama', hour: 'numeric', minute: '2-digit' });
 const sha256 = value => createHash('sha256').update(value).digest('hex');
@@ -12,7 +12,7 @@ function paymentDay(date, stamp) {
         const day = new Date(date);
         if (Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === date) return date;
     }
-    return panama.format(stamp);
+    return panamaToday(stamp);
 }
 
 function parseAmount(text) {
@@ -96,6 +96,12 @@ export function createIngest({ store, personFor = profile => null, now = Date.no
         db.prepare('INSERT INTO ingest_rate(device_id, stamp) VALUES (?, ?)').run(device.id, stamp);
     }
 
+    // El prefijo identifica la compra y el sufijo permite buscar la ventana móvil con el índice existente.
+    function walletKey(device, amount, vendor, date, stamp) {
+        const hash = sha256(JSON.stringify([device.id, amount, vendor.toLowerCase(), date]));
+        return 'wallet:' + hash + ':' + String(stamp).padStart(13, '0');
+    }
+
     function register(device, expense, stamp) {
         const { vendor, amount, date, source_key } = expense;
         const active = db.prepare('SELECT 1 FROM ingest_device WHERE id = ? AND profile = ? AND revoked = 0')
@@ -103,7 +109,8 @@ export function createIngest({ store, personFor = profile => null, now = Date.no
         if (!active) throw Error('El dispositivo no está autorizado.');
 
         const detail = `${vendor} · $${amount.toFixed(2)}`;
-        const prior = db.prepare('SELECT id FROM expense WHERE source_key = ?').get(source_key);
+        const prior = db.prepare("SELECT id FROM expense WHERE source='wallet' AND source_key BETWEEN ? AND ?")
+            .get(walletKey(device, amount, vendor, date, stamp - 120_000), source_key);
         if (prior) return { id: prior.id, duplicate: true, similar: null, message: `Ya guardado: ${detail}` };
 
         // Ventana móvil de una hora. Un reintento tampoco consume cupo cuando ya hay 30 pagos.
@@ -133,7 +140,7 @@ export function createIngest({ store, personFor = profile => null, now = Date.no
         const vendor = (clean(merchant) || clean(name) || 'Pago con Apple Pay').slice(0, 120);
         const label = clean(card);
         const method = label ? `Apple Pay · ${label}`.slice(0, 40) : 'Apple Pay';
-        const source_key = sha256(JSON.stringify([device.id, amount, vendor.toLowerCase(), date, Math.floor(stamp / 60_000)]));
+        const source_key = walletKey(device, amount, vendor, date, stamp);
 
         return store.asProfile(device.profile, () => {
             // El gasto y el uso del cupo se confirman juntos, incluso dentro de otra transacción.

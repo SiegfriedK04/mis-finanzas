@@ -2,12 +2,13 @@
     import { post, patch, del, changed } from '../lib/api.svelte.js';
     import { preferences, updatePrefs } from '../lib/profile.svelte.js';
     import { day } from '../lib/fmt.js';
-    import { modal } from './agenda/calendario.js';
+    import Modal from './Modal.svelte';
+    import ConfirmDialog from './ConfirmDialog.svelte';
     import { Check, Plus, EyeOff, Eye, Home, User, HousePlug, Trash2 } from '@lucide/svelte';
 
     let { data, completar, ocupado, fallo } = $props();
     const UNITS = { dias: ['día', 'días'], semanas: ['semana', 'semanas'], meses: ['mes', 'meses'], anios: ['año', 'años'] };
-    let form = $state(null), busy = $state(false), error = $state('');
+    let confirmarBorrar = $state(false), form = $state(null), busy = $state(false), error = $state('');
     const hidden = $derived(!!preferences.values.remindersHidden);
 
     const every = r => r.every === 1 ? 'Cada ' + UNITS[r.unit][0] : `Cada ${r.every} ${UNITS[r.unit][1]}`;
@@ -27,9 +28,8 @@
     }
 
     async function remove() {
-        if (!window.confirm(`¿Borrar «${form.title}»?`)) return;
         busy = true;
-        try { await del('/api/reminders/' + form.id); form = null; changed(); }
+        try { await del('/api/reminders/' + form.id); confirmarBorrar = false; form = null; changed(); }
         catch (err) { error = err.message; }
         finally { busy = false; }
     }
@@ -66,8 +66,7 @@
 {/if}
 
 {#if form}
-    <dialog use:modal aria-label="Recordatorio del hogar" oncancel={e => { if (busy) e.preventDefault(); else form = null; }}><form class="rem-form" onsubmit={save}>
-        <header class="row"><h2 class="grow">{form.id ? 'Editar recordatorio' : 'Nuevo recordatorio'}</h2></header>
+    <Modal title={form.id ? 'Editar recordatorio' : 'Nuevo recordatorio'} onclose={() => { form = null; }} {busy}><form class="rem-form" onsubmit={save}>
         <label class="field">Qué hay que hacer<input bind:value={form.title} maxlength="80" required placeholder="Cambiar el filtro del aire" /></label>
         <div class="fields">
             <label class="field">Cada<input type="number" min="1" max="365" bind:value={form.every} required /></label>
@@ -81,9 +80,12 @@
         <label class="row"><input type="checkbox" bind:checked={form.notify} />Avisarme ese día (si activaste los avisos de recordatorios)</label>
         <label class="field">Nota<input bind:value={form.note} maxlength="200" placeholder="Talla del filtro, número de cliente…" /></label>
         {#if error}<p class="errline" role="alert">{error}</p>{/if}
-        <footer class="row">{#if form.id}<button type="button" class="btn danger ghost" disabled={busy} onclick={remove}><Trash2 size={15} />Borrar</button>{/if}<span class="grow"></span>
-            <button type="button" class="btn" disabled={busy} onclick={() => form = null}>Cancelar</button><button class="btn primary" disabled={busy}>Guardar</button></footer>
-    </form></dialog>
+        <div class="pie">{#if form.id}<button type="button" class="btn danger ghost" disabled={busy} onclick={() => { confirmarBorrar = true; }}><Trash2 size={15} />Borrar</button>{/if}<span class="grow"></span>
+            <button type="button" class="btn" disabled={busy} onclick={() => form = null}>Cancelar</button><button class="btn primary" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button></div>
+    </form></Modal>
+{/if}
+{#if form && confirmarBorrar}
+    <ConfirmDialog title="Borrar recordatorio" text={`¿Borrar «${form.title}»?`} confirmLabel="Borrar" danger onconfirm={remove} onclose={() => { confirmarBorrar = false; }} />
 {/if}
 
 
@@ -105,7 +107,6 @@
     .ideas { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding-bottom:6px; }
     .ideas .btn, .mostrar { white-space:normal; font-size:13px; }
     .ideas .btn { width:100%; min-height:44px; padding:7px 10px; justify-content:center; text-align:center; line-height:1.25; }
-    dialog { max-height:92dvh; overflow:auto; }
     .rem-form { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
     .fields { grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr)); gap:10px; }
     .owner { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
@@ -115,7 +116,5 @@
     input[type=checkbox] { flex:none; }
     @media(width < 820px) {
         header button, .listo { width:44px; height:44px; }
-        footer { gap:5px; }
-        footer .btn { padding-inline:9px; }
     }
 </style>

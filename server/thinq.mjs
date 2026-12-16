@@ -30,17 +30,52 @@ const READING_LABELS = {
 };
 const VALUE_NAMES = { POWER_ON:'Encendido', POWER_OFF:'Apagado', NORMAL:'Normal', ERROR:'Error', AIR_DRY:'Secar', COOL:'Enfriar', FAN:'Ventilador', LOW:'Baja', MID:'Media', HIGH:'Alta', AUTO:'Automática', ON:'Encendida', OFF:'Apagada', SET:'Configurado', UNSET:'Sin configurar', true:'Sí', false:'No' };
 
-function apiError(result, fallback) {
-    if (result?.status >= 200 && result.status < 300) return null;
-    const code = String(result?.errorCode || '');
-    if (['1103', '1218', '1302'].includes(code) || result?.status === 401) return new Error('El token de LG ThinQ no es válido o fue revocado');
-    if (code === '1304') return new Error('Acepta primero los términos pendientes en la aplicación LG ThinQ');
-    if (code === '1222') return new Error('El dispositivo está desconectado de LG ThinQ');
-    if (code === '1306') return new Error('LG limitó temporalmente las consultas. Intenta nuevamente en unos minutos');
-    if (code === '1307') return new Error('El país seleccionado no coincide con la cuenta LG ThinQ');
-    return new Error(result?.errorMessage || `${fallback} (${result?.status || 'sin respuesta'})`);
+const PERFIL_TTL = 6 * 3600000;      // los perfiles de LG casi no cambian
+const PAUSA_1222 = 600000;           // un equipo «no conectado» se deja en paz 10 minutos
+const AVISO_LG = 'LG está saturado. Mostramos los últimos datos disponibles.';
+const LISTA_TTL = 600000;             // la lista de equipos que reusan las órdenes
+const ultimosErrores = new Map();
+function apiError(result, equipo = "") {
+    if (result?.status >= 200 && result.status < 300 && (!result.errorCode || /^0+$/.test(result.errorCode))) return null;
+    const codigo = String(result?.errorCode || result?.status || 'sin respuesta').replace(/[^0-9]/g, '').slice(0, 10) || 'sin respuesta';
+    const mensaje = String(result?.errorMessage || '').replace(/(?:token|authorization)\s*[:=]\s*\S+|thinqpat_\S+|bearer\s+\S+|\S{30,}|\S+@\S+/gi, '[omitido]').replace(/[\r\n]/g, ' ').slice(0, 180);
+    const clave = equipo + ':' + codigo;
+    if (!ultimosErrores.has(clave) || Date.now() - ultimosErrores.get(clave) >= 3600000) {
+        ultimosErrores.set(clave, Date.now());
+        console.log('ThinQ · errorCode', codigo, 'errorMessage', mensaje);
+    }
+    // 1103 y 1218 son «token inválido» en ThinQ Connect; 1302 (API no permitida) es de la orden, no del token
+    const motivo = result?.status === 401 || ['1103', '1218'].includes(codigo) ? 'token'
+        : (!result?.status && !result?.errorCode) || result?.status >= 500 || result?.status === 408 ? 'red' : 'valor';
+    const detalle = codigo === '1222' ? 'El dispositivo está desconectado de LG ThinQ' : motivo === 'token' ? `El token de LG ThinQ no es válido o fue revocado (${codigo})`
+        : motivo === 'red' ? 'LG ThinQ no respondió' : ({
+            1304: 'Acepta primero los términos pendientes en la aplicación LG ThinQ',
+            1306: 'LG limitó temporalmente las consultas. Intenta nuevamente en unos minutos',
+            1314: 'LG limitó temporalmente las consultas. Intenta nuevamente en unos minutos',
+            1307: 'El país seleccionado no coincide con la cuenta LG ThinQ',
+        })[codigo] || `LG no aceptó la orden (${codigo})`;
+    return Object.assign(new Error(detalle), { motivo, codigo });
 }
-function bodyOf(result, fallback) { const error = apiError(result, fallback); if (error) throw error; return result?.body ?? null; }
+function fallo(error) {
+    const detalle = error.motivo ? error.message : 'LG ThinQ no respondió';
+    return { ok:false, motivo:error.motivo || 'red', detalle, detail:detalle };
+}
+function propiedadFan(profile) {
+    return writable(profile,'airFlow','windStrengthDetail')?.length ? 'windStrengthDetail' : 'windStrength';
+}
+function escribibles(profile) {
+    const salida = {};
+    for (const [recurso, campos] of Object.entries(profile?.property || {})) {
+        for (const campo of Object.keys(campos || {})) {
+            const w = writable(profile, recurso, campo);
+            if (w == null) continue;
+            salida[recurso + '.' + campo] = Array.isArray(w) ? w.map(String)
+                : w.min != null ? [`mín. ${w.min}`, `máx. ${w.max}`, `paso ${w.step || 1}`] : [];
+        }
+    }
+    return salida;
+}
+function bodyOf(result, equipo) { const error = apiError(result, equipo); if (error) throw error; return result?.body ?? null; }
 
 function primitiveReadings(value, prefix = '', output = []) {
     if (output.length >= 12 || value == null) return output;
@@ -65,8 +100,8 @@ function actionsFor(type, profile, state) {
     if (temp && Number.isFinite(temp.min) && Number.isFinite(temp.max)) actions.push({ id:'temperature', control:'number', value:state?.temperature?.targetTemperature??temp.min, min:temp.min, max:temp.max, step:temp.step||1, label:'Temperatura' });
     const modes=writable(profile,'airConJobMode','currentJobMode');
     if (Array.isArray(modes)) actions.push({ id:'mode', control:'select', value:state?.airConJobMode?.currentJobMode||modes[0], options:modes, label:'Modo' });
-    const fan=writable(profile,'airFlow','windStrength');
-    if (Array.isArray(fan)) actions.push({ id:'fan', control:'select', value:state?.airFlow?.windStrength||fan[0], options:fan, label:'Ventilador' });
+    const campo=propiedadFan(profile), fan=writable(profile,'airFlow',campo);
+    if (Array.isArray(fan)) actions.push({ id:'fan', control:'select', value:state?.airFlow?.[campo]||fan[0], options:fan, label:'Ventilador' });
     return actions;
 }
 function normalizeDevice(device, state, profile = null, stateError = null) {
@@ -82,18 +117,42 @@ function controlPayload(profile, action, value) {
     const allowed=(resource,property)=>writable(profile,resource,property);
     if (action==='power' && allowed('operation','airConOperationMode')?.includes(value)) return { operation:{ airConOperationMode:value } };
     if (action==='mode' && allowed('airConJobMode','currentJobMode')?.includes(value)) return { airConJobMode:{ currentJobMode:value } };
-    if (action==='fan' && allowed('airFlow','windStrength')?.includes(value)) return { airFlow:{ windStrength:value } };
+    if (action==='fan' && allowed('airFlow',propiedadFan(profile))?.includes(value)) return { airFlow:{ [propiedadFan(profile)]:value } };
     if (action==='temperature') { const range=allowed('temperature','targetTemperature'), number=Number(value); if (range && Number.isFinite(number) && number>=range.min && number<=range.max && Math.abs((number-range.min)/(range.step||1)-Math.round((number-range.min)/(range.step||1)))<1e-8) return { temperature:{ targetTemperature:number } }; }
-    throw new Error('Ese control no está disponible para este dispositivo LG');
+    throw Object.assign(new Error('Ese control no está disponible para este dispositivo LG'), { motivo:'valor' });
 }
 
-export function createThinQ({ store, secret, apiFactory = (token, country, clientId) => new ThinQApi(token, country, clientId), discoverLocal = discoverWebOs, remote = createWebOsRemote({ store, secret }), lookupMac = findLocalMac, wake = wakeTv }) {
+// Esperas entre consultas tras una orden de encendido (ms): sin sondeo continuo.
+const ESPERAS_TV = [2000, 3000, 5000, 8000, 12000, 15000, 15000];
+export function createThinQ({ store, secret, programar = setTimeout, esperasTv = ESPERAS_TV, apiFactory = (token, country, clientId) => new ThinQApi(token, country, clientId), discoverLocal = discoverWebOs, remote = createWebOsRemote({ store, secret }), lookupMac = findLocalMac, wake = wakeTv }) {
+    const perfiles = new Map(), pausados = new Map();
+    let listaCache = null, pausaNube = 0, foto = [], pendiente;
+    function limitar(error) {
+        if (!['1314','1306'].includes(error.codigo)) return false;
+        pausaNube = Date.now() + 600000;
+        return true;
+    }
+    function lista(api) {
+        if (listaCache && (Date.now()-listaCache.ts < LISTA_TTL || pausaNube > Date.now())) return listaCache.devices;
+        return listRaw(api).then(devices => {
+            listaCache = {ts:Date.now(), devices};
+            return devices;
+        });
+    }
+    const pausa = id => { const hasta = pausados.get(id); if (hasta > Date.now()) return true; pausados.delete(id); return false; };
+    async function perfil(api, id) {
+        const guardado = perfiles.get(id);
+        if (guardado && Date.now() - guardado.ts < PERFIL_TTL) return guardado.body;
+        const body = bodyOf(await api.asyncGetDeviceProfile(id), id);
+        perfiles.set(id, { ts: Date.now(), body });
+        return body;
+    }
     const box = sealer(secret), stored = () => store.getSetting('thinQ');
     const cachedLocal = () => store.getSetting('webOsDevices', []);
     const launcherPrefs=()=>store.getSetting('webOsLauncherAutoStart',{});
     // Share a live, authenticated reading with the launcher. Never use a cached
     // "on" or a successful Wake-on-LAN send as proof that the TV is reachable.
-    const probes=new Map();
+    const probes=new Map(), encendidas=new Map();
     function readPower(address){
         if(!address || !store.getSetting('webOsClientKeys',{})[address]) return Promise.resolve('unknown');
         if(!probes.has(address)){
@@ -106,6 +165,22 @@ export function createThinQ({ store, secret, apiFactory = (token, country, clien
         const prefs=launcherPrefs(), keys=store.getSetting('webOsClientKeys',{});
         return cachedLocal().filter(d=>prefs[d.id]===true&&keys[d.address]);
     },powerState:readPower,launch:address=>remote.launchCasita(address)});
+    let vigilando = false;
+    function vigilarTrasOrden(address){
+        watcher.armar(address);
+        if(vigilando)return;
+        vigilando=true;
+        let paso=0;
+        const siguiente=()=>{
+            if(paso>=esperasTv.length||!watcher.waiting()){vigilando=false;return}
+            const timer=programar(async()=>{
+                try{await watcher.tick()}catch{/* se reintenta en la siguiente espera */}
+                paso++;siguiente();
+            },esperasTv[paso]);
+            timer?.unref?.();
+        };
+        siguiente();
+    }
     function setAutoStart(entityId,enabled){
         const tv=cachedLocal().find(d=>d.id===entityId);
         if(!tv||typeof enabled!=='boolean')throw new Error('Configuración de inicio no válida');
@@ -114,20 +189,22 @@ export function createThinQ({ store, secret, apiFactory = (token, country, clien
     }
     const publicConfig = () => { const value=stored(); return value ? { connected:!!value.token, country:value.country || 'PA' } : { connected:false, country:'PA' }; };
     const credentials = () => { const value=stored(); return value?.token ? { ...value, token:box.open(value.token) } : null; };
-    const client = () => { const cfg=credentials(); if (!cfg) throw new Error('Conecta LG ThinQ primero'); return apiFactory(cfg.token,cfg.country,cfg.clientId); };
-    async function listRaw(api=client()) { const body=bodyOf(await api.asyncGetDeviceList(),'LG ThinQ no pudo consultar los dispositivos'); return Array.isArray(body) ? body : Array.isArray(body?.devices) ? body.devices : []; }
+    const client = () => { const cfg=credentials(); if (!cfg) throw Object.assign(new Error('Conecta LG ThinQ primero'), { motivo:'valor', codigo:'sin configurar' }); return apiFactory(cfg.token,cfg.country,cfg.clientId); };
+    async function listRaw(api=client()) { try { const body=bodyOf(await api.asyncGetDeviceList()); return Array.isArray(body) ? body : Array.isArray(body?.devices) ? body.devices : []; } catch(error) { limitar(error); throw error; } }
     async function connect({ token, country='PA' }) {
         const old=credentials(), cleanToken=String(token || old?.token || '').trim(), cleanCountry=String(country || old?.country || 'PA').trim().toUpperCase();
         if (!/^thinqpat_[a-z0-9]{30,}$/i.test(cleanToken)) throw new Error('Pega un token personal válido de LG ThinQ');
         if (!COUNTRY.test(cleanCountry)) throw new Error('Selecciona el país de tu cuenta LG ThinQ');
         const clientId=old?.clientId || randomUUID(), api=apiFactory(cleanToken,cleanCountry,clientId), devices=await listRaw(api);
         store.setSetting('thinQ',{ token:box.seal(cleanToken), country:cleanCountry, clientId });
+        listaCache=null; pausaNube=0; foto=[]; pendiente=null; perfiles.clear(); pausados.clear();
         return { ...publicConfig(), device_count:devices.length };
     }
     async function status() {
-        if (!stored()) return { ...publicConfig(), ok:false, detail:'LG ThinQ no está configurado' };
-        try { const devices=await listRaw(); return { ...publicConfig(), ok:true, device_count:devices.length, detail:`${devices.length} dispositivo${devices.length===1?'':'s'} disponible${devices.length===1?'':'s'}` }; }
-        catch(error) { return { ...publicConfig(), ok:false, detail:error.message }; }
+        if (!stored()) return { ...publicConfig(), ok:false, motivo:'valor', detalle:'LG ThinQ no está configurado', detail:'LG ThinQ no está configurado' };
+        if (pausaNube > Date.now()) return { ...publicConfig(), stale:true, aviso:AVISO_LG, device_count:foto.length };
+        try { const devices=await lista(client()); return { ...publicConfig(), ok:true, device_count:devices.length, detail:`${devices.length} dispositivo${devices.length===1?'':'s'} disponible${devices.length===1?'':'s'}` }; }
+        catch(error) { return { ...publicConfig(), ...fallo(error) }; }
     }
     const localKey = device => String(device.address || '').trim() || `${String(device.model || '').trim().toLowerCase()}|${String(device.name || '').trim().toLowerCase()}`;
     const tvActions = [
@@ -137,8 +214,9 @@ export function createThinQ({ store, secret, apiFactory = (token, country, clien
     const tvOnline=(power,advertised)=>power==='on'||power==='awake'||(advertised && power!=='off');
     function tvView({mac,...device},power,advertised=false) {
         const online=tvOnline(power,advertised);
+        // La estimación del asistente no altera el estado real ni el arranque del lanzador.
         const state=online?'En línea':power==='off'?'Apagado':power==='unknown'?'Sin confirmar':'Sin conexión';
-        return {...device,online,state,remote:true,actions:online?tvActions:[],
+        return {...device,online,state,remote:true,encendidoReciente:Date.now()-encendidas.get(device.id)<120000,actions:online?tvActions:[],
             readings:[{label:'Conexión',value:online?'Red local':state},
                 {label:online?'Dirección':'Última dirección',value:device.address||'No disponible'}],
             wake_available:!!mac,auto_launch:launcherPrefs()[device.id]===true};
@@ -175,21 +253,60 @@ export function createThinQ({ store, secret, apiFactory = (token, country, clien
         return local;
     }
     async function cloudEntities(){
-        const api=client(),devices=await listRaw(api);
+        const api=client(),devices=await lista(api);
+
         return Promise.all(devices.map(async device => {
+            if (pausa(device.deviceId)) {
+                const info = fallo(Object.assign(new Error('El dispositivo está desconectado de LG ThinQ'), { motivo:'red' }));
+                return { ...normalizeDevice(device,null,null,info.detalle), ...info };
+            }
             try {
-                const [state,profile]=await Promise.all([api.asyncGetDeviceStatus(device.deviceId),api.asyncGetDeviceProfile(device.deviceId)]);
-                return normalizeDevice(device,bodyOf(state,'No se pudo consultar el dispositivo'),bodyOf(profile,'No se pudo consultar el perfil'));
-            } catch(error) { return normalizeDevice(device,null,null,error.message); }
+                const [state,profile]=await Promise.all([api.asyncGetDeviceStatus(device.deviceId),perfil(api,device.deviceId)]);
+                return normalizeDevice(device,bodyOf(state,device.deviceId),profile);
+            } catch(error) {
+                if (['1314','1306'].includes(error.codigo)) throw error;
+                if (error.codigo === '1222') pausados.set(device.deviceId, Date.now() + PAUSA_1222);
+                const info = fallo(error);
+                return { ...normalizeDevice(device,null,null,info.detalle), ...info };
+            }
         }));
     }
+    async function diagnostico() {
+        const equipos = [];
+        try {
+            const api = client();
+            for (const device of await lista(api)) {
+                const { id, name:nombre, type:tipo } = normalizeDevice(device, null);
+                const profile = bodyOf(await api.asyncGetDeviceProfile(id),id);
+                equipos.push({ id, nombre, tipo, escribibles:escribibles(profile) });
+            }
+            return { ok:true, equipos };
+        } catch (e) {
+            return { ok:false, equipos, error:{ codigo:e.codigo || 'sin respuesta', mensaje:fallo(e).detalle } };
+        }
+    }
     async function overview(){
-        const [cloud,local]=await Promise.all([cloudEntities().catch(()=>null),localEntities()]);
-        return {devices:[...(cloud||[]),...local],cloudAvailable:cloud!==null};
+        const anterior = () => ({items:foto, stale:true, aviso:AVISO_LG});
+        async function nube() {
+            if (pausaNube > Date.now()) return anterior();
+            if (!pendiente) {
+                const carga = cloudEntities().then(items => {
+                    if (pendiente === carga) foto = items;
+                    return {items};
+                }, error => limitar(error) ? anterior() : {error:fallo(error)})
+                    .finally(() => { if (pendiente === carga) pendiente = null; });
+                pendiente = carga;
+            }
+            return pendiente;
+        }
+        const [cloud,local]=await Promise.all([nube(),localEntities()]);
+        const alias = store.getSetting('equipos:alias', {});
+        const devices = [...(cloud.items || []), ...local].map(d => ({ ...d, alias:alias[d.id] || [] }));
+        return {devices,cloudAvailable:!cloud.error,...cloud.error,...(cloud.stale ? {stale:true,aviso:cloud.aviso} : {})};
     }
     async function entities(){
         const result=await overview();
-        if(!result.cloudAvailable && !result.devices.length)throw new Error('LG ThinQ no respondió');
+        if(!result.cloudAvailable && !result.devices.length)throw new Error(result.detalle);
         return result.devices;
     }
     async function act({ entity_id, action, value, confirmed }) {
@@ -200,25 +317,41 @@ export function createThinQ({ store, secret, apiFactory = (token, country, clien
                 const mac=local.mac || await lookupMac(local.address);
                 if(!mac) throw new Error('Primero enciende la TV y actualiza dispositivos para detectar su dirección de red.');
                 await wake(local.address,mac);
+                encendidas.set(local.id,Date.now());
+                if(launcherPrefs()[local.id]===true)vigilarTrasOrden(local.address);
                 return {ok:true};
             }
-            await remote.act(local.address,String(action||''),value); return { ok:true };
+            const result = await remote.act(local.address,String(action||''),value);
+            if (result?.ok === false) return result;
+            if(action==='power_off') encendidas.delete(local.id);
+            return action === 'inputs' ? {ok:true, inputs:result.devices || []} : { ok:true };
         }
-        const api=client(), devices=await listRaw(api), device=devices.find(item=>item.deviceId===String(entity_id||''));
-        if (!device) throw new Error('El dispositivo LG ya no está disponible');
-        if (device?.deviceInfo?.deviceType!=='DEVICE_AIR_CONDITIONER') throw new Error('Este dispositivo todavía no tiene controles habilitados');
-        const profile=bodyOf(await api.asyncGetDeviceProfile(device.deviceId),'No se pudo consultar el perfil del dispositivo');
-        bodyOf(await api.asyncPostDeviceControl(device.deviceId,controlPayload(profile,String(action||''),value)),'LG ThinQ no pudo ejecutar la acción');
+        try { return await controlNube(entity_id, action, value); }
+        catch (error) { limitar(error); return fallo(error); }
+    }
+    async function controlNube(entity_id, action, value) {
+        const api=client(), devices=await lista(api), device=devices.find(item=>item.deviceId===String(entity_id||''));
+        if (!device) return fallo({ motivo:'valor', message:'El dispositivo LG ya no está disponible' });
+        if (device?.deviceInfo?.deviceType!=='DEVICE_AIR_CONDITIONER') return fallo({ motivo:'valor', message:'Este dispositivo todavía no tiene controles habilitados' });
+
+        const profile=await perfil(api,device.deviceId);
+        bodyOf(await api.asyncPostDeviceControl(device.deviceId,controlPayload(profile,String(action||''),value)),device.deviceId);
+        pausados.delete(device.deviceId);
         return { ok:true };
     }
-    async function apps(entityId, force = false) {
+    async function apps(entityId, force = false, opciones) {
         const local=cachedLocal().find(item=>item.id===String(entityId||''));
         if (!local) throw new Error('El televisor ya no está disponible');
-        if (force) await remote.connect(local.address, true);
-        return remote.apps(local.address);
+        if (force || opciones?.iconos === false) await remote.connect(local.address, force);
+        return remote.apps(local.address, opciones);
     }
-    function disconnect() { store.setSetting('thinQ',null); }
+    function disconnect() { store.setSetting('thinQ',null); listaCache=null; pausaNube=0; foto=[]; pendiente=null; perfiles.clear(); pausados.clear(); }
     // la app abierta en una TV encendida de la red local (para el Inicio)
     async function nowPlaying(id){const local=cachedLocal().find(d=>d.id===String(id||''));if(!local?.address||!remote.foreground)return null;return remote.foreground(local.address).catch(()=>null)}
-    return { publicConfig, connect, disconnect, status, entities, overview, tvStatus, act, apps, nowPlaying, setAutoStart, waitingForTv:watcher.waiting, autoLaunchTick:watcher.tick };
+    function volumenTV(id,n) {
+        const tv=cachedLocal().find(d=>d.id===id);
+        if (!tv?.address) throw Error('TV no disponible');
+        return remote.volumen(tv.address,n);
+    }
+    return { volumenTV, publicConfig, connect, disconnect, status, diagnostico, entities, overview, tvStatus, act, apps, inputs:async entity_id => (await act({ entity_id, action:'inputs', confirmed:true })).inputs, nowPlaying, setAutoStart };
 }

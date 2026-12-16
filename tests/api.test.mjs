@@ -2,17 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { openStore } from '../server/db.mjs';
+import { enrollDevice } from '../server/household.mjs';
 import { createApp } from '../server/api.mjs';
+import { createOllamaAssistant } from '../server/ollama-assistant.mjs';
 import { request } from 'node:http';
 
 import { EventEmitter } from 'node:events';
 import { fetchReceiptEmails, testGmail } from '../server/gmail.mjs';
 
-async function boot({ gmail = {}, env = {} } = {}) {
+async function boot({ gmail = {}, env = {}, servicios = {}, crearServicios, log = { error() {} } } = {}) {
     const store = openStore(':memory:');
+    if (crearServicios) servicios = crearServicios(store);
     const asked = [];
     const ai = { name: 'Fake', ask: async ({ input }) => { asked.push(input); return { is_receipt: true, kind: 'groceries', vendor: 'Super 99', date: '2026-11-20', total: 42.1, currency: 'USD', items: [], summary: 'Compra' }; }, status: async () => ({ ok: true }) };
-    const app = createApp({ store, ai, gmail, pdfText: async () => '', env: { APP_SECRET: 'test-secret', ...env }, log: { error() {} } });
+    const app = createApp({ store, ai, gmail, ...servicios, pdfText: async () => '', env: { APP_SECRET: 'test-secret', ...env }, log });
     const srv = createServer((req, res) => app.handle(req, res));
     await new Promise(r => srv.listen(0, '127.0.0.1', r));
     const base = `http://127.0.0.1:${srv.address().port}`;
@@ -24,6 +27,23 @@ async function boot({ gmail = {}, env = {} } = {}) {
     };
     return { store, app, call, asked, base, cookie: () => cookie, close: () => srv.close() };
 }
+
+test('la foto inicial se comparte y un fallo de Codex con recibos devuelve 400', async t => {
+    let fotos = 0;
+    const servicio = await boot({ servicios:{
+        devices:{ overview:async () => { fotos++; return { devices:[] }; } },
+        ai:{ name:'Codex', ask:async () => { throw Error('Fallo interno'); } }
+    } });
+    t.after(() => { servicio.close(); servicio.store.db.close(); });
+    await servicio.app.prepararEquipos();
+    await servicio.app.prepararEquipos();
+    assert.equal(fotos,1);
+    const method = 'POST';
+    await servicio.call('/api/auth/setup',{ method,body:{ user:'local',password:'clave-de-prueba' } });
+    const resultado = await servicio.call('/api/expenses/photo',{ method,body:{ type:'image/png',data:'YWJj' } });
+    assert.equal(resultado.status,400);
+    assert.match(resultado.body.error,/Codex no pudo leer/);
+});
 
 test('first visit creates the account; everything else needs a session', async () => {
     const t = await boot();
@@ -272,7 +292,29 @@ test('iPhone shortcuts: a device key records Wallet payments; a revoked or fake 
     } finally { t.close(); }
 });
 
-test('Siri y Wallet comparten el límite horario de la llave y responden 429', async () => {
+test('Siri › Compras: lo dictado va a la lista con más pendientes, sin repetir lo que ya está', async () => {
+    const t=await boot();
+    try {
+        await t.call('/api/auth/setup',{method:'POST',body:{user:'gabriel',password:'una-clave-larga'}});
+        const device=(await t.call('/api/atajos/devices',{method:'POST',body:{name:'iPhone'}})).body;
+        const decir=(text,list)=>t.call('/api/ingest/compras',{method:'POST',body:{text,list},headers:{Authorization:`Bearer ${device.token}`}});
+        const vacia=await decir('agrega leche');
+        assert.equal(vacia.status,200);
+        assert.match(vacia.body.message,/agregué leche a «Compras»/);   // sin listas: crea «Compras»
+        const otra=t.store.addList('PriceSmart');
+        t.store.addItems(otra,[{name:'Papel toalla'},{name:'Detergente'}]);
+        const r=await decir('Agrega leche, huevos y 2 panes a la lista');
+        assert.equal(r.body.list,'PriceSmart');
+        assert.equal(r.body.added,3);
+        const repetida=await decir('huevos','priceSMART');
+        assert.equal(repetida.body.added,0);
+        assert.match(repetida.body.message,/ya estaba/);
+        assert.equal((await decir('   ')).status,400);
+        assert.equal((await t.call('/api/ingest/compras',{method:'POST',body:{text:'pan'},headers:{Authorization:'Bearer casita_falsa'}})).status,401);
+    } finally { t.close(); }
+});
+
+test('Siri y Wallet comparten el límite horario y Siri explica el bloqueo con 200', async () => {
     const t = await boot();
     try {
         await t.call('/api/auth/setup', { method: 'POST', body: { user: 'h', password: 'una-clave-larga' } });
@@ -285,7 +327,9 @@ test('Siri y Wallet comparten el límite horario de la llave y responden 429', a
             assert.equal(result.status, 200);
             assert.equal(t.store.getExpense(result.body.id).created_by, 'owner');
         }
-        assert.equal((await send('dictado', { text: 'Anota un gasto' })).status, 429);
+        const bloqueo = await send('dictado', { text: 'Anota un gasto' });
+        assert.equal(bloqueo.status,200);
+        assert.match(bloqueo.body.message,/Demasiados dictados/);
         assert.equal((await send('wallet', { amount: 31 })).status, 429);
         assert.equal(t.store.expenses().length, 30);
     } finally { t.close(); }
@@ -337,4 +381,268 @@ test('los archivos de la página no salen de dist y el HTML lleva CSP', async ()
             assert.match(r.body, /<p>app<\/p>/, path);   // cae en index.html, nunca en el archivo pedido
         }
     } finally { srv.close(); store.db.close(); rmSync(root, { recursive: true, force: true }); }
+});
+
+test('Fechas inválidas devuelven 400 sin guardar gastos, ingresos ni aportes', async t => {
+    const { store, call, close } = await boot();
+    t.after(close);
+    await call('/api/auth/setup', { method: 'POST', body: { user: 'local', password: 'solo-para-pruebas' } });
+    const proyecto = store.saveProject({ name: 'Prueba', target_amount: 50 });
+    const aporte = '/api/projects/' + proyecto + '/contributions';
+    for (const path of ['/api/expenses', '/api/incomes', aporte, '/api/income-sources']) {
+        const campo = path === '/api/income-sources' ? 'start_date' : 'date';
+        for (const fecha of ['2026-02-29', '2026-13-01', 'ayer', '', null]) {
+            const r = await call(path, { method: 'POST', body: { name: 'Prueba', amount: 5, [campo]: fecha } });
+            assert.equal(r.status, 400, path);
+            assert.match(r.body.error, /fecha/i);
+        }
+    }
+    assert.equal(store.expenses().length + store.incomes().length + store.incomeSources().length
+        + store.getProject(proyecto).contributions.length, 0);
+    const gasto = await call('/api/expenses', { method: 'POST', body: { amount: 5 } });
+    assert.equal(gasto.status, 200);
+    assert.equal((await call('/api/expenses/' + gasto.body.id, { method: 'PATCH', body: { date: '2026-04-31' } })).status, 400);
+    assert.equal(store.getExpense(gasto.body.id).date, gasto.body.date);
+});
+
+test('El CSV exporta el mes completo aunque la lista se limite a mil gastos', async t => {
+    const a = await boot();
+    t.after(a.close);
+    await a.call('/api/auth/setup', { method: 'POST', body: { user: 'prueba', password: 'solo-para-pruebas' } });
+    for (let i = 0; i < 1200; i++) a.store.addExpense({ date: '2026-11-01', amount: 1 });
+    a.store.addExpense({ date: '2026-12-01', amount: 1 });
+    assert.equal(a.store.expenses().length, 1000);
+    const r = await fetch(a.base + '/api/export.csv?month=2026-11', { headers: { Cookie: a.cookie() } });
+    assert.equal(r.status, 200);
+    assert.equal((await r.text()).trim().split('\n').length, 1201);
+});
+
+test('Solo POST inicia el asistente, fuerza Equipo AI o inicia Spotify', async t => {
+    const llamadas = [];
+    const a = await boot({ servicios: {
+        assistant: { status: opciones => { if (opciones?.start) llamadas.push('inicio'); return {}; } },
+        aiTeam: { snapshot: ({ refresh }) => { if (refresh) llamadas.push('equipo'); return {}; }, resets: () => [] },
+        spotify: { authUrl: () => { llamadas.push('spotify'); return 'https://example.org/'; } }
+    } });
+    t.after(a.close);
+    const post = { method: 'POST', body: {} };
+    await a.call('/api/auth/setup', { ...post, body: { user: 'prueba', password: 'solo-para-pruebas' } });
+    assert.equal((await a.call('/api/assistant/status?start=1')).status, 200);
+    assert.equal((await a.call('/api/ai/team?refresh=1')).status, 200);
+    assert.equal((await a.call('/api/spotify/auth')).status, 405);
+    assert.deepEqual(llamadas, []);
+    await a.call('/api/assistant/start', post);
+    await a.call('/api/ai/team', post);
+    assert.deepEqual((await a.call('/api/spotify/auth', post)).body, { url: 'https://example.org/' });
+    assert.deepEqual(llamadas, ['inicio', 'equipo', 'spotify']);
+});
+
+test('Siri conserva la respuesta completa y solo activa el guardado directo para gastos', async () => {
+    const llamadas = [];
+    const answer = '## Clima\n- **Hoy** llueve.\n- Mañana sale el sol. Otra frase.';
+    const assistant = { local:async ({question, direct}) => {
+        llamadas.push(direct);
+        if (question === 'Confirma el cambio') return { answer:'¿Confirmas?', action:{ type:'event_update', label:'Mover' } };
+        if (question === 'Confirma el pedido') return { answer:'¿Agrego la película? Toca Confirmar.', choices:[{ text:'confirmo' }] };
+        return { answer, resumenVoz:question.includes('reporte') ? 'Todo en orden.' : null };
+    } };
+    const t = await boot({ servicios:{ assistant } });
+    try {
+        await t.call('/api/auth/setup', { method:'POST', body:{ user:'h', password:'una-clave-larga' } });
+        const device = (await t.call('/api/atajos/devices', { method:'POST', body:{ name:'Prueba' } })).body;
+        const pedir = async text => (await t.call('/api/ingest/dictado', {
+            method:'POST', body:{ text }, headers:{ Authorization:'Bearer ' + device.token },
+        })).body;
+        assert.deepEqual(await pedir('¿Cómo está el clima?'), { answer, message:'Hoy llueve. Mañana sale el sol.', saved:0 });
+        assert.equal((await pedir('Dame un reporte')).message, 'Todo en orden.');
+        await pedir('Pon Golden en la Echo');
+        await pedir('Compré una hamburguesa por 6.99');
+        assert.deepEqual(llamadas, [false, false, false, true]);
+        assert.match((await pedir('Confirma el cambio')).message, /confirmación.*chat/);
+        assert.equal((await pedir('Confirma el pedido')).message, '¿Agrego la película? Di «confirmo» o «cancelar».');
+    } finally { t.close(); }
+});
+
+test('TV apagada por dictado y chat, con y sin dirección o duplicado ThinQ', async ctx => {
+    const ordenes = [];
+    let lista, reloj = Date.now();
+    ctx.mock.method(Date, 'now', () => reloj);   // la foto de equipos dura 60 s: cada cambio de lista avanza el reloj
+    const poner = nueva => { lista = nueva; reloj += 61000; };
+    const devices = { entities:async () => lista, act:async o => { ordenes.push(o); return { ok:true }; } };
+    const t = await boot({ crearServicios:store => ({
+        assistant:createOllamaAssistant({ store, devices, fetchImpl:async () => { throw Error('Sin red'); }, startService:async () => {} }),
+    }) });
+    try {
+        const method = 'POST';
+        await t.call('/api/auth/setup', { method, body:{ user:'h', password:'una-clave-larga' } });
+        const device = (await t.call('/api/atajos/devices', { method, body:{ name:'Prueba' } })).body;
+        const siri = async text => (await t.call('/api/ingest/dictado', {
+            method, body:{ text }, headers:{ Authorization:'Bearer ' + device.token },
+        })).body.message;
+        const chat = async question => (await t.call('/api/assistant/ask', { method, body:{ question } })).body.answer;
+        const tv = { id:'webos:sala', name:'TV de la sala', type:'DEVICE_TV', source:'local', state:'Apagado', actions:[], wake_available:true };
+        const nube = { id:'lg', name:'Jarvis', type:'DEVICE_TV', actions:[] };
+        const aire = { id:'ac', name:'Ultron', type:'DEVICE_AIR_CONDITIONER', actions:[] };
+        poner([aire, nube]);
+        await chat('¿Está prendida la tele?');
+        for (const duplicada of [true, false]) for (const wake_available of [true, false]) {
+            poner([aire, ...(duplicada ? [nube] : []), { ...tv, wake_available }]);
+            for (const frase of ['enciende la tele','enciende la televisión','prende la tv','enciende la televisión, por favor','Casita, enciende la tele']) {
+                for (const pedir of [siri, chat]) {
+                    const respuesta = await pedir(frase);
+                    assert.match(respuesta, wake_available ? /Mandé la señal para encender/i : /dirección.*Hogar/i);
+                    assert.deepEqual(ordenes.splice(0), wake_available ? [{ entity_id:tv.id, action:'power_on', value:null, confirmed:true }] : []);
+                }
+            }
+        }
+        poner([tv, { ...tv, id:'webos:cuarto', name:'TV del cuarto' }]);
+        const mensaje = await siri('enciende la tele');
+        assert.match(mensaje, /sala.*cuarto.*Di «(.+)»/i);
+        assert.equal(ordenes.length, 0);
+        await siri(mensaje.match(/«(.+)»/)[1]);
+        assert.deepEqual(ordenes.splice(0).map(o => o.entity_id), [tv.id]);
+        poner([aire]);
+        assert.match(await siri('enciende Ultron'), /ThinQ/);
+    } finally { t.close(); }
+});
+
+test('Dictado devuelve un mensaje aun si falla o continúa en segundo plano y ask registra los errores', async ctx => {
+    const lineas = [], anotar = linea=>lineas.push(linea);
+    const espera = Promise.withResolvers(), esperaFalla = Promise.withResolvers();
+    const avisos = [];
+    const notifier = {notify:async (categoria,mensaje)=>{avisos.push({categoria,...mensaje})}};
+    const assistant = {local:async ({question})=>{
+        if (question==='Espera privada') return espera.promise;
+        if (question==='Espera y falla') return esperaFalla.promise;
+        throw new TypeError(question);
+    }};
+    const t = await boot({servicios:{assistant,notifier,plazoSiriMs:25},log:{log:anotar,error:anotar}});
+    ctx.after(t.close);
+    const method = 'POST';
+    await t.call('/api/auth/setup',{method,body:{user:'h',password:'una-clave-larga'}});
+    const d = (await t.call('/api/atajos/devices',{method,body:{name:'Prueba'}})).body;
+    const siri = (text,llave=d.token)=>t.call('/api/ingest/dictado',{method,body:{text},headers:{Authorization:'Bearer '+llave}});
+    assert.equal((await siri('Privado','invalida')).status,401);
+    const fallo = await siri('Privado');
+    assert.equal(fallo.status,200);
+    assert.ok(fallo.body.message);
+    assert.match(lineas.at(-1),/^Atajo dictado · Prueba · 200 · \d+ ms · error TypeError$/);
+    for (const [question,status] of [['',400],['Privado',500]]) {
+        const r = await t.call('/api/assistant/ask',{method,body:{question}});
+        assert.equal(r.status,status);
+        assert.ok(r.body.error);
+        assert.ok(lineas.at(-1).startsWith('Asistente · error '+status+' · /api/assistant/ask · '));
+    }
+    for (const texto of ['sí','ok']) assert.equal((await siri(texto)).body.message,'No te escuché bien');
+    const vacio = await siri('   ');
+    assert.equal(vacio.body.message,'No te escuché; intenta de nuevo.');
+    assert.equal(avisos.length,0);
+    assert.match((await siri('Espera privada')).body.message,/Sigo en eso; te aviso en el teléfono/);
+    const historial = ()=>t.store.db.prepare('SELECT role,text FROM ai_message ORDER BY id').all();
+    assert.equal(historial().length,0);
+    espera.resolve({answer:'Terminé'});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(historial().map(r=>r.text),['Espera privada','Terminé']);
+    assert.equal(avisos.length,1);
+    assert.equal(avisos[0].categoria,'asistente');
+    assert.deepEqual(avisos[0].profiles,[d.profile ?? avisos[0].profiles[0]]);
+    assert.equal(avisos[0].body,'Terminé');
+    const antes = lineas.length;
+    assert.match((await siri('Espera y falla')).body.message,/Sigo en eso/);
+    esperaFalla.reject(new RangeError('privado'));
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(avisos.length,2);
+    assert.match(avisos[1].body,/No pude completar/);
+    const nuevas = lineas.slice(antes).filter(l=>/error RangeError/.test(l));
+    assert.equal(nuevas.length,1);
+    assert.doesNotMatch(nuevas[0],/privado|\n/);
+    assert.doesNotMatch(lineas.join(' '),/privad/i);
+});
+
+test('Reproduce El Sonidito responde ante Spotify fallido y Alexa colgada sin turnos huérfanos', async ctx => {
+    const spotify = {devices:async()=>[],search:async()=>{throw new Error('fallo simulado')}};
+    const alexa = {devices:()=>new Promise(()=>{})};
+    const t = await boot({crearServicios:store=>({assistant:createOllamaAssistant({store,spotify,alexa,fetchImpl:()=>assert.fail()})})});
+    ctx.after(t.close);
+    const method = 'POST';
+    await t.call('/api/auth/setup',{method,body:{user:'h',password:'una-clave-larga'}});
+    const preguntar = ()=>t.call('/api/assistant/ask',{method,body:{question:'Reproduce la canción El Sonidito'}});
+    assert.ok((await preguntar()).body.answer);
+    spotify.search = async()=>({tracks:[{title:'El Sonidito',artists:['Prueba'],uri:'uno'}]});
+    assert.match((await preguntar()).body.answer,/Alexa no respondió/);
+    assert.deepEqual(t.store.db.prepare('SELECT role FROM ai_message ORDER BY id').all().map(r=>r.role),['user','assistant','user','assistant']);
+});
+
+test('Interruptor de Ollama apagado por defecto, sin arranque ni precarga', async t => {
+    const visitas = [];
+    const login = 'miembro@example.org';
+    const casa = await boot({ env:{ TAILSCALE_USER:'principal@example.org', TAILSCALE_MEMBER:login }, crearServicios:store => ({
+        assistant:createOllamaAssistant({ store, startService:() => visitas.push('inicio'),
+            fetchImpl:async url => { visitas.push(url); return Response.json({models:[{name:'qwen3.5:9b',size_vram:1048576}]}); } }),
+    }) });
+    t.after(() => { casa.close(); casa.store.db.close(); });
+    await casa.call('/api/auth/setup',{method:'POST',body:{user:'prueba',password:'una-clave-larga'}});
+    const ruta = '/api/sistema/ollama';
+    const cambiar = activo => casa.call(ruta,{method:'PUT',body:{activo}});
+    assert.deepEqual((await casa.call(ruta)).body,{activo:false, instalado:false, cargado:false});
+    for (const op of ['warm','start']) await casa.call('/api/assistant/'+op,{method:'POST',body:{}});
+    const headers = { 'Tailscale-User-Login':login, Cookie:enrollDevice(casa.store.db,{login,profile:'member'}) };
+    assert.equal((await casa.call(ruta,{method:'PUT',headers,body:{activo:true}})).status,403);
+    assert.equal((await cambiar('true')).status,400);
+    assert.deepEqual(visitas,[]);
+    assert.deepEqual((await cambiar(true)).body,{activo:true, instalado:true, cargado:true});
+    visitas.length = 0;
+    assert.deepEqual((await cambiar(false)).body,{activo:false, instalado:true, cargado:false});
+    assert.deepEqual(visitas,[]);
+});
+
+test('Vocabulario privado, permisos de administración, corrección y cobertura sin texto',async t=>{
+    const login='miembro@example.org';
+    let vocab;
+    const casa=await boot({env:{TAILSCALE_USER:'principal@example.org',TAILSCALE_MEMBER:login},
+        crearServicios:store=>{
+            const assistant=createOllamaAssistant({store});
+            vocab=assistant.motor.vocabulario;
+            return {assistant};
+        }});
+    t.after(()=>{casa.close();casa.store.db.close();});
+    await casa.call('/api/auth/setup',{method:'POST',body:{user:'prueba',password:'una-clave-larga'}});
+    const headers={'Tailscale-User-Login':login,Cookie:enrollDevice(casa.store.db,{login,profile:'member'})};
+    const ruta='/api/asistente/propuestas', cobertura='/api/asistente/cobertura';
+    vocab.proponer('owner','consulta sintética','codex','agenda');
+    const {propuestas,total,intenciones}=(await casa.call(ruta+'?estado=pendiente')).body;
+    assert.equal(total,0);
+    assert.deepEqual(propuestas,[]);
+    for (const p of [ruta,cobertura]) assert.equal((await casa.call(p,{headers})).status,403);
+    assert.equal((await casa.call('/api/asistente/probar',{headers,method:'POST',body:{modo:'equipos'}})).status,403);
+    const aprendidas='/api/asistente/aprendidas';
+    casa.store.setSetting('vocabulario:musica:owner',[{title:'Tema',artists:['Artista'],uri:'pista',elegida:true,creada:1}]);
+    casa.store.db.prepare("INSERT INTO ai_ejemplo(profile,frase,intent,origen,creado) VALUES(?,?,?,?,?)").run('owner','consulta','agenda','eleccion',0);
+    const [tema,ejemplo]=(await casa.call(aprendidas)).body;
+    assert.equal(ejemplo.entendio,'Agenda');
+    assert.equal((await casa.call(aprendidas+'/'+ejemplo.id,{method:'DELETE',headers,body:{}})).status,204);
+    assert.equal((await casa.call(aprendidas)).body.length,2);
+    assert.equal((await casa.call(aprendidas+'/'+ejemplo.id,{method:'DELETE',body:{}})).status,204);
+    assert.equal(tema.origen,'musica');
+    assert.deepEqual((await casa.call(aprendidas,{headers})).body,[]);
+    for (const h of [headers,{}]) {
+        assert.equal((await casa.call(aprendidas+'/'+tema.id,{method:'DELETE',headers:h,body:{}})).status,204);
+        assert.equal((await casa.call(aprendidas)).body.length,h===headers?1:0);
+    }
+    const informe=(await casa.call(cobertura)).body;
+    assert.deepEqual(informe.semana,{reglas:0,clasificador:0,respaldo:0});
+    assert.ok(informe.porIntencion.length>30);
+    assert.ok(!JSON.stringify(informe).includes('consulta sintética'));
+});
+
+test('Solo el administrador puede consultar y optimizar la memoria', async t => {
+    const login = 'miembro@example.org';
+    const casa = await boot({ env:{ TAILSCALE_USER:'principal@example.org', TAILSCALE_MEMBER:login } });
+    t.after(() => { casa.close(); casa.store.db.close(); });
+    await casa.call('/api/auth/setup',{method:'POST',body:{user:'prueba',password:'una-clave-larga'}});
+    const ruta = '/api/sistema/optimizar';
+    const headers = { 'Tailscale-User-Login':login, Cookie:enrollDevice(casa.store.db,{login,profile:'member'}) };
+    assert.equal((await casa.call('/api/sistema/memoria',{headers})).status,403);
+    assert.equal((await casa.call(ruta,{method:'POST',headers,body:{apps:[],voz:false}})).status,403);
+    assert.equal((await casa.call(ruta,{method:'POST',body:{apps:['chrome'],voz:false}})).status,400);
 });

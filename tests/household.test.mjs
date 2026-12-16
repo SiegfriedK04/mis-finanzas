@@ -41,13 +41,18 @@ test('allowlist, recovery, profile isolation, device revocation and least privil
     for(const path of ['security','network/private/list','network/content','network/connect','devices/connect','settings','gmail','assistant/model']){
         assert.equal((await request('member',path,'POST',{})).status,403,path);
     }
-    assert.equal((await request('member','network/private')).status,200);
+    for (const path of ['network/private', 'network/content']) {
+        assert.equal((await request('member', path)).status, 403);
+    }
     assert.equal((await request('member','home/today')).status,200);
     assert.equal((await request('member','home/dns')).status,200);
     assert.equal((await request('member','home/devices')).status,200);
     const admin=body=>request('owner','security','POST',{confirmed:true,...body});
     await admin({permissions:{dns:true,enabled:true,integrations:false}});
     assert.equal((await request('member','auth/state')).body.dns,true);
+    for (const path of ['network/private', 'network/content']) {
+        assert.equal((await request('member', path)).status, 200);
+    }
     assert.equal((await request('member','network/private','DELETE',{})).status,403);
     await admin({device:member.session,blocked:true});
     assert.equal((await request('member','summary')).status,401);

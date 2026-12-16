@@ -61,11 +61,18 @@ export function createNetwork({store,secret,fetchImpl=fetch,discover=neighbors})
     async function connect({user,password}){
         if(!secret)throw Error('Falta la clave de cifrado de Casita Hub');
         if(typeof user!=='string'||typeof password!=='string'||!user.trim()||user.includes(':')||!password||user.length>128||password.length>512)throw Error('Introduce las credenciales de AdGuard Home');
-        await call('status',{user,password});
+        const estado = await call('status',{user,password});
+        ultimo = {online:true,protection:estado.protection_enabled === true};
         store.setSetting('adGuardHome',{user,password:box.seal(password)});
         return {ok:true};
     }
+    let ultimo;
     async function status(){
+        const resultado = await consultar();
+        ultimo = resultado.configured ? { online:resultado.online, protection:resultado.protection } : null;
+        return resultado;
+    }
+    async function consultar(){
         const credentials=config();
         if(!credentials)return {configured:false};
         try{
@@ -106,5 +113,5 @@ export function createNetwork({store,secret,fetchImpl=fetch,discover=neighbors})
         }finally{editing=false}
         return status();
     }
-    return {connect,status,protection,device,disconnect:()=>{store.setSetting('adGuardHome',null);return {ok:true}}};
+    return {lectura:()=>ultimo,connect,status,protection,device,disconnect:()=>{ultimo=null;store.setSetting('adGuardHome',null);return {ok:true}}};
 }

@@ -33,5 +33,11 @@ export function createAutoLauncher({ targets, powerState, launch, now=Date.now, 
             }));
         } finally {running=false;}
     }
-    return {tick, waiting:()=>[...states.values()].some(s=>s.armed||s.offlineSince!==null)};
+    // Una orden de encendido ya es la señal de despertar: no hace falta haber visto la TV apagada.
+    function armar(address){
+        for(const tv of targets())if(tv.address===address){
+            states.set(tv.id,{address,armed:true,offlineSince:null,wakeAt:null,launching:false,failures:0});
+        }
+    }
+    return {tick, armar, waiting:()=>[...states.values()].some(s=>s.armed||s.offlineSince!==null)};
 }

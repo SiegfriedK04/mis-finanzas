@@ -218,3 +218,13 @@ test('Si falla una escritura, no queda medio estado de cuenta en revisión', t =
     assert.deepEqual(store.drafts(), []);
     assert.deepEqual(importMissing(store, { movements: [charge] }), { created: 1, skipped: 0 });
 });
+
+test('Importar vuelve a comprobar confirmados y borradores posteriores a la vista previa', t => {
+    const store = fresh(t);
+    for (const status of ['confirmed', 'draft']) {
+        store.addExpense({ date: charge.date, vendor: charge.description, amount: charge.amount, status });
+    }
+    assert.deepEqual(importMissing(store, { movements: [charge, charge] }), { created: 0, skipped: 2 });
+    assert.deepEqual(importMissing(store, { movements: [charge, charge, charge] }), { created: 1, skipped: 2 });
+    assert.deepEqual(importMissing(store, { movements: Array(4).fill(charge) }), { created: 1, skipped: 3 });
+});

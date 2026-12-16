@@ -59,6 +59,7 @@
     async function mando(serial, action) {
         const now = playing[serial];
         if (!now?.spotify) return act('command', { action }, null, serial);
+        if (busy) return;
         busy = 'command';
         try { await post('/api/spotify/' + action, cuentaPista(now.spotify)); setTimeout(() => loadPlaying(serial), 700); }
         catch (error) { toast(error.message, true); }
@@ -77,11 +78,21 @@
         if (open === serial) info = result;
     }
     function show(serial) { open = serial; scrollTo?.({ top: 0 }); }
+    // devuelve true si la orden salió bien: así quien llama no borra lo que la persona escribió cuando falla
     async function act(path, body, done, serial = open) {
+        if (busy) return false;
         busy = path;
-        try { await post('/api/alexa/' + path, { serial, ...body }); if (done) toast(done); setTimeout(() => loadPlaying(serial), 700); }
+        let ok = false;
+        try {
+            const r = await post('/api/alexa/' + path, { serial, ...body });
+            if (r && r.ok === false) throw new Error(r.error || 'Alexa no respondió. Intenta de nuevo.');
+            ok = true;
+            if (done) toast(done);
+            setTimeout(() => loadPlaying(serial), 700);
+        }
         catch (error) { toast(error.message, true); }
         busy = '';
+        return ok;
     }
     async function login() {
         busy = 'login';
@@ -98,16 +109,15 @@
     async function send(e) {
         e.preventDefault();
         if (!message.trim()) return;
-        await act('say', { text: message.trim(), announce }, announce ? 'Anuncio enviado' : 'Mensaje enviado');
-        message = '';
+        if (await act('say', { text: message.trim(), announce }, announce ? 'Anuncio enviado' : 'Mensaje enviado')) message = '';
     }
     async function playSong(e) {
         e.preventDefault();
         if (!song.trim()) return;
-        await act('music', { phrase: song.trim() }, 'Pidiéndole a ' + device.name + ' que ponga ' + song.trim());
-        song = '';
+        if (await act('music', { phrase: song.trim() }, 'Pidiéndole a ' + (device?.name || 'la Echo') + ' que ponga ' + song.trim())) song = '';
     }
     async function toggleDnd() {
+        if (busy) return;
         const on = !info?.dnd, serial = open;
         busy = 'dnd';
         try { await post('/api/alexa/dnd', { serial, on }); if (serial === open) info = { ...info, dnd: on }; toast(on ? 'No molestar activado' : 'No molestar desactivado'); }
@@ -131,9 +141,9 @@
 {#snippet controls(serial)}
     {@const now = playing[serial]}
     <div class="controls">
-        <button class="round" onclick={() => mando(serial, 'previous')} aria-label="Anterior"><SkipBack size={18} /></button>
-        <button class="round main" onclick={() => mando(serial, isPlaying(serial) ? 'pause' : 'play')} aria-label={isPlaying(serial) ? 'Pausar' : 'Reproducir'}>{#if isPlaying(serial)}<Pause size={22} />{:else}<Play size={22} />{/if}</button>
-        <button class="round" onclick={() => mando(serial, 'next')} aria-label="Siguiente"><SkipForward size={18} /></button>
+        <button class="round" onclick={() => mando(serial, 'previous')} disabled={!!busy} aria-label="Anterior"><SkipBack size={18} /></button>
+        <button class="round principal" onclick={() => mando(serial, isPlaying(serial) ? 'pause' : 'play')} disabled={!!busy} aria-label={isPlaying(serial) ? 'Pausar' : 'Reproducir'}>{#if isPlaying(serial)}<Pause size={22} />{:else}<Play size={22} />{/if}</button>
+        <button class="round" onclick={() => mando(serial, 'next')} disabled={!!busy} aria-label="Siguiente"><SkipForward size={18} /></button>
     </div>
     <label class="volume"><Volume2 size={16} /><input type="range" min="0" max="100" step="5" value={now?.volume ?? 30} onchange={e => volumen(serial, Number(e.currentTarget.value))} aria-label="Volumen" /><span class="muted small">{now?.volume ?? '–'}</span></label>
 {/snippet}
@@ -163,7 +173,7 @@
             <span class="art-casa">{#if now?.image}<img src={now.image} alt="" />{:else}<Speaker size={18} />{/if}</span>
             <span class="grow datos-casa"><b>{d.name}</b><small>{[now?.title, now?.artist].filter(Boolean).join(' · ') || 'Sonando'}</small><small class="muted">Alexa</small></span>
             <span class="chip-casa">Sonando</span>
-            <button class="round" onclick={() => mando(d.serial, 'pause')} aria-label="Pausar {d.name}" disabled={busy === 'command'}><Pause size={16} /></button>
+            <button class="round" onclick={() => mando(d.serial, 'pause')} aria-label="Pausar {d.name}" disabled={!!busy}><Pause size={16} /></button>
         </div>
     {/each}
 {/if}
@@ -179,7 +189,7 @@
         {#if status.state === 'connecting'}<p class="muted">Conectando con Amazon…</p>
         {:else if session.admin}
             <p class="muted">Conecta tu cuenta de Amazon para controlar las Echo: volumen, qué suena, mensajes hablados y rutinas.</p>
-            <button class="btn primary" onclick={login} disabled={busy === 'login'}><LogIn size={16} />Conectar Alexa</button>
+            <button class="btn primary" onclick={login} disabled={!!busy}><LogIn size={16} />Conectar Alexa</button>
         {:else}<p class="muted">Gabriel todavía no conecta Alexa.</p>{/if}
     {/if}
 </section>
@@ -214,7 +224,7 @@
                     <textarea bind:value={message} rows="2" maxlength="250" placeholder="Escribe o dicta lo que Alexa dirá en voz alta…"></textarea>
                     <div class="say-row">
                         <label class="toggle"><input type="checkbox" bind:checked={announce} />Con tono de anuncio</label>
-                        <button class="btn primary sm" disabled={!message.trim() || busy === 'say'}>{#if announce}<Megaphone size={15} />{:else}<MessageSquare size={15} />{/if}Decir</button>
+                        <button class="btn primary sm" disabled={!message.trim() || !!busy}>{#if announce}<Megaphone size={15} />{:else}<MessageSquare size={15} />{/if}Decir</button>
                     </div>
                 </form>
             </div>
@@ -223,7 +233,7 @@
                 <h3><BellOff size={16} />No molestar</h3>
                 {#if info === null}<p class="muted small">Consultando…</p>
                 {:else if info.dnd === null}<p class="muted small">Amazon no informó el estado.</p>
-                {:else}<div class="row-line"><span class="grow">{info.dnd ? 'Activado: no suenan avisos ni llamadas' : 'Desactivado'}</span><button class="btn {info.dnd ? 'primary' : 'ghost'} sm" role="switch" aria-checked={info.dnd} disabled={busy === 'dnd'} onclick={toggleDnd}>{info.dnd ? 'Apagar' : 'Activar'}</button></div>{/if}
+                {:else}<div class="row-line"><span class="grow">{info.dnd ? 'Activado: no suenan avisos ni llamadas' : 'Desactivado'}</span><button class="btn {info.dnd ? 'primary' : 'ghost'} sm" role="switch" aria-checked={info.dnd} disabled={!!busy} onclick={toggleDnd}>{info.dnd ? 'Apagar' : 'Activar'}</button></div>{/if}
             </div>
 
             <div class="block">
@@ -236,7 +246,7 @@
             {#if routines.length}
                 <div class="block">
                     <h3><Sparkles size={16} />Rutinas</h3>
-                    <div class="chips">{#each routines as r (r.id)}<button class="chip-btn" disabled={busy === 'routine'} onclick={() => act('routine', { id: r.id }, 'Rutina "' + r.name + '" en marcha')}>{r.name}</button>{/each}</div>
+                    <div class="chips">{#each routines as r (r.id)}<button class="chip-btn" disabled={!!busy} onclick={() => act('routine', { id: r.id }, 'Rutina "' + r.name + '" en marcha')}>{r.name}</button>{/each}</div>
                 </div>
             {/if}
         </div>
@@ -260,7 +270,7 @@
                 {#if d.online}
                     {@render track(d.serial)}
                     <div class="quick">
-                        <button class="round sm" onclick={() => mando(d.serial, isPlaying(d.serial) ? 'pause' : 'play')} aria-label={isPlaying(d.serial) ? 'Pausar' : 'Reproducir'}>{#if isPlaying(d.serial)}<Pause size={17} />{:else}<Play size={17} />{/if}</button>
+                        <button class="round sm" onclick={() => mando(d.serial, isPlaying(d.serial) ? 'pause' : 'play')} disabled={!!busy} aria-label={isPlaying(d.serial) ? 'Pausar' : 'Reproducir'}>{#if isPlaying(d.serial)}<Pause size={17} />{:else}<Play size={17} />{/if}</button>
                         <span class="grow"></span>
                         <button class="btn sm" onclick={() => show(d.serial)}>Controles<ChevronRight size={15} /></button>
                     </div>
@@ -294,7 +304,7 @@
     .identity { padding:16px 18px; display:grid; gap:12px; }
     .heading { display:flex; gap:12px; justify-content:space-between; align-items:flex-start; }
     .heading h2, .heading h3 { margin:3px 0 0; overflow-wrap:anywhere; } .heading h3 { font-size:18px; }
-    .kind { font-size:10px; letter-spacing:.12em; color:var(--accent-ink); font-weight:750; text-transform:uppercase; }
+    .kind { font-size:11px; letter-spacing:.12em; color:var(--accent-ink); font-weight:750; text-transform:uppercase; }
     .state { display:flex; align-items:center; gap:6px; font-size:11px; padding:6px 9px; border-radius:999px; background:var(--surface-3); white-space:nowrap; }
     .state i { width:7px; height:7px; border-radius:50%; background:var(--ink-3); } .state i.on { background:var(--good); }
     .active .state { color:var(--accent-ink); background:var(--accent-soft); } .active .state i { background:var(--accent); box-shadow:0 0 0 4px var(--accent-soft); }
@@ -312,7 +322,9 @@
     .now .grow { display:flex; flex-direction:column; gap:2px; min-width:0; } .now b { overflow-wrap:anywhere; }
     .controls { display:flex; justify-content:center; gap:14px; }
     .round { width:44px; height:44px; border-radius:50%; border:1px solid var(--line); background:var(--surface-2); color:var(--ink); display:grid; place-items:center; cursor:pointer; flex:none; }
-    .round.main { width:54px; height:54px; background:var(--brand-grad); border-color:transparent; color:var(--brand-ink); }
+    /* el botón grande de reproducir: igual que en la pantalla de la canción; «principal» y no «main», que es la columna del panel */
+    .round.principal { width:56px; height:56px; padding:0; background:var(--ink); border-color:transparent; color:var(--bg); box-shadow:0 8px 22px rgb(0 0 0 / .3); }
+    .round.principal:disabled { opacity:.55; }
     .volume { display:flex; align-items:center; gap:10px; } .volume input { flex:1; accent-color:var(--accent); }
     .inline { display:flex; align-items:center; gap:8px; } .inline input { flex:1; min-width:0; font-size:16px; }
     .say { display:grid; gap:8px; }

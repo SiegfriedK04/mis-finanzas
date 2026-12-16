@@ -5,7 +5,7 @@ export const SECTIONS = [
     { id: 'compras', label: 'Compras', pages: ['compras'] },
     { id: 'hogar', label: 'Hogar', pages: ['dispositivos', 'redes'] },
     { id: 'estado', label: 'Estado', pages: ['servidor', 'internet'] },
-    { id: 'finanzas', label: 'Finanzas', pages: ['gastos', 'ingresos', 'presupuesto'] },
+    { id: 'finanzas', label: 'Finanzas', pages: ['gastos'] },
     { id: 'entretenimiento', label: 'Entretenimiento', pages: ['entretenimiento'] },
     { id: 'asistente', label: 'Casita', pages: ['asistente'] },
     { id: 'ajustes', label: 'Ajustes', pages: ['ajustes', 'equipo-ai', 'uso-ia'] },
@@ -14,13 +14,15 @@ export const SECTIONS = [
 export const TAB_LABELS = {
     servidor: 'Servidor', internet: 'Internet',
     agenda: 'Calendario y tareas', proyectos: 'Proyectos y metas', dispositivos: 'Dispositivos', redes: 'Red y privacidad',
-    gastos: 'Gastos', ingresos: 'Ingresos', presupuesto: 'Presupuesto', ajustes: 'General', 'equipo-ai': 'Equipo AI', 'uso-ia': 'Uso de IA',
+    gastos: 'Finanzas', ajustes: 'General', 'equipo-ai': 'Equipo AI', 'uso-ia': 'Uso de IA',
 };
 // solo el administrador ve estas pestañas
 export const ADMIN_PAGES = ['administrador', 'equipo-ai', 'uso-ia', 'servidor', 'internet'];
 // Secciones que siempre están disponibles para los perfiles con acceso.
 export const FIXED_SECTIONS = ['inicio', 'ajustes', 'administrador'];
-export const sectionOf = page => SECTIONS.find(s => s.pages.includes(page)) || SECTIONS[0];
+// Direcciones y preferencias guardadas de antes: Ingresos y Presupuesto ya no son pestañas.
+export const LEGACY_PAGES = { pagos: 'gastos', presupuesto: 'gastos', ingresos: 'gastos' };
+export const sectionOf = page => SECTIONS.find(s => s.pages.includes(LEGACY_PAGES[page] || page)) || SECTIONS[0];
 export function pagesOf(section, { admin = false, tabsHidden = [] } = {}) {
     const all = section.pages.filter(p => admin || !ADMIN_PAGES.includes(p));
     const shown = all.filter(p => p === 'ajustes' || !tabsHidden.includes(p));

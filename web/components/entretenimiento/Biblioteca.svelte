@@ -210,7 +210,8 @@
     .listado header { padding-inline:10px; }
     .listado h2 { font-size:12px; }
     button.serie { border:1px solid transparent; padding:9px; border-radius:14px; }
-    .serie:hover,.serie[aria-pressed=true] { background:var(--accent-soft); border-color:var(--accent); }
+    .serie[aria-pressed=true] { background:var(--accent-soft); border-color:var(--accent); }
+    @media (hover: hover) { .serie:hover { background:var(--accent-soft); border-color:var(--accent); } }
     .serie .arte { position:relative; z-index:0; width:48px; height:70px; overflow:hidden; border-radius:9px; flex:none; }
     .serie .arte::after { opacity:.3; }
     .serie>small { max-width:30%; }

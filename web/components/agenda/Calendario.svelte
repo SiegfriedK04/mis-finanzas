@@ -2,11 +2,11 @@
     import { Plus } from '@lucide/svelte';
     import { money } from '../../lib/fmt.js';
     import { appearance, isHex } from '../../lib/appearance.svelte.js';
-    import { dias, numero, detalle, grupo, tipos, abreviado, encabezado, titulo, notas } from './calendario.js';
+    import { dias, numero, fechaLarga, cuentaTexto, detalle, grupo, tipos, abreviado, encabezado, titulo, notas } from './calendario.js';
 
     let { fechas, hoy, seleccion, semana, movil, porDia, elegir, abrir, agregar = null } = $props();
-    const etiqueta = (fecha, items) => fecha + (items.length ?
-        ' · ' + Object.keys(tipos).filter(k => items.some(e => grupo(e.type) === k)).map(k => tipos[k]).join(', ') : ' · Libre');
+    // Ejemplo: «lunes 14 de diciembre, 3 eventos».
+    const etiqueta = (fecha, items) => fechaLarga(fecha) + ', ' + cuentaTexto(items.length);
 </script>
 
 {#if semana && !movil}
@@ -15,7 +15,7 @@
         {#each fechas as fecha (fecha)}
             {@const items = porDia.get(fecha) || []}
             <div class="fila" class:actual={fecha === hoy} class:elegida={fecha === seleccion} class:pasado={fecha < hoy} class:libre={!items.length}>
-                <button class="dia" aria-label="Abrir agenda del {etiqueta(fecha, items)}" aria-pressed={fecha === seleccion}
+                <button class="dia" aria-label={etiqueta(fecha, items)} aria-pressed={fecha === seleccion}
                     aria-current={fecha === hoy ? 'date' : undefined} onclick={() => elegir(fecha)}>
                     <span class="nombre">{abreviado(fecha)}{fecha === hoy ? ' · hoy' : ''}</span>
                     <span class="numero">{numero(fecha)}</span>
@@ -49,7 +49,7 @@
             {@const grupos = Object.keys(tipos).filter(k => items.some(e => grupo(e.type) === k))}
             <div class="celda" class:actual={fecha === hoy} class:elegida={fecha === seleccion}
                 class:fuera={!semana && !fecha.startsWith(seleccion.slice(0, 7))}>
-                <button class="fecha" aria-label="Abrir agenda del {etiqueta(fecha, items)}" aria-pressed={fecha === seleccion}
+                <button class="fecha" aria-label={etiqueta(fecha, items)} aria-pressed={fecha === seleccion}
                     aria-current={fecha === hoy ? 'date' : undefined} onclick={() => elegir(fecha)}>
                     {#if semana}<span class="nombre">{dias[i].slice(0, 1)}</span>{/if}
                     <span class="numero">{numero(fecha)}</span>
@@ -147,7 +147,7 @@
         .mes .ficha { line-height:16px; }
         .mes .mas { line-height:14px; }
         .mes .elegida { box-shadow:inset 0 0 0 2px var(--accent); background:var(--accent-soft); }
-        .mes .celda:hover { background:var(--accent-soft); }
+        @media (hover: hover) { .mes .celda:hover { background:var(--accent-soft); } }
     }
     @media(820px <= width < 1250px) {
         .cabecera span { display:none; }

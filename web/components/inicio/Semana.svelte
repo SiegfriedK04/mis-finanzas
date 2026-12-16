@@ -68,6 +68,6 @@
     details { font-size:13px; }
     summary { color:var(--ink-3); cursor:pointer; margin-top:6px; }
     .category { margin:8px 0 4px; }
-    @container (width < 220px) { .days { font-size:10px; gap:1px; } .days div { overflow:hidden; } strong{font-size:22px} }
+    @container (width < 220px) { .days { font-size:11px; gap:1px; } .days div { overflow:hidden; } strong{font-size:22px} }
     @media(width < 820px){ .days div > span:first-child{height:64px} .dia span { display:none } strong {font-size:28px} a { margin-block:-12px; } summary,a{min-height:44px;line-height:44px} summary{margin-bottom:-10px} }
 </style>

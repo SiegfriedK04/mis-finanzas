@@ -46,10 +46,11 @@ test('fast route receives only the question and earlier external turns, never ap
     const store = openStore(':memory:'); t.after(() => store.db.close());
     const seen = [];
     const fast = { name: 'Groq', ask: async input => { seen.push(input); return { answer: 'Respuesta general', evidence: [], recommendations: [], caveat: null, model: 'llama' }; } };
+    store.setSetting('ollama:activo', true);
     const ollama = [];
     const assistant = createOllamaAssistant({ store, fetchImpl: async (url, options) => { ollama.push(JSON.parse(options.body)); return ollamaAnswer('Respuesta privada'); } });
     const router = createAiRouter({ store, assistant, providers: { fast: [fast] } });
-    await router.ask({ profile: 'owner', question: '¿Cuánto gasté en supermercado?', month: '2026-12', callMe: 'Gabo' });
+    await router.ask({ profile: 'owner', question: '¿Vale la pena cambiar de supermercado?', month: '2026-12', callMe: 'Gabo' });
     const general = await router.ask({ profile: 'owner', question: '¿Qué es la inflación?', month: '2026-12', callMe: 'Gabo' });
     assert.equal(general.route, 'fast');
     assert.equal(general.routeLabel, 'Rápido · sin datos de la app');
@@ -67,7 +68,7 @@ test('asking for fast mode with private content stays local and says so', async 
     const fast = { name: 'Groq', ask: async () => assert.fail('private content reached the fast model') };
     const assistant = createOllamaAssistant({ store, fetchImpl: async () => ollamaAnswer('Vas bien') });
     const router = createAiRouter({ store, assistant, providers: { fast: [fast] } });
-    const answer = await router.ask({ profile: 'owner', question: '¿Cómo va mi presupuesto?', month: '2026-12', mode: 'fast' });
+    const answer = await router.ask({ profile: 'owner', question: '¿Vale la pena revisar mi presupuesto este mes?', month: '2026-12', mode: 'fast' });
     assert.equal(answer.route, 'local');
     assert.match(answer.caveat, /no salió por un modelo externo/);
 });
@@ -103,6 +104,7 @@ test('Rápido elegido a mano se queda local si necesita datos de la app o mencio
 test('conversation memory continues after an interruption and in English', async t => {
     const store = openStore(':memory:'); t.after(() => store.db.close());
     const bodies = [];
+    store.setSetting('ollama:activo', true);
     let hang = true;
     const fetchImpl = (url, options) => {
         bodies.push(JSON.parse(options.body));
@@ -111,7 +113,7 @@ test('conversation memory continues after an interruption and in English', async
     };
     const router = createAiRouter({ store, assistant: createOllamaAssistant({ store, fetchImpl }) });
     const stop = new AbortController();
-    const pending = router.ask({ profile: 'member', question: '¿Cuánto me queda para comida?', month: '2026-12', signal: stop.signal });
+    const pending = router.ask({ profile: 'member', question: '¿Alcanza lo que queda para comida si invitamos gente?', month: '2026-12', signal: stop.signal });
     setTimeout(() => stop.abort(), 5);
     await assert.rejects(pending, error => error.code === 'interrupted');
     hang = false;
@@ -138,12 +140,12 @@ test('deep questions use the subscription CLI when available and calls are repor
     assert.equal(deep.route, 'cli');
     assert.equal(deep.routeLabel, 'Nube · Claude/Codex');
     assert.equal(ROUTES.cli.en, 'Cloud · Claude/Codex');
-    assert.equal(deep.provider, 'Claude Code');
+    assert.equal(deep.provider, 'claude');
     await router.ask({ profile: 'owner', question: 'Registra un gasto de $10 por café', month: '2026-12' });
     const usage = router.usage({});
     assert.equal(usage.totals.calls, 3);
     assert.equal(usage.totals.external, 0);
-    assert.ok(usage.rows.some(row => row.module === 'presupuesto' && row.provider === 'Claude Code' && row.calls === 1));
+    assert.ok(usage.rows.some(row => row.module === 'presupuesto' && row.provider === 'claude' && row.calls === 1));
     assert.ok(usage.rows.some(row => row.provider === 'Reglas locales'));
     assert.doesNotMatch(JSON.stringify(store.db.prepare('SELECT * FROM ai_call').all()), /presupuesto\?|café|Analiza/);
 });
@@ -169,5 +171,5 @@ test('summaries go through the subscription with the given context, stay out of 
     assert.equal(seen[0].question, 'Resume la semana.');
     assert.equal(seen[0].history.length, 0);
     assert.equal(router.history('owner').length, 0, 'los resúmenes no entran al historial del chat');
-    assert.ok(router.usage({}).rows.some(row => row.task === 'weekly' && row.provider === 'Claude Code'));
+    assert.ok(router.usage({}).rows.some(row => row.task === 'weekly' && row.provider === 'claude'));
 });

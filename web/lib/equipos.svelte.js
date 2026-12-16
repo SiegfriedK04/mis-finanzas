@@ -1,25 +1,44 @@
 // En Dispositivos y AlexaPanel, llama a cargarEquipos() o cargarAlexa() al montar.
 // Lee equipos.overview, equipos.alexa y equipos.alexaDevices directamente.
 // Después de una orden usa { force: true } para esperar la nueva lectura.
+// La segunda vez que se abre la página, hidratarEquipos() pinta al instante la última copia (sessionStorage) y la
+// lectura nueva llega por detrás. Solo equipos y aparatos: nunca datos financieros.
 import { untrack } from 'svelte';
 import { api, session, ui } from './api.svelte.js';
+import { guardado, leerCopia } from './cache.svelte.js';
 
 const initial = () => ({ overview: null, alexa: null, alexaDevices: [], updatedAt: 0, loading: false, error: null });
 export const equipos = $state(initial());
 const pending = new Map();
 const used = new Set();
+const EDAD_MAX = 6 * 3600000;
+
+function aplicar(data) {
+    Object.assign(equipos, data, { updatedAt: Math.max(equipos.updatedAt, data.updatedAt || 0) });
+}
+
+// Pinta lo último que se supo, si todavía no hay nada en memoria. Llámalo antes de leer equipos.overview/alexa.
+export function hidratarEquipos() {
+    if (!session.signedIn) return;
+    for (const key of ['overview', 'alexa']) {
+        if (untrack(() => equipos[key])) continue;
+        const copia = leerCopia('equipos.' + key, { maxEdadMs: EDAD_MAX });
+        if (copia?.valor?.[key]) aplicar(copia.valor);
+    }
+}
 
 function cargar(key, mode, read) {
     used.add(key);
     const previous = pending.get(key);
     if (previous && previous.mode === mode) return previous.promise;
+    hidratarEquipos();
     const request = { mode, loading: !untrack(() => equipos[key]) };
     pending.set(key, request);
     equipos.loading = [...pending.values()].some(r => r.loading);
     equipos.error = null;
-    request.promise = read().then(data => {
-        if (pending.get(key) !== request) return;
-        Object.assign(equipos, data, { updatedAt: Math.max(equipos.updatedAt, data.updatedAt) });
+    request.promise = guardado('equipos.' + key, read, {
+        usarCopia: false, maxEdadMs: EDAD_MAX,
+        alDatos: data => { if (pending.get(key) === request && data) aplicar(data); }
     }).catch(error => {
         if (pending.get(key) === request) equipos.error = error.message;
     }).finally(() => {

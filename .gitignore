@@ -24,3 +24,12 @@ tv-launcher/build-gallery-*.json
 
 # Referencias de diseño y registros locales
 .logs/
+
+# Revisiones del asistente que prepara el administrador (privadas)
+revisiones/
+
+# Programas y modelos de voz locales (Whisper, Piper, ffmpeg): se descargan, no se versionan
+herramientas/voz/
+/tests/fixtures/casa-real.json
+# Frases reales dictadas en casa (revisiones de voz): privadas
+/tests/frases-reales.mjs

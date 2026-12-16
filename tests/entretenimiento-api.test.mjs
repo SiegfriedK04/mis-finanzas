@@ -29,7 +29,8 @@ async function setup(t, extraEnv = {}, extra = {}) {
     const calls = [];
     const env = { APP_SECRET: 'testing', TAILSCALE_USER: 'owner@example.org', TAILSCALE_MEMBER: 'member@example.org', HOME_EMAIL: 'home@example.org', TAILSCALE_HOST: 'test.ts.net',
         SONARR_ROOT_FOLDER: 'D:\\Series', SONARR_QUALITY_PROFILE: '4', ...extraEnv };
-    const app = createApp({ store, env, media: fakeMedia(calls), assistant: { ask: async () => ({ answer: 'ok' }) }, ...extra });
+    // sin la caché de 4 s de now-playing: las pruebas cambian lo que suena entre una consulta y otra
+    const app = createApp({ store, env, media: fakeMedia(calls), assistant: { ask: async () => ({ answer: 'ok' }) }, musicaCacheMs: 0, ...extra });
     const srv = createServer(app.handle);
     await new Promise(r => srv.listen(0, '127.0.0.1', r));
     t.after(() => { srv.close(); store.db.close(); });
@@ -124,7 +125,11 @@ test('Poner ofrece los aparatos de Spotify, las TV LG y avisa de Alexa sin vincu
 test('abrir en la TV lanza la app de Spotify, espera a que aparezca y pone la lista ahí', async t => {
     const log = [], seen = [], acts = [];
     const devices = {
-        apps: async () => [{ id: 'netflix', name: 'Netflix' }, { id: 'spotify-beehive', name: 'Spotify - Music and Podcasts' }],
+        apps: async (id, force, opciones) => {
+            assert.equal(force, false);
+            assert.equal(opciones.iconos, false);
+            return [{ id: 'netflix', name: 'Netflix' }, { id: 'spotify-beehive', name: 'Música' }];
+        },
         act: async input => { acts.push(input); seen.push({ id: 'tvspot', name: 'TV LG', type: 'TV', active: false }); return { ok: true }; },
     };
     const { request } = await setup(t, {}, { spotify: fakeSpotify(log, seen), devices });
@@ -194,7 +199,7 @@ test('TV y Echo de cualquier perfil, sin teléfonos, con respaldo de Alexa y reg
     assert.deepEqual((await request('owner', 'spotify/targets')).body.devices, []);
     type = null;
     assert.equal((await now()).title, 'Radio');
-    assert.deepEqual(logs, ['Música · falló la consulta de reproducción Spotify']);
+    assert.deepEqual(logs, ['Música · falló la consulta de reproducción Spotify (error de conexión o del servicio)']);
 });
 
 function twoSharers(log, { ownPlaying = null, housePhone = false } = {}) {
@@ -304,5 +309,22 @@ test('pausa en la Echo de la otra cuenta: manda Spotify sobre Alexa, y luego que
     assert.equal(vacia.playing, null);
     assert.equal(vacia.last.title, 'eros');
     assert.equal(vacia.last.uri, 'spotify:track:eros');
+    assert.equal(vacia.last.deviceId, 'echo-s');            // para «Ponerla otra vez» en el mismo aparato
+    assert.equal(vacia.last.owner, 'member');
     assert.equal((await request('member', 'spotify/now-playing')).body.last ?? null, null);   // cada perfil tiene la suya
+});
+
+test('now-playing reutiliza la respuesta unos segundos y una orden la invalida', async t => {
+    let consultas = 0;
+    const spotify = { connected: () => true, sharedProfiles: () => [], devices: async () => [], control: async () => ({ ok: true }),
+        nowPlaying: async () => { consultas++; return { title: 'eros', artists: [], uri: 'spotify:track:eros', playing: true, device: { id: 'pc', name: 'PC', type: 'Computer' } }; } };
+    const { request } = await setup(t, {}, { spotify, musicaCacheMs: 60000 });
+    await request('owner', 'spotify/now-playing');
+    const porConsulta = consultas;                           // una por cada cuenta de la casa, en paralelo
+    assert.ok(porConsulta >= 1);
+    await Promise.all([request('owner', 'spotify/now-playing'), request('owner', 'spotify/now-playing')]);
+    assert.equal(consultas, porConsulta);
+    await request('owner', 'spotify/control', 'POST', { action: 'pause' });
+    await request('owner', 'spotify/now-playing');
+    assert.equal(consultas, 2 * porConsulta);
 });

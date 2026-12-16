@@ -5,7 +5,7 @@
 
     let { info=$bindable(), pending, refresh, failed } = $props();
     let people=$state([]), codes=$state({}), saving=$state(false), now=$state(Date.now());
-    const labels={owner:'Gabriel',member:'Stephany'};
+    const labels=$derived(Object.fromEntries([['owner','Administrador'],['member','Miembro']].map(([role,fallback])=>[role,people.find(p=>p.id===info?.linked?.[role])?.name||fallback])));
     const permissions=[
         ['enabled','Acceso a Casita Hub','Entrar con su perfil'],
         ['dns','Filtros de red','Administrar red y contenido'],

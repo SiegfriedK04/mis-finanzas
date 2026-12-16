@@ -1,7 +1,7 @@
 <script>
     import { MediaQuery } from 'svelte/reactivity';
     import { Bell, Bot, ChevronLeft, ChevronRight, KeyRound, LayoutDashboard, Palette, Search,
-        ShieldCheck, Smartphone, Sparkles, UserRound, X } from '@lucide/svelte';
+        ShieldCheck, Smartphone, Sparkles, UserRound, WalletCards, X } from '@lucide/svelte';
     import { session, api } from '../lib/api.svelte.js';
     import { preferences } from '../lib/profile.svelte.js';
     import { appearance } from '../lib/appearance.svelte.js';
@@ -14,6 +14,7 @@
     import InicioMenu from '../components/ajustes/InicioMenu.svelte';
     import Conexiones from '../components/ajustes/Conexiones.svelte';
     import Privacidad from '../components/ajustes/Privacidad.svelte';
+    import Finanzas from '../components/ajustes/Finanzas.svelte';
 
     import { DEFAULT_BOTTOM, WIDTHS } from '../lib/secciones.js';
     let { approvals = $bindable(0) } = $props();
@@ -38,6 +39,8 @@
             keywords:'notificaciones agenda teléfono resumen de la mañana echo alexa silencio horario pagos recordatorios' },
         { id:'apariencia', label:'Apariencia', icon:Palette, color:'orange', component:Apariencia, subtitle:'Colores y tema de tu perfil',
             keywords:'tema oscuro claro automático paleta colores principal secundario personalizado apple índigo violeta océano restaurar' },
+        { id:'finanzas', label:'Finanzas', icon:WalletCards, color:'green', component:Finanzas, subtitle:'Ingreso de referencia',
+            keywords:'ingreso de referencia salario sueldo depósitos quincena bisemanal fuente ingreso adicional extra presupuesto finanzas' },
         { id:'equipos', section:'La casa', admin:true, label:'Equipos y permisos', icon:ShieldCheck, color:'green', component:Equipos,
             subtitle:'Quién entra a Casita Hub y qué puede hacer', keywords:'perfil y hogar equipos y sesiones aprobar solicitud rechazar código acceso bloquear revocar habilitar integrantes Stephany actividad seguridad personas financieras vincular' },
         { id:'iphone', section:'La casa', label:'iPhone, Siri y Wallet', short:'iPhone', icon:Smartphone, color:'blue', component:AtajosIphone,
@@ -194,7 +197,7 @@
     nav,.detail { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:22px }
     nav { container-type:inline-size }
     a,.search { display:flex; align-items:center; gap:11px; border:1px solid var(--line-2); background:var(--surface); border-radius:var(--radius); color:var(--ink); text-decoration:none; font-weight:500; min-width:0 }
-    a:hover { background:var(--accent-soft) }
+    @media (hover: hover) { a:hover { background:var(--accent-soft) } }
     .search { background:var(--surface-2); border-radius:13px; min-height:44px; padding:0 12px; gap:8px; color:var(--ink-3) }
     .search:focus-within { outline:2px solid var(--accent-ink) }
     .settings .search input[type=search] { padding:0; outline:0; background:none; border:0; color:var(--ink); font-size:14.5px; font-weight:400 }

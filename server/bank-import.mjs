@@ -1,10 +1,11 @@
+import { round2 } from './dinero.mjs';
 // El estado de cuenta llega como texto. Solo importMissing escribe, siempre en borradores.
 import { createHash } from 'node:crypto';
 import { pickCategory } from './ai-gastos.mjs';
 
 const fold = text => String(text ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const words = text => fold(text).replace(/[^\p{L}\d]+/gu, ' ').trim();
-const cents = amount => Math.round(amount * 100);
+const cents = amount => Math.round(round2(amount) * 100);
 const lastFour = card => String(card ?? '').replace(/\D/g, '').match(/\d{4}$/)?.[0] ?? null;
 const billable = movement => movement.kind === 'charge' || movement.kind === 'fee';
 
@@ -278,6 +279,14 @@ export function reconcile({ movements, expenses, days = 3 }) {
     return { matched, missing, extra: available.filter(item => !item.owner).map(item => item.expense) };
 }
 
+export function conciliarGuardados(store, movements) {
+    const dates = movements.map(item => item.date).sort();
+    const expenses = dates.length ? store.db.prepare(`SELECT id, date, vendor, amount, status FROM expense
+        WHERE status IN ('confirmed', 'draft') AND date BETWEEN date(?, '-3 days') AND date(?, '+3 days')`)
+        .all(dates[0], dates.at(-1)) : [];
+    return reconcile({ movements, expenses, days: 3 });
+}
+
 // ---------- Borradores ----------
 export function importMissing(store, { movements, personId = null, file = '' }) {
     const categories = store.categories();
@@ -294,15 +303,18 @@ export function importMissing(store, { movements, personId = null, file = '' }) 
     const seen = new Map();
     store.db.exec('SAVEPOINT importar_banco');
     try {
-        for (const movement of movements) {
+        const validos = movements.filter(m => billable(m) && m.date && readDate(m.date) === m.date && words(m.description)
+            && Number.isFinite(m.amount) && cents(m.amount) > 0 && m.amount <= 1e7).map(m => ({ ...m }));
+        const { missing } = conciliarGuardados(store, validos);
+        const pendientes = new Set(missing);
+        for (const movement of validos) {
             const { date, description, amount, kind, reference = null } = movement;
-            if (!billable(movement) || !date || readDate(date) !== date || !words(description)) continue;
-            if (!Number.isFinite(amount) || cents(amount) <= 0 || amount > 1e7) continue;
-            const card = lastFour(movement.card);
-            const category = kind === 'fee' ? fees : pickCategory({ description, categories, remembered: history.get(words(description)) });
             // dos cafés iguales el mismo día son dos gastos: el número de aparición los distingue y reimportar sigue sin duplicar
             const base = JSON.stringify([date, cents(amount), description, reference]);
             const nth = (seen.get(base) || 0) + 1; seen.set(base, nth);
+            if (!pendientes.has(movement)) continue;
+            const card = lastFour(movement.card);
+            const category = kind === 'fee' ? fees : pickCategory({ description, categories, remembered: history.get(words(description)) });
             const key = nth === 1 ? base : base + '#' + nth;
             const id = store.addExpense({
                 date, amount, vendor: description, category_id: category?.id, person_id: personId,

@@ -1,17 +1,21 @@
 <script>
     let { secciones } = $props();
     import { onDestroy, untrack } from 'svelte';
-    import { equipos as almacen, cargarEquipos } from '../lib/equipos.svelte.js';
+    import { equipos as almacen, cargarEquipos, hidratarEquipos } from '../lib/equipos.svelte.js';
+    import Esqueleto from '../components/musica/Esqueleto.svelte';
     import { session, api, post, del, toast } from '../lib/api.svelte.js';
+    import Modal from '../components/Modal.svelte';
+    import ConfirmDialog from '../components/ConfirmDialog.svelte';
     import AlexaPanel from '../components/AlexaPanel.svelte';
     import Equipos, { activo } from '../components/hogar/Equipos.svelte';
     import Aire from '../components/hogar/Aire.svelte';
     import Televisor from '../components/hogar/Televisor.svelte';
-    import { RefreshCw, Settings2, X, ShieldCheck, Cloud, ExternalLink, ArrowLeft, LoaderCircle, Search, HousePlug, Zap, Tv, Speaker, Unplug, Moon, Power, Music, ChevronRight, Monitor, Globe } from '@lucide/svelte';
+    import Apodos from '../components/hogar/Apodos.svelte';
+    import { RefreshCw, Settings2, ShieldCheck, Cloud, ExternalLink, ArrowLeft, Search, HousePlug, Zap, Tv, Speaker, Unplug, Moon, Power, Music, ChevronRight, Monitor, Globe } from '@lucide/svelte';
 
-    let status=$state(null), devices=$state([]), busy=$state(''), loading=$state(true), configuring=$state(false);
+    let status=$state(null), devices=$state([]), busy=$state(''), loading=$state(true), configuring=$state(false), desconectando=$state(false);
 
-    let query=$state(''), pending=$state(null), detailId=$state(null), echoId=$state(null), config=$state({country:'PA',token:''});
+    let query=$state(''), pending=$state(null), detailId=$state(null), echoId=$state(null), config=$state({country:'PA',token:''}), nocheConfirmar=$state(null);
     let detail=$derived(devices.find(d=>d.id===detailId));
     let power=$derived(detail?.actions.find(a=>a.id==='power'));
     let sala=$state('');
@@ -65,11 +69,13 @@
     onDestroy(()=>removeEventListener('hashchange',ruta));
     ruta();
     // lo último que se supo de los equipos se muestra al instante; la lectura nueva llega por detrás
+    hidratarEquipos();   // segunda apertura: se pinta al instante la copia de la última vez (también la de Alexa, antes de montar su panel)
     async function load(){ if(almacen.overview){ aplicar(almacen.overview); loading=false; refresh(false); return; } loading=true; await refresh(false); loading=false; }
     function aplicar(result){
         const count=result.devices.filter(d=>d.source!=='local').length;
         status={ok:result.cloudAvailable,connected:result.connected,country:result.country,
-            detail:result.cloudAvailable?count+' en LG ThinQ':'LG ThinQ no responde. Se muestra la red local.'};
+            detail:result.cloudAvailable?count+' en LG ThinQ':'LG ThinQ no responde. Se muestra la red local.',
+            stale:!!result.stale,aviso:result.aviso||'Datos de hace un momento; LG está saturado.'};
         if(status.connected)config.country=status.country||'PA';
         devices=result.devices;
     }
@@ -112,7 +118,8 @@
         let enviados=0;
         try {
             for(const a of actions) {
-                await post('/api/devices/action',{entity_id:device.id,action:a.id,value:a.value??null,confirmed:true});
+                const r=await post('/api/devices/action',{entity_id:device.id,action:a.id,value:a.value??null,confirmed:true});
+                if(r&&r.ok===false)throw new Error(r.error||'El equipo no respondió. Intenta de nuevo.');
                 enviados++;
             }
             if(actions[0].id==='power_off'){
@@ -131,7 +138,6 @@
     }
     async function toggleAutoLaunch(device){try{const result=await post(`/api/devices/${encodeURIComponent(device.id)}/autostart`,{enabled:!device.auto_launch});devices=devices.map(d=>d.id===device.id?{...d,auto_launch:result.enabled}:d);toast(result.enabled?'Inicio automático activado':'Inicio automático desactivado')}catch(error){toast(error.message,true)}}
 
-    function mostrar(dialog){dialog.showModal();}
     load();
 
     // grupos de la cuadrícula: aires, televisores y otros equipos LG; las Echo van en su propio grupo
@@ -148,7 +154,10 @@
         if(!tv){toast('No hay una TV encendida.');return}
         encender(tv);
     }
+    let nocheBusy=$state(false);
     async function modoNoche(){
+        if(nocheBusy)return;
+        nocheBusy=true;
         try{
             const routines=await api('/api/alexa/routines');
             const routine=routines.find(r=>/^modo noche$/i.test(r.name));
@@ -156,10 +165,19 @@
             const echos=await api('/api/alexa/devices');
             const echo=echos.find(d=>d.online);
             if(!echo){toast('No hay una Echo en línea.');return}
-            if(!confirm('¿Activar la rutina Modo noche en '+echo.name+'?'))return;
-            await post('/api/alexa/routine',{serial:echo.serial,id:routine.id});
+            nocheConfirmar={echo,routine};
+        }catch(error){toast(error.message,true)}finally{nocheBusy=false}
+    }
+    async function activarNoche(){
+        if(nocheBusy)return;
+        const {echo,routine}=nocheConfirmar;
+        nocheBusy=true;
+        try{
+            const r=await post('/api/alexa/routine',{serial:echo.serial,id:routine.id});
+            if(r&&r.ok===false)throw new Error(r.error||'Alexa no respondió. Intenta de nuevo.');
+            nocheConfirmar=null;
             toast('Modo noche en marcha');
-        }catch(error){toast(error.message,true)}
+        }catch(error){toast(error.message,true)}finally{nocheBusy=false}
     }
 </script>
 
@@ -194,10 +212,11 @@
                 {/if}
                 {@render secciones()}
             </div>
+            {#if status?.stale}<p class="muted aviso-vieja">{status.aviso}</p>{/if}
             {#if echoId}
                 <Equipos {equipos} actual={echoId} despertar={waking}/>
             {:else if loading}
-                <section class="panel row"><LoaderCircle size={25} class="spin"/>Consultando LG ThinQ y la red local…</section>
+                <Esqueleto variante="equipos" cantidad={6} etiqueta="Consultando LG ThinQ y la red local" />
             {:else if !status}
                 <section class="panel"><h2>No se pudo consultar el hogar</h2><button class="btn ghost" onclick={load}>Reintentar</button></section>
             {:else if detail}
@@ -206,12 +225,12 @@
                     {#if detail.type==='DEVICE_TV'}
                         <Televisor equipo={detail} {enviar} {encender} ocupado={!!busy} esperando={waking===detail.id} autoInicio={toggleAutoLaunch} {consultarApps}/>
                     {:else}
-                        {#key detail.actions}
-                            <Aire equipo={detail} {confirmar} ocupado={!!busy}/>
-                        {/key}
+                        <!-- sin {#key} por las acciones: la actualización en vivo no debe borrar lo que se ajustó sin aplicar -->
+                        <Aire equipo={detail} {confirmar} ocupado={!!busy}/>
                     {/if}
                 {/key}
                 {#if detail.detail}<p class="errline">{detail.detail}</p>{/if}
+                {#if session.admin && !detail.serial}{#key detail.id}<Apodos equipo={detail}/>{/key}{/if}
             {:else}
                 {#if equipos.length}
                     <div class="row filtros">
@@ -261,7 +280,7 @@
                     {/if}
                     <section class="panel atajos">
                         <header><h2><Moon size={18}/>Atajos de la casa</h2></header>
-                        <button class="atajo" onclick={modoNoche}><span class="ico violeta"><Moon size={17}/></span><b class="grow">Modo noche</b><ChevronRight size={16}/></button>
+                        <button class="atajo" onclick={modoNoche} disabled={nocheBusy} aria-busy={nocheBusy}><span class="ico violeta"><Moon size={17}/></span><b class="grow">Modo noche</b><ChevronRight size={16}/></button>
                         <button class="atajo" onclick={apagarTv} disabled={!!busy}><span class="ico rojo"><Power size={17}/></span><b class="grow">Apagar la TV</b><ChevronRight size={16}/></button>
                         <a class="atajo" href="#entretenimiento?vista=musica"><span class="ico verde"><Music size={17}/></span><b class="grow">Música en el Echo</b><ChevronRight size={16}/></a>
                         <small class="muted pie">Modo noche usa la rutina con ese nombre en Alexa.</small>
@@ -285,19 +304,23 @@
     {/snippet}
 </AlexaPanel>
 
-{#if configuring}<dialog use:mostrar oncancel={()=>configuring=false}><form class="modal" onsubmit={connect}><header class="row"><h2 class="grow">Conectar LG ThinQ</h2><button type="button" class="close" onclick={()=>configuring=false} aria-label="Cerrar"><X size={18}/></button></header><label class="field">País de la cuenta<select bind:value={config.country} required><option value="PA">Panamá</option><option value="US">Estados Unidos</option><option value="MX">México</option><option value="CO">Colombia</option><option value="CR">Costa Rica</option><option value="ES">España</option></select><small class="muted">Debe coincidir con el país donde registraste tu cuenta LG.</small></label><label class="field">Token personal<input bind:value={config.token} type="password" autocomplete="off" placeholder={status?.connected?'Déjalo vacío para conservar el actual':'thinqpat_…'} required={!status?.connected}/><small class="muted">Se cifra antes de guardarlo y nunca vuelve al navegador ni se incluye en GitHub.</small></label><div class="notice-box"><ShieldCheck size={17}/><span>La búsqueda y el control del televisor ocurren solamente en tu red local.</span></div><footer class="row"><button type="button" class="btn danger ghost" onclick={disconnect} disabled={!status?.connected}>Desconectar</button><span class="grow"></span><button type="button" class="btn ghost" onclick={()=>configuring=false}>Cancelar</button><button class="btn primary" disabled={busy==='connect'}>{busy==='connect'?'Comprobando…':'Conectar'}</button></footer></form></dialog>{/if}
+{#if configuring}<Modal title="Conectar LG ThinQ" onclose={()=>configuring=false} busy={busy==='connect'}><form class="modal" onsubmit={connect}><label class="field">País de la cuenta<select bind:value={config.country} required><option value="PA">Panamá</option><option value="US">Estados Unidos</option><option value="MX">México</option><option value="CO">Colombia</option><option value="CR">Costa Rica</option><option value="ES">España</option></select><small class="muted">Debe coincidir con el país donde registraste tu cuenta LG.</small></label><label class="field">Token personal<input bind:value={config.token} type="password" autocomplete="off" placeholder={status?.connected?'Déjalo vacío para conservar el actual':'thinqpat_…'} required={!status?.connected}/><small class="muted">Se cifra antes de guardarlo y nunca vuelve al navegador ni se incluye en GitHub.</small></label><div class="notice-box"><ShieldCheck size={17}/><span>La búsqueda y el control del televisor ocurren solamente en tu red local.</span></div><div class="pie"><button type="button" class="btn danger ghost" onclick={()=>desconectando=true} disabled={!status?.connected||busy==='connect'}>Desconectar</button><span class="grow"></span><button type="button" class="btn ghost" disabled={busy==='connect'} onclick={()=>configuring=false}>Cancelar</button><button class="btn primary" disabled={busy==='connect'}>{busy==='connect'?'Comprobando…':'Conectar'}</button></div></form></Modal>{/if}
 
 {#if pending}
-    <dialog use:mostrar oncancel={()=>pending=null}>
+    <Modal title="Confirmar acción" onclose={()=>pending=null}>
         <div class="modal">
-            <header class="row"><h2 class="grow">Confirmar acción</h2><button class="close" onclick={()=>pending=null} aria-label="Cerrar"><X size={18}/></button></header>
             <b>{pending.device.name}</b>
             {#each pending.actions as a}<div>{a.label}{a.control && a.control!=='button'?' · '+(etiquetas[a.value] || a.value):''}</div>{/each}
             <p class="muted small">Los cambios se aplicarán de inmediato.</p>
-            <footer class="row"><span class="grow"></span><button class="btn ghost" onclick={()=>pending=null}>Cancelar</button><button class="btn primary" onclick={()=>enviar(pending.device,pending.actions)}>Confirmar</button></footer>
+            <div class="pie"><span class="grow"></span><button class="btn ghost" onclick={()=>pending=null}>Cancelar</button><button class="btn primary" onclick={()=>enviar(pending.device,pending.actions)}>Confirmar</button></div>
         </div>
-    </dialog>
+    </Modal>
 {/if}
+{#if nocheConfirmar}
+    <ConfirmDialog title="Modo noche" text={'¿Activar la rutina Modo noche en '+nocheConfirmar.echo.name+'?'} confirmLabel="Activar" onconfirm={activarNoche} onclose={()=>nocheConfirmar=null} />
+{/if}
+
+{#if desconectando}<ConfirmDialog danger title="Desconectar LG ThinQ" text="¿Desconectar LG ThinQ? Se borra el token guardado y tendrás que volver a conectarlo." confirmLabel="Desconectar" onclose={()=>desconectando=false} onconfirm={async()=>{await disconnect();desconectando=false}}/>{/if}
 
 <style>
     .hogar { display:grid; grid-template-columns:minmax(0,1fr); gap:20px; margin-bottom:20px; overflow-wrap:anywhere; }
@@ -309,6 +332,7 @@
     .volver { color:var(--ink-3); display:inline-flex; align-items:center; gap:6px; text-decoration:none; font-size:13px; }
     small.on { color:var(--good-ink); }
     button { min-height:44px; }
+    .aviso-vieja { font-size:12px; margin:4px 2px; }
     .interruptor { width:48px; height:44px; background:transparent; border:none; cursor:pointer; padding:0; }
     .interruptor i { display:block; padding:3px; background:var(--surface-4); border-radius:20px; }
     .interruptor i::before { content:''; display:block; width:22px; height:22px; background:var(--ink); border-radius:50%; }
@@ -320,7 +344,7 @@
     .grupo-panel header, .atajos header, .resumen-red header { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
     .tablero h2 { margin:0; font-size:17px; display:flex; align-items:center; gap:8px; }
     .tablero h2 :global(svg) { color:var(--accent-ink); }
-    .redondo { width:40px; height:40px; min-height:40px; padding:0; border-radius:50%; justify-content:center; }
+    .redondo { width:44px; height:44px; min-height:44px; padding:0; border-radius:50%; justify-content:center; }
     .atajos, .resumen-red { display:flex; flex-direction:column; }
     .atajo, .dato { display:flex; align-items:center; gap:12px; min-height:52px; padding:8px 12px; border-radius:14px; border:1px solid var(--line-2); background:var(--surface-2); color:var(--ink); font:inherit; text-align:left; text-decoration:none; cursor:pointer; }
     .dato { cursor:default; }
@@ -344,7 +368,6 @@
     .setup { max-width:740px; }
     .setup p { margin:0; }
     .steps div,.notice-box { display:flex; align-items:center; gap:10px; padding:10px; background:var(--surface-2); border-radius:12px; }
-    .close { background:none; border:0; cursor:pointer; width:44px; }
     :global(.spin) { animation:girar .9s linear infinite; }
     @keyframes girar { to { transform:rotate(360deg) } }
     @media(width < 820px) {

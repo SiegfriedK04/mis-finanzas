@@ -52,18 +52,20 @@ export async function fetchReceiptEmails(cfg, { days = 30, seen = () => false, m
             const since = `newer_than:${Math.max(1, Math.min(365, Math.round(days)))}d`;
             const purchases = new Set(await c.search({ gmraw: `${since} category:purchases` }, { uid: true }) || []);
             const bySubject = await c.search({ gmraw: `${since} subject:(factura OR recibo OR receipt OR invoice OR comprobante OR pedido OR compra OR pago OR orden OR order OR renovado OR renewed)` }, { uid: true }) || [];
-            const uids = [...new Set([...purchases, ...bySubject])].sort((a, b) => b - a).slice(0, 400);
+            const uids = [...new Set([...purchases, ...bySubject])].sort((a, b) => a - b);
             if (!uids.length) { return out; }
             const pick = [];
-            for await (const m of c.fetch(uids, { envelope: true }, { uid: true })) {
-                const subject = m.envelope?.subject || '', msgId = m.envelope?.messageId || `uid:${box}:${m.uid}`;
-                if (seen(msgId)) { continue; }
-                // Gmail's Purchases category counts too, unless the subject says it's a notice (shipped, reminder, promo…)
-                if (receiptHeader({ subject }) || (purchases.has(m.uid) && !notReceipt(subject))) { pick.push({ uid: m.uid, msgId }); }
+            for (let i = 0; i < uids.length && pick.length < max; i += 400) {
+                for await (const m of c.fetch(uids.slice(i, i + 400), { envelope: true }, { uid: true })) {
+                    const subject = m.envelope?.subject || '', msgId = m.envelope?.messageId || `uid:${box}:${m.uid}`;
+                    if (seen(msgId)) { continue; }
+                    // Gmail's Purchases category counts too, unless the subject says it's a notice (shipped, reminder, promo…)
+                    if (receiptHeader({ subject }) || (purchases.has(m.uid) && !notReceipt(subject))) { pick.push({ uid: m.uid, msgId }); }
+                }
             }
             for (const { uid, msgId } of pick.slice(0, max)) {
                 const msg = await c.fetchOne(String(uid), { source: true }, { uid: true });
-                if (!msg?.source) { continue; }
+                if (!msg?.source) throw new Error('No se pudo descargar el recibo');
                 const p = await simpleParser(msg.source);
                 out.push({ msgId, message: {
                     subject: p.subject || '', date: p.date || null, from: p.from?.value || [],

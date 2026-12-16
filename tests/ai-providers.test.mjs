@@ -175,6 +175,7 @@ test('Claude usa la sesión, sin herramientas ni secretos, y Codex ausente no qu
     assert.deepEqual(cli.map(provider => provider.available()), [true, false]);
     assert.deepEqual(await cli[0].ask(input), { ...answer, model: 'Claude Code' });
     const [call] = calls;
+    assert.equal(call.args[call.args.indexOf('--model')+1], 'claude-haiku-5-5');
     assert.equal(call.cmd, file);
     assert.equal(call.options.shell, false);
     assert.equal(call.options.env.ANTHROPIC_API_KEY, undefined);
@@ -214,6 +215,7 @@ test('Codex usa solo lectura, sin configuración ni clave de API', async context
     const [{ args, options, files }] = calls;
     assert.deepEqual(files, []);
     assert.equal(options.env.OPENAI_API_KEY, undefined);
+    assert.equal(args[args.indexOf('-m')+1], 'gpt-6-luna');
     assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
     for (const flag of ['--ignore-user-config', '--ignore-rules', '--ephemeral', 'features.shell_tool=false']) assert.ok(args.includes(flag));
 });

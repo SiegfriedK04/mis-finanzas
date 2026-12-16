@@ -12,6 +12,8 @@
   --brand-ink: #04121f;
   --over: #ffffff;
   --radius: 18px; --gap: 18px;
+  /* Gráficas: dos series en orden fijo (azul, naranja), validadas para daltonismo sobre la superficie oscura. */
+  --serie-1: #338ced; --serie-2: #e76624;
   --font: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 :root[data-mode="light"] {
@@ -20,9 +22,10 @@
   --line: rgba(0,0,0,.07); --line-2: rgba(0,0,0,.12); --line-3: rgba(0,0,0,.2);
   --ink: #17181a; --ink-2: #4a4b4e; --ink-3: #5c5f66;
   --accent: var(--user-primary); --accent-btn: var(--user-primary); --accent-ink: color-mix(in srgb, var(--user-primary) 62%, black); --accent-soft: color-mix(in srgb, var(--user-primary) 10%, transparent);
-  --good: #0f9f6e; --good-ink: #047857; --warn: #b45309; --warn-ink: #92400e; --crit: #dc2626; --crit-ink: #b91c1c;
+  --good: #0f9f6e; --good-ink: #046a4b; /* UI-13: más oscuro, 4.5:1 sobre --surface-3 */ --warn: #b45309; --warn-ink: #92400e; --crit: #dc2626; --crit-ink: #b91c1c;
   --brand-title: linear-gradient(100deg, color-mix(in srgb, var(--user-primary) 72%, black), var(--user-primary) 50%, color-mix(in srgb, var(--user-secondary) 65%, black));
   --over: #000000;
+  --serie-1: #257de0; --serie-2: #f47230;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
@@ -44,10 +47,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line-2);
        background: var(--surface-3); color: var(--ink); cursor: pointer; text-decoration: none; font-weight: 500; font-size: 14px; white-space: nowrap; transition: background .15s, border-color .15s; }
-.btn:hover:not(:disabled) { background: var(--surface-4); border-color: var(--line-3); }
+@media (hover: hover) { .btn:hover:not(:disabled) { background: var(--surface-4); border-color: var(--line-3); } }
 .btn:disabled { opacity: .5; cursor: default; }
-.btn.primary { background: var(--brand-grad); color: var(--brand-ink); border-color: transparent; }
-.btn.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--brand-grad); }
+/* UI-13: fuera de <main> (login) el degradado con texto oscuro no llegaba a 4.5:1; fondo oscurecido y texto blanco. */
+.btn.primary { background: color-mix(in srgb, var(--user-primary-btn, var(--user-primary)) 68%, black); color: #fff; border-color: transparent; }
+@media (hover: hover) { .btn.primary:hover:not(:disabled) { filter: brightness(1.08); } }
 .btn.ghost { background: transparent; }
 .btn.sm { padding: 5px 11px; font-size: 13px; }
 .btn.danger { color: var(--crit-ink); }
@@ -81,8 +85,10 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
 .warnline { color: var(--warn-ink); font-size: 13.5px; margin: 0; }
 .errline { color: var(--crit-ink); font-size: 13.5px; margin: 0; }
 
-.toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: var(--raised); border: 1px solid var(--line-2); border-radius: 14px;
-         padding: 11px 16px; box-shadow: 0 18px 40px -12px rgba(0,0,0,.6); z-index: 50; max-width: min(92vw, 520px); }
+.toast { position: fixed; inset: auto auto 84px 50%; margin: 0; transform: translateX(-50%); background: var(--raised); color: var(--ink); border: 1px solid var(--line-2); border-radius: 14px;
+         padding: 11px 16px; box-shadow: 0 18px 40px -12px rgba(0,0,0,.6); z-index: 90; max-width: min(92vw, 520px); overflow: visible; }
+.toast:has(.toast-accion) { display: flex; align-items: center; gap: 14px; }
+.toast-accion { min-height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-ink); font: inherit; font-weight: 600; cursor: pointer; }
 .toast.err { border-color: color-mix(in srgb, var(--crit) 50%, transparent); }
 dialog { border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--raised); color: var(--ink); padding: 20px; width: min(94vw, 520px); }
 dialog::backdrop { background: rgba(0,0,0,.5); }
@@ -119,3 +125,13 @@ main .btn.primary { background:var(--brand-grad); color:var(--brand-ink); }
   main .list li{min-width:0}
 }
 @media(prefers-reduced-motion:reduce){ *,*::before,*::after{transition:none!important;animation-duration:.01ms!important;animation-iteration-count:1!important} }
+
+/* Asistente en azul profundo (página Asistente y chat flotante): siempre oscuro; se redefinen los tonos para que todo lo de dentro se lea igual en los dos temas. */
+.azul-profundo { --ink:#e8f0ff; --ink-2:rgb(214 228 255 / .82); --ink-3:rgb(190 212 255 / .58); --line:rgb(130 170 255 / .13); --line-2:rgb(130 170 255 / .22); --line-3:rgb(130 170 255 / .32);
+  --surface:rgb(12 24 60 / .55); --surface-2:rgb(110 160 255 / .08); --surface-3:rgb(110 160 255 / .14); --surface-4:rgb(110 160 255 / .22);
+  --accent:#3b7bff; --accent-ink:#a8c8ff; --accent-soft:rgb(59 123 255 / .22); --brand-grad:linear-gradient(135deg,#2f6bff,#22c7ff); --brand-ink:#fff;
+  --good-ink:#6ee7b7; --warn-ink:#fbd38d; --crit-ink:#ff9fa0; color:var(--ink); border-color:rgb(80 130 255 / .28);
+  background:radial-gradient(120% 55% at 50% 0%, rgb(30 80 220 / .42), transparent 62%), linear-gradient(180deg,#07132f,#040a1c 75%); }
+/* En modo claro el recuadro de Casita va en un azul más intenso, para que se note sobre la página clara. */
+:root[data-mode="light"] .azul-profundo { border-color:rgb(37 90 235 / .55); box-shadow:0 18px 40px rgb(20 50 140 / .22);
+  background:radial-gradient(120% 60% at 50% 0%, rgb(60 125 255 / .7), transparent 64%), linear-gradient(180deg,#0c2a86,#071a52 75%); }

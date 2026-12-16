@@ -30,6 +30,7 @@ test('solo consulta novedades si la lista de pendientes llegó vacía', async ()
 test('Spotify tiene prioridad y solo se conserva la pausa solicitada en Inicio', async () => {
     const pista = { title: 'Canción', artists: ['A', 'B'], playing: true, device: { name: 'Sala' } };
     const activa = await sonido(ruta => {
+        if (ruta === '/api/alexa/status') return { connected: true };
         assert.equal(ruta, '/api/spotify/now-playing');
         return pista;
     });

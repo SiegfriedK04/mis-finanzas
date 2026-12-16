@@ -1,3 +1,5 @@
+import { round2 } from './dinero.mjs';
+import { panamaToday } from './fechas.mjs';
 // El servidor stdio usa solo datos compartidos. Sin perfil, hub_profile() devuelve
 // NULL y SQLite excluye tareas y eventos privados, incluso en alertas y conteos.
 // Los resúmenes internos de la app conservan el perfil autenticado de quien consulta.
@@ -7,7 +9,6 @@ const alertRows = rows => limit(rows).map(({ id, project_id, title, due_date, pr
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
-const localDay = () => new Date().toLocaleDateString('en-CA');
 
 function addDays(day, amount) {
     const [year, month, date] = day.split('-').map(Number);
@@ -16,14 +17,14 @@ function addDays(day, amount) {
 
 export function createMcpTools(store, { sharedOnly = false } = {}) {
     const queries = {
-        monthlySummary({ month = localDay().slice(0, 7) } = {}) {
+        monthlySummary({ month = panamaToday().slice(0, 7) } = {}) {
             if (!MONTH.test(month)) { throw new Error('El mes debe usar el formato YYYY-MM'); }
             const summary = store.summary(month);
             return {
                 month: summary.month,
                 total: summary.total,
                 budget: summary.budget,
-                remaining: Math.round((summary.budget - summary.total) * 100) / 100,
+                remaining: round2((summary.budget - summary.total)),
                 incomes_expected: summary.incomesExpected,
                 incomes_received: summary.incomesReceived,
                 projected_balance: summary.projectedBalance,
@@ -49,7 +50,7 @@ export function createMcpTools(store, { sharedOnly = false } = {}) {
             }));
         },
 
-        upcomingPayments({ from = localDay(), days = 14 } = {}) {
+        upcomingPayments({ from = panamaToday(), days = 14 } = {}) {
             if (!DAY.test(from)) { throw new Error('La fecha debe usar el formato YYYY-MM-DD'); }
             const span = Math.min(365, Math.max(1, Number(days) || 14));
             const until = addDays(from, span);
@@ -67,7 +68,7 @@ export function createMcpTools(store, { sharedOnly = false } = {}) {
                 ({ id, name, target_amount, saved, spent, remaining, progress, monthly_needed, deadline, priority, status, task_count, task_done, task_overdue }));
         },
 
-        householdAgenda({ from = localDay(), days = 30 } = {}) {
+        householdAgenda({ from = panamaToday(), days = 30 } = {}) {
             if (!DAY.test(from)) { throw new Error('La fecha debe usar el formato YYYY-MM-DD'); }
             const span = Math.min(365, Math.max(1, Number(days) || 30)), until = addDays(from, span);
             const { overdue, today, upcoming, reminders, count } = store.alerts();

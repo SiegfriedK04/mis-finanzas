@@ -9,15 +9,46 @@ export const CATEGORIES = [
     { id: 'pagos', label: 'Pagos por vencer', hint: 'El día antes y el día que vence un pago fijo.' },
     { id: 'recordatorios', label: 'Recordatorios del hogar', hint: 'Filtro del aire, agua, vacunas… los que marques con aviso.' },
     { id: 'agenda', label: 'Eventos de la agenda', hint: 'Un aviso por la mañana con los eventos del día.' },
+    { id: 'asistente', label: 'Recordatorios y alarmas del chat', hint: 'Los que pides al asistente: «recuérdame mañana a las 8…».', defaultOn: true },
     { id: 'descargas', label: 'Descargas listas', hint: 'Cuando una película o un episodio ya está en la biblioteca.' },
     { id: 'acceso', label: 'Equipos nuevos', hint: 'Un teléfono o una PC pide entrar a Casita Hub y espera tu aprobación.', admin: true, defaultOn: true },
     { id: 'seguridad', label: 'Seguridad de descargas', hint: 'Algo fue a cuarentena o Defender no respondió.', admin: true },
     { id: 'servicios', label: 'Servicios caídos', hint: 'Sonarr, Radarr, Jellyfin, qBittorrent… dejaron de responder.', admin: true },
+    { id: 'memoria', label: 'Poca memoria libre', hint: 'Queda menos de 1,5 GB de memoria libre en la PC.', admin: true, defaultOn: true },
     { id: 'disco', label: 'Espacio en disco', hint: 'Quedan menos de 30 GB libres.', admin: true },
     { id: 'respaldos', label: 'Respaldos fallidos', hint: 'Un respaldo de la base no se pudo crear.', admin: true },
     { id: 'codex', label: 'Cuota de Codex sin usar', hint: 'Queda mucha cuota y se reinicia pronto.', admin: true },
 ];
 const PROFILES = ['owner', 'member'];
+
+// «Mi teléfono»: un registro por perfil con la IP (red local o Tailscale), el modelo del navegador y la última vez.
+// Se aprende solo cuando el perfil abre Casita desde un iPhone; no consulta nada de la red.
+export function modeloTelefono(userAgent = '') {
+    const ua = String(userAgent);
+    if (!/iPhone/.test(ua)) return null;
+    const ios = /OS (\d+)[_.](\d+)/.exec(ua);
+    return 'iPhone' + (ios ? ' · iOS ' + ios[1] + '.' + ios[2] : '');
+}
+export function createTelefonos({ store, now = Date.now }) {
+    const llave = perfil => 'telefono:' + perfil, llaveSpotify = perfil => 'telefono-spotify:' + perfil;
+    const valido = perfil => PROFILES.includes(perfil);
+    return {
+        // Devuelve true si guardó algo; no escribe más de una vez por minuto salvo que cambie la IP o el modelo.
+        anotar(perfil, { ip, userAgent }) {
+            const modelo = modeloTelefono(userAgent);
+            if (!valido(perfil) || !modelo) return false;
+            const limpia = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip || '') && !ip.startsWith('127.') ? ip : null;
+            const antes = store.getSetting(llave(perfil), null);
+            if (antes && antes.modelo === modelo && antes.ip === (limpia ?? antes.ip) && now() - antes.visto < 60000) return false;
+            store.setSetting(llave(perfil), { modelo, ip: limpia ?? antes?.ip ?? null, visto: now() });
+            return true;
+        },
+        ver(perfil) { return valido(perfil) ? store.getSetting(llave(perfil), null) : null; },
+        olvidar(perfil) { if (valido(perfil)) { store.setSetting(llave(perfil), null); store.setSetting(llaveSpotify(perfil), null); } },
+        spotify(perfil) { return valido(perfil) ? store.getSetting(llaveSpotify(perfil), null) : null; },
+        recordarSpotify(perfil, { id, name }) { if (valido(perfil) && id) store.setSetting(llaveSpotify(perfil), { id: String(id), name: String(name || '').slice(0, 60) }); },
+    };
+}
 const allowed = (profile, cat) => PROFILES.includes(profile) && cat && (!cat.admin || profile === 'owner');
 
 // Todo apagado hasta que la persona lo active (salvo «Equipos nuevos», que es de seguridad): nada de avisos que no pidió.
@@ -33,7 +64,9 @@ export function inQuiet(quiet, at) {
     return from <= to ? now >= from && now < to : now >= from || now < to;
 }
 
-export function createNotifier({ store, secret, subject = 'mailto:casita@localhost', now = Date.now, send = null, log = console }) {
+// Apple (web.push.apple.com) rechaza con 403 BadJwtToken un «sub» de localhost: hace falta un mailto o https con dominio válido.
+// Se puede cambiar con PUSH_SUBJECT; el valor por defecto no identifica a nadie.
+export function createNotifier({ store, secret, subject = process.env.PUSH_SUBJECT || 'mailto:avisos@casita-hub.app', now = Date.now, send = null, log = console }) {
     const cipher = secret ? sealer(secret) : null;
     const push = send || ((sub, payload, opts) => webpush.sendNotification(sub, payload, opts));
 
@@ -125,13 +158,19 @@ export function createNotifier({ store, secret, subject = 'mailto:casita@localho
         const payload = JSON.stringify({ title: message.title, body: message.body, url: message.url || '/', tag: message.tag });
         let ok = 0; const gone = [];
         for (const s of subs) {
+            let reloj;
             try {
-                await push({ endpoint: s.endpoint, keys: s.keys }, payload, { vapidDetails: { subject, publicKey: keys.publicKey, privateKey: keys.privateKey }, TTL: 6 * 3600, urgency: message.urgent ? 'high' : 'normal' });
+                const envio = push({ endpoint: s.endpoint, keys: s.keys }, payload, { timeout:10000, vapidDetails: { subject, publicKey: keys.publicKey, privateKey: keys.privateKey }, TTL: 6 * 3600, urgency: message.urgent ? 'high' : 'normal' });
+                const limite = new Promise((_, reject) => {
+                    reloj = setTimeout(() => reject(new Error('El aviso tardó demasiado.')), 10000);
+                });
+                await Promise.race([envio, limite]);
                 ok++;
             } catch (error) {
                 if ([404, 410].includes(error?.statusCode)) gone.push(s.id);   // el teléfono ya no usa esa suscripción
-                else log.error('No se pudo enviar un aviso.');
-            }
+                // solo el código y la razón del servicio (p. ej. 403 BadJwtToken), nunca la dirección ni las claves
+                else log.error('No se pudo enviar un aviso.' + (error?.statusCode ? ' HTTP ' + error.statusCode : '') + (typeof error?.body === 'string' && error.body.length < 200 ? ' · ' + error.body.replace(/\s+/g, ' ').trim() : ''));
+            } finally { clearTimeout(reloj); }
         }
         if (gone.length) saveSubs(profile, subs.filter(s => !gone.includes(s.id)));
         return ok;
@@ -160,5 +199,14 @@ export function createNotifier({ store, secret, subject = 'mailto:casita@localho
         return view(profile);
     }
 
-    return { view, setPrefs, subscribe, unsubscribe, notify, test, prefs };
+    // Aviso directo que pidió la propia persona (p. ej. «Toca para abrir Spotify»): no pasa por temas ni horas de silencio,
+    // pero sí exige que haya activado los avisos en algún teléfono.
+    async function avisarDirecto(profile, message) {
+        if (!PROFILES.includes(profile) || !prefs(profile).enabled || !(subsAll()[profile] || []).length)
+            return { ok: false, motivo: 'sin-avisos' };
+        const sent = await deliver(profile, { ...message, category: 'asistente', tag: message.tag || 'directo-' + now() });
+        return sent ? { ok: true } : { ok: false, motivo: 'no-llego' };
+    }
+
+    return { view, setPrefs, subscribe, unsubscribe, notify, test, prefs, avisarDirecto };
 }

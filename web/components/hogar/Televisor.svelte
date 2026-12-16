@@ -3,6 +3,7 @@
     import { session, api, post, toast } from '../../lib/api.svelte.js';
     import { Tv, Power, VolumeX, Volume2, LogIn, Plus, Minus, Rocket, LayoutGrid, GripVertical, Eye, EyeOff, ArrowUp, ArrowDown, Image, X, Download, Link2 } from '@lucide/svelte';
     import { imagen, lectura } from './Equipos.svelte';
+    import { leerFotos, guardarFotos } from '../../lib/galeria-local.js';
 
     let { equipo, enviar, encender, ocupado, esperando, autoInicio, consultarApps } = $props();
     const detailId=untrack(()=>equipo.id);
@@ -35,14 +36,14 @@
                 if(photo.length>465000)throw Error();
                 if(!mounted)return;
                 if(!gallery.includes(photo))gallery=[...gallery,photo];
-                customWallpaper=photo;wallpaper='custom';saveLauncher();
+                customWallpaper=photo;wallpaper='custom';saveLauncher(true);
             }
         }catch{toast('Elige una foto JPG, PNG o WebP de hasta 20 MB.',true)}finally{processing=false}
     }
     function removePhoto(photo){
         const i=gallery.indexOf(photo);hiddenPhotos=hiddenPhotos.filter(x=>x!==i).map(x=>x>i?x-1:x);gallery=gallery.filter(item=>item!==photo);
         if(photo===customWallpaper){customWallpaper=gallery[0]||'';if(!customWallpaper)wallpaper='aurora'}
-        saveLauncher();
+        saveLauncher(true);
     }
     async function applyBackground(){
         sending=true;
@@ -72,11 +73,31 @@
     let orderedApps=$derived([...apps].sort((a,b)=>(order.includes(a.id)?order.indexOf(a.id):Infinity)-(order.includes(b.id)?order.indexOf(b.id):Infinity)));
 
     let mounted=true;
+    let fotosListas=false;
     function restaurar(){
-        try { const saved=JSON.parse(localStorage.getItem('casita.webos.launcher.'+detailId)||'{}');order=saved.order||[];hidden=saved.hidden||[];wallpaper=saved.wallpaper||'aurora';customWallpaper=saved.customWallpaper||'';gallery=saved.gallery||[];hiddenPhotos=saved.hiddenPhotos||[];customWallpaper=gallery[saved.photoIndex]||customWallpaper;idleSeconds=saved.idleSeconds??60;apps=saved.apps||[];appsLoaded=!!apps.length; } catch { order=[];hidden=[]; }
-
+        let saved={};
+        try { saved=JSON.parse(localStorage.getItem('casita.webos.launcher.'+detailId)||'{}')||{}; } catch { saved={}; }
+        order=saved.order||[];hidden=saved.hidden||[];wallpaper=saved.wallpaper||'aurora';hiddenPhotos=saved.hiddenPhotos||[];idleSeconds=saved.idleSeconds??60;apps=saved.apps||[];appsLoaded=!!apps.length;
+        // Versiones anteriores guardaban las fotos en localStorage: se pasan a IndexedDB y se quitan de allí.
+        const viejas=Array.isArray(saved.gallery)?saved.gallery:[];
+        // Solo se quitan de localStorage cuando IndexedDB las guardó: si falla (navegación privada), se quedan donde estaban.
+        let migradas=false;
+        const cargar=viejas.length?guardarFotos(detailId,viejas).then(()=>{migradas=true;return viejas}):leerFotos(detailId);
+        cargar.catch(()=>viejas).then(fotos=>{
+            if(!mounted)return;
+            gallery=fotos;fotosListas=migradas||!viejas.length;
+            customWallpaper=fotos[saved.photoIndex]||'';
+            if(wallpaper==='custom'&&!customWallpaper)wallpaper='aurora';
+            if(migradas)saveLauncher();
+        });
     }
-    function saveLauncher(){try{localStorage.setItem('casita.webos.launcher.'+detailId,JSON.stringify({order,hidden,wallpaper,customWallpaper:gallery.includes(customWallpaper)?'':customWallpaper,photoIndex:gallery.indexOf(customWallpaper),gallery,hiddenPhotos,idleSeconds,apps}))}catch{toast('No se pudo guardar la personalización. Prueba una imagen más pequeña.',true)}}
+    // fotos=true solo cuando cambia la galería: abrir la TV o reordenar apps no vuelve a escribir las fotos
+    function saveLauncher(fotos=false){
+        // sin IndexedDB las fotos siguen viviendo en localStorage, como antes
+        const datos={order,hidden,wallpaper,photoIndex:gallery.indexOf(customWallpaper),hiddenPhotos,idleSeconds,apps,...(fotosListas?{}:{gallery})};
+        try{localStorage.setItem('casita.webos.launcher.'+detailId,JSON.stringify(datos))}catch{toast('No se pudo guardar la personalización.',true)}
+        if(fotos&&fotosListas)guardarFotos(detailId,gallery).catch(()=>toast('No se pudieron guardar las fotos en este navegador.',true));
+    }
     function moveApp(id,offset){const ids=orderedApps.map(app=>app.id);const from=ids.indexOf(id),to=from+offset;if(to<0||to>=ids.length)return;[ids[from],ids[to]]=[ids[to],ids[from]];order=ids;saveLauncher()}
     function toggleHidden(id){hidden=hidden.includes(id)?hidden.filter(value=>value!==id):[...hidden,id];saveLauncher()}
     function resetLauncher(){order=[];hidden=[];saveLauncher()}
@@ -149,7 +170,7 @@
 <div class="tv">
     <div class="mando">
         <section class="panel foto">
-            <img src={imagen(equipo)} alt={equipo.type_name}/>
+            <img src={imagen(equipo)} alt={equipo.type_name} width="320" height="190" loading="lazy" decoding="async"/>
             <div class="row">
                 <div class="grow">
                     <div class="eyebrow">{equipo.app && equipo.online?'Abierta ahora':'LG webOS'}</div>
@@ -323,11 +344,11 @@
     .iconos { display:flex; flex-wrap:wrap; gap:10px 6px; }
     .iconos button { width:44px; min-width:44px; line-height:1.2; white-space:normal; }
     .iconos button span { align-self:center; }
-    .nombre { width:max-content; max-width:50px; font-size:9px; overflow-wrap:anywhere; }
+    .nombre { width:max-content; max-width:50px; font-size:11px; overflow-wrap:anywhere; }
     .iconos small { grid-column:1/-1; }
     .iconos button,.fila button,.fondos button,.foto-btn { background:none; padding:0; border:0; display:flex; align-items:center; justify-content:center; }
-    .iconos button,.fondos button { flex-direction:column; font-size:10px; gap:5px; justify-content:start; }
-    .logo { width:40px; height:40px; flex:none; display:grid; place-items:center; border-radius:12px; overflow:hidden; text-align:center; font-size:10px; font-weight:700; line-height:1; }
+    .iconos button,.fondos button { flex-direction:column; font-size:11px; gap:5px; justify-content:start; }
+    .logo { width:40px; height:40px; flex:none; display:grid; place-items:center; border-radius:12px; overflow:hidden; text-align:center; font-size:11px; font-weight:700; line-height:1; }
     .logo img,.foto-btn img { width:100%; height:100%; object-fit:cover; min-height:0; }
     .foto-btn { height:48px; width:84px; }
     .fondos { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; }
@@ -342,8 +363,8 @@
     .lista { border:1px solid var(--line-2); border-radius:14px; background:var(--surface-2); }
     .fila { min-height:49px; gap:3px; padding:2px; }
     .fila+.fila { border-top:1px solid var(--line); }
-    .fila .logo { width:31px; height:31px; font-size:8px; border-radius:9px; margin-right:5px; }
-    .logo:not(:has(img)) { font-size:9px; }
+    .fila .logo { width:31px; height:31px; font-size:11px; border-radius:9px; margin-right:5px; }
+    .logo:not(:has(img)) { font-size:11px; }
     .logo.grande { font-size:16px; }
     .fila button { width:29px; color:var(--ink-2); }
     .fila:not(:hover,:focus-within) button:has(:global(.lucide-arrow-up),:global(.lucide-arrow-down)) { opacity:0; }

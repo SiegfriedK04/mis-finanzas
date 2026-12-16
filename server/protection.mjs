@@ -1,3 +1,4 @@
+import { panamaToday } from './fechas.mjs';
 import { createHash } from 'node:crypto';
 import { Resolver, getServers } from 'node:dns/promises';
 import { sealer } from './auth.mjs';
@@ -46,9 +47,8 @@ export async function checkDNS() {
 export function monthlyUsage(requests, now = new Date()) {
     const {used,limit}=requests ?? {};
     if (!Number.isSafeInteger(used) || used<0 || !Number.isSafeInteger(limit) || limit<=0) return null;
-    const date = new Intl.DateTimeFormat('en-US',{timeZone:'America/Panama',year:'numeric',month:'numeric'}).formatToParts(now);
-    const part = type => Number(date.find(p=>p.type===type).value);
-    const renewal = new Date(Date.UTC(part('year'),part('month'),1)).toISOString().slice(0,10);
+    const [year, month] = panamaToday(now).split('-').map(Number);
+    const renewal = new Date(Date.UTC(year,month,1)).toISOString().slice(0,10);
     return {used,limit,remaining:Math.max(0,limit-used),percent:Math.round(used*10000/limit)/100,renewal,at:now.getTime()};
 }
 
@@ -104,12 +104,18 @@ export function createProtection({store,secret,fetchImpl=fetch}) {
         if (!secret || typeof key!=='string' || !/^[!-~]{8,1024}$/.test(key)) fail('Revisa la clave de API.');
         const server = await serverFor(key);
         store.setSetting('privateDNS',{id:server.id,token:box.seal(key)});
+        ultimo = {protection:server.settings.protection_enabled};
         return {ok:true};
     }
-    let catalog;
+    let catalog, ultimo;
+    const lectura = () => ultimo;
     async function cloud() {
+        try { return await consultarNube(); }
+        catch (e) { ultimo = {online:false}; throw e; }
+    }
+    async function consultarNube() {
         const config = saved();
-        if (!config) return {configured:false};
+        if (!config) { ultimo = null; return {configured:false}; }
         const key = box.open(config.token);
         const [server,limits,stats,lists] = await Promise.all([
             serverFor(key,config.id), request(key,'account/limits').catch(()=>null),
@@ -119,8 +125,9 @@ export function createProtection({store,secret,fetchImpl=fetch}) {
         if (Array.isArray(lists)) catalog = lists.map(({filter_id,name})=>({filter_id,name}));
         const settings=server.settings, filters=settings.filter_lists_settings;
         const totals=stats?.stats?.reduce((sum,{value})=>({queries:sum.queries+value.queries,blocked:sum.blocked+value.blocked}),{queries:0,blocked:0});
+        ultimo = { protection:settings.protection_enabled, limits:monthlyUsage(limits?.requests) };
         return {configured:true, name:server.name, id:server.id, protection:settings.protection_enabled,
-            limits:monthlyUsage(limits?.requests), totals, enabled:filters.enabled, revision:revision(filters),
+            limits:ultimo.limits, totals, enabled:filters.enabled, revision:revision(filters),
             lists:filters.filter_list.map(({filter_id,enabled})=>({id:filter_id,enabled,name:catalog?.find(x=>x.filter_id===filter_id)?.name||filter_id})),
             ruleCount:settings.user_rules_settings?.rules_count};
     }
@@ -142,5 +149,5 @@ export function createProtection({store,secret,fetchImpl=fetch}) {
             return current;
         } finally {writing=false}
     }
-    return {content,feed,save,cloud,connect,toggle,disconnect(){store.setSetting('privateDNS',null);return {ok:true}}};
+    return {lectura,content,feed,save,cloud,connect,toggle,disconnect(){ultimo=null;store.setSetting('privateDNS',null);return {ok:true}}};
 }

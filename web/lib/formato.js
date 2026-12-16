@@ -47,3 +47,25 @@ export function blocks(text) {
     }
     return out;
 }
+
+// Texto corto para mostrar bajo el orbe: sin títulos, viñetas ni marcas, cortado en una frase completa.
+// Devuelve { texto, recortado }: recortado indica que la respuesta tiene más que ver en «Respuesta completa».
+export function breve(text, max = 140) {
+    const lineas = String(text ?? '').replace(/\r/g, '').split('\n').map(l => l.trim()).filter(Boolean);
+    // Los títulos («## Finanzas» o «**Finanzas**» solo) no se leen como frase
+    const titulo = l => /^#{1,4}\s+/.test(l) || /^\*\*[^*]+\*\*:?$/.test(l);
+    const plano = lineas.filter(l => !titulo(l) || lineas.length === 1)
+        .map(l => l.replace(/^#{1,4}\s+/, '').replace(/^(?:[-*•·]|\d+[.)])\s+/, '')
+            .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\*\*/g, '').trim())
+        .filter(Boolean);
+    const unido = plano.length === 1 ? plano[0] : plano.map(l => /[.!?:…]$/.test(l) ? l : l + '.').join(' ');
+    const frases = unido.match(/.+?[.!?…]+(?=\s|$)/g) ?? [unido];
+    let texto = '';
+    for (const f of frases) {
+        const t = (texto + ' ' + f.trim()).trim();
+        if (t.length > max && texto) break;
+        texto = t;
+    }
+    if (texto.length > max) texto = texto.slice(0, max).replace(/\s+\S*$/, '') + '…';
+    return { texto, recortado: texto.replace(/…$/, '').length < unido.length - 1 || plano.length < lineas.length };
+}

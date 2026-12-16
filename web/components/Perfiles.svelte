@@ -1,5 +1,5 @@
 <script>
-    import {api, session, toast} from '../lib/api.svelte.js';
+    import {api, del, session, toast} from '../lib/api.svelte.js';
     import {ago} from '../lib/fmt.js';
     import {preferences, updatePrefs, deviceOnly} from '../lib/profile.svelte.js';
     import {Camera} from '@lucide/svelte';
@@ -7,6 +7,12 @@
     const prefs = $derived(preferences.values);
     // El servidor solo devuelve los equipos y la actividad propios a un miembro.
     const personal = session.admin ? null : api('/api/security');
+    // «Mi teléfono»: el servidor lo aprende cuando abres Casita desde un iPhone con tu perfil.
+    let telefono = $state(null);
+    api('/api/telefono').then(r=>telefono=r.telefono).catch(()=>{});
+    async function olvidarTelefono(){
+        try{await del('/api/telefono');telefono=null;toast('Olvidé tu teléfono.')}catch(error){toast(error.message,true)}
+    }
     async function avatar(event){
         try{
             const file=event.currentTarget.files[0];if(!file)return;
@@ -22,6 +28,10 @@
     <div class="fields">
         <label class="field">Nombre<input maxlength="32" bind:value={name} onchange={()=>name.trim()&&updatePrefs({name:name.trim()},true)}/></label>
         <div class="field">Foto de perfil<div class="photo">{#if prefs.photo}<img src={prefs.photo} alt=""/>{/if}<label class="btn"><Camera size={15}/>{prefs.photo?'Cambiar foto':'Elegir foto'}<input type="file" hidden accept="image/jpeg,image/png,image/webp" onchange={avatar}/></label>{#if prefs.photo}<button class="btn ghost" onclick={()=>updatePrefs({photo:''},true)}>Quitar</button>{/if}</div></div>
+    </div>
+    <div class="field">Mi teléfono
+        {#if telefono}<p class="line">{telefono.modelo} · visto {ago(telefono.visto)}{telefono.ip?' · '+telefono.ip:''} <button class="btn ghost" onclick={olvidarTelefono}>Olvidar</button></p>
+        {:else}<p class="muted small">Aún no lo conozco. Abre Casita desde tu iPhone con tu perfil y lo anoto.</p>{/if}
     </div>
     <label class="line"><input type="checkbox" checked={preferences.device} onchange={e=>deviceOnly(e.currentTarget.checked)}/>Personalizar solo este navegador</label>
     <p class="muted small">{preferences.device?'Las vistas se guardan aquí hasta que desactives la opción. Tu foto y colores se comparten entre tus equipos.':'Tus preferencias se guardan en tu perfil y se cargan al abrir Casita Hub en tus equipos.'}</p>
