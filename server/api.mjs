@@ -1642,8 +1642,12 @@ export function createApp({ store, ai, assistant = null, aiProviders = {}, aiTea
 
             /* -- Red y privacidad -- */
             if (p==='/api/network/casita.txt' && m==='GET') return protection.feed(res);
-            if (p==='/api/network/content' && m==='GET') return send(res,200,protection.content());
-            if (p==='/api/network/content' && m==='POST') return send(res,200,protection.save(await readJson(req)));
+            if (p==='/api/network/content') {
+                // La dirección pública de la lista sale de TAILSCALE_HOST: no se escribe en el código
+                const feedUrl = env.TAILSCALE_HOST ? `https://${env.TAILSCALE_HOST}/api/network/casita.txt` : null;
+                if (m==='GET') return send(res,200,{ ...protection.content(), feedUrl });
+                if (m==='POST') return send(res,200,{ ...protection.save(await readJson(req)), feedUrl });
+            }
             if (p==='/api/network/check' && m==='POST') return send(res,200,await checkDNS());
             if (p==='/api/network/private' && m==='GET') return send(res,200,await protection.cloud());
             if (p==='/api/network/private' && m==='POST') return send(res,200,await protection.connect(await readJson(req)));

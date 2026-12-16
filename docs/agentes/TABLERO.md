@@ -32,6 +32,8 @@ Claude Code y Codex trabajan en la misma carpeta (`C:\Projects\Casita Hub`). Est
 
 ## Bitácora
 
+- 2026-12-16 · Claude · entrega y privacidad. Specs, modelo de datos (45 tablas), API, AC-22 a AC-29, reglas, README y `docs/specs/ai-log.md` al día con HU-27. Dirección de Tailscale movida a `TAILSCALE_HOST`; ingresos y datos de salud de ejemplo en lugar de los reales; sección de privacidad en `docs/compliance.md`. Pasaron 748/748, compilación y wiki sin errores. Pendiente: lo anterior sigue en commits viejos del historial.
+
 - 2026-12-16 · Claude · entrega final. Contrasté la app con la guía del proyecto final: cumple todos los entregables. Actualicé el AI log, el CHANGELOG y la matriz de cumplimiento, abrí el issue #41 y subí el trabajo a la rama `feature/asistente-motor-propio` con su PR. Pasaron 748/748 pruebas, la compilación y `npm run wiki:lint` (0 errores, 0 avisos).
 
 **Codex · etapa 3**

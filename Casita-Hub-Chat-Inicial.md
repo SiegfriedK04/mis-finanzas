@@ -12,7 +12,7 @@ Gabriel y Stephany usan esta aplicación privada en Panamá para gestionar junto
 
 ## Arquitectura y seguridad
 
-Svelte 5, Vite, Node.js y SQLite local en data/. Servidor único en 127.0.0.1:4300. Tailscale Serve ofrece https://gabriel.taila86654.ts.net/ por HTTPS privado. Ambos perfiles ya accedieron. Tailscale identifica a los dos usuarios autorizados, Stephany tiene acceso compartido limitado al puerto 443 de la PC, Gabriel conserva administración y contraseña de recuperación local. Mantener los permisos mínimos y el acceso privado. Inicio de Windows e iniciar.cmd. Evitar instancias, terminales y pestañas duplicadas.
+Svelte 5, Vite, Node.js y SQLite local en data/. Servidor único en 127.0.0.1:4300. Tailscale Serve ofrece https://<tu-equipo>.<tu-tailnet>.ts.net/ por HTTPS privado. Ambos perfiles ya accedieron. Tailscale identifica a los dos usuarios autorizados, Stephany tiene acceso compartido limitado al puerto 443 de la PC, Gabriel conserva administración y contraseña de recuperación local. Mantener los permisos mínimos y el acceso privado. Inicio de Windows e iniciar.cmd. Evitar instancias, terminales y pestañas duplicadas.
 
 Nunca revelar .env, APP_SECRET, contraseñas, tokens, cookies, claves ni contenido privado de data/. Conservar los secretos y las credenciales cifradas existentes. Antes de operaciones sobre la base, respaldarla cerrada con sus archivos asociados según AGENTS.md. Nunca sobrescribir ni borrar la base. Para verificaciones usar resultados agregados sin información personal.
 

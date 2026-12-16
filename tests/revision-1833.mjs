@@ -44,7 +44,7 @@ export const originales=[
   "Económica, airbnb, incluye todas las comidas fuera del hotel excepto el desayuno, y fechas en diciembre, tiempo 15-22 de diciembre, no de este año, del futuro nada más",
   "Qué costo tiene un batido en Nueva York?",
   "Dame una recomendación de batidos que pueda tomar en Nueva York, desde más barato hasta más lujoso o caro. Con referencias por favor",
-  "Sabes que rutinas puedo hacer para bajar mi grasa corporal en 1 mes, peso 145 libras, y mido 1.54cm? Quiero empezar una rutina pero no encuentro la fuerza de voluntad. O si tienes alguna aplicación también serviría",
+  "Sabes que rutinas puedo hacer para bajar mi grasa corporal en 1 mes, peso 170 libras, y mido 1.75 m? Quiero empezar una rutina pero no encuentro la fuerza de voluntad. O si tienes alguna aplicación también serviría",
   "Dime qué estoy escuchando",
   "Reconoces el aire llamado Ultrón",
   "Después de esa canción, pon desde mis ojos remix con sech y hay wheeler",

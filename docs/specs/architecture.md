@@ -18,7 +18,10 @@ Mis Finanzas es una aplicación monolítica local con interfaz web. Svelte gener
 | Agente extractor Codex | Convierte formatos desconocidos en JSON estructurado. |
 | Revisión humana | Confirma o descarta resultados de IA. |
 | MCP local | Consultas financieras de solo lectura mediante `stdio`. |
-| Asistente Ollama | Explica indicadores calculados mediante un modelo local, sin herramientas ni internet. |
+| Motor propio del asistente (`server/asistente/`) | Entiende las frases cotidianas, calcula las respuestas con los datos, ejecuta acciones con confirmación o «Deshacer», arma planes guiados y aprende por perfil, sin modelo. |
+| Asistente Ollama | Respaldo local, apagado por defecto: responde solo lo que el motor no entiende, y pasa por un verificador. |
+| Voz local | Whisper transcribe el dictado y Dalia (SAPI de Windows) lee las respuestas; si Dalia falla, se usa la voz del aparato. |
+| Estado del servidor y red | Muestras de CPU, tarjeta gráfica, memoria, internet y equipos de la red escuchando de forma pasiva; reinicio de la app con respaldo previo. |
 | LG ThinQ Connect | API oficial para consultar y controlar equipos LG autorizados por el usuario. |
 | webOS local | SSDP para descubrir televisores y WebSocket SSAP para volumen, apagado y lanzamiento de aplicaciones. |
 
@@ -40,6 +43,9 @@ Mis Finanzas es una aplicación monolítica local con interfaz web. Svelte gener
 - **MCP separado:** permite consultas de IA sin ampliar los privilegios del extractor de recibos.
 - **Ollama explicativo:** el servidor arma un contexto mínimo y calculado; el modelo no recibe credenciales ni rutas de escritura.
 - **Integración directa con LG:** elimina hardware y servicios intermediarios; el token se cifra localmente.
+- **Motor propio antes que modelo:** lo cotidiano se responde al instante y sin tarjeta gráfica; el modelo queda para lo abierto y su respuesta se verifica.
+- **Voz en la PC:** el audio no sale de la casa.
+- **Red sin tráfico constante:** la llegada a casa y los equipos se detectan escuchando, sin pings ni consultas periódicas.
 - **Confirmación humana:** los cambios sensibles se presentan antes de enviarse; el volumen se comporta como un control remoto inmediato.
 
 ## Despliegue

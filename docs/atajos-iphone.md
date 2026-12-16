@@ -27,7 +27,7 @@ No pongas la llave en la URL. No compartas el atajo configurado ni capturas dond
 
 1. En **Atajos → Automatización**, toca **+** y elige **Transacción** en Wallet. Selecciona las tarjetas que usas con Apple Pay y deja todos los comercios si quieres registrar todos los pagos.
 2. Marca **Ejecutar inmediatamente**. Toca **Siguiente** y elige una automatización en blanco.
-3. Añade **Obtener contenido de URL**. Pega `https://gabriel.taila86654.ts.net/api/ingest/wallet`.
+3. Añade **Obtener contenido de URL**. Pega `https://<tu-equipo>.<tu-tailnet>.ts.net/api/ingest/wallet`.
 4. Elige el método **POST**, agrega el encabezado del paso 1 y selecciona **JSON** como cuerpo de la solicitud.
 5. Agrega cuatro campos de tipo **Texto**. En la izquierda escribe cada clave tal como aparece abajo. En la derecha toca **Seleccionar variable → Entrada del atajo**, toca la variable y elige el dato correspondiente. Repite para cada fila.
 
@@ -47,7 +47,7 @@ En tu próxima compra deberías ver un aviso como «Guardado: Super 99 · $12.40
 
 1. En **Atajos → Atajos**, toca **+** y ponle el nombre **Anota un gasto**.
 2. Añade **Dictar texto** en español.
-3. Añade **Obtener contenido de URL** con `https://gabriel.taila86654.ts.net/api/ingest/dictado`. Elige **POST**, agrega el mismo encabezado del paso 1 y selecciona **JSON**.
+3. Añade **Obtener contenido de URL** con `https://<tu-equipo>.<tu-tailnet>.ts.net/api/ingest/dictado`. Elige **POST**, agrega el mismo encabezado del paso 1 y selecciona **JSON**.
 4. Crea un solo campo de tipo **Texto** llamado `text`. Como valor, selecciona la variable **Texto dictado** que produjo la primera acción.
 5. Añade **Obtener valor del diccionario** con la respuesta de la URL y la clave `message`. Luego añade **Decir** con ese valor. Guarda el atajo.
 6. Di «Oye Siri, Anota un gasto». Cuando empiece el dictado, di algo como «Pagué 5 dólares por un café». Escucha la respuesta y comprueba el gasto en Casita Hub.
@@ -70,7 +70,7 @@ El audio lo transcribe el iPhone y solo el texto viaja a tu PC por Tailscale. Ca
 
 1. En **Atajos → Atajos**, toca **+** y ponle el nombre **Agrega a Compras**.
 2. Añade **Dictar texto** en español.
-3. Añade **Obtener contenido de URL** con `https://gabriel.taila86654.ts.net/api/ingest/compras`. Elige **POST**, agrega el mismo encabezado del paso 1 y selecciona **JSON**.
+3. Añade **Obtener contenido de URL** con `https://<tu-equipo>.<tu-tailnet>.ts.net/api/ingest/compras`. Elige **POST**, agrega el mismo encabezado del paso 1 y selecciona **JSON**.
 4. Crea el campo de tipo **Texto** `text` con la variable **Texto dictado**. Opcional: un campo `list` con el nombre exacto de una lista (por ejemplo «PriceSmart»). Sin `list`, va a la lista con más pendientes.
 5. Añade **Obtener valor del diccionario** con la clave `message` y después **Decir** con ese valor.
 6. Di «Oye Siri, Agrega a Compras» y luego algo como «leche, huevos y 2 panes». Casita responde «Listo: agregué leche, huevos y panes a «Súper»» (los panes quedan con cantidad 2). No repite lo que ya está pendiente en la lista.
@@ -83,7 +83,7 @@ Sirve para los recordatorios del chat del tipo «recuérdame conectar la otra Al
 
 1. En **Atajos → Automatización**, toca **+** y elige **Wi‑Fi**. Selecciona la red de la casa y marca **Se conecta**.
 2. Marca **Ejecutar inmediatamente**, toca **Siguiente** y elige una automatización en blanco.
-3. Añade **Obtener contenido de URL** con `https://gabriel.taila86654.ts.net/api/ingest/llegada`. Elige **POST**, agrega el encabezado del paso 1 y selecciona **JSON** (puede ir sin campos).
+3. Añade **Obtener contenido de URL** con `https://<tu-equipo>.<tu-tailnet>.ts.net/api/ingest/llegada`. Elige **POST**, agrega el encabezado del paso 1 y selecciona **JSON** (puede ir sin campos).
 4. Listo. Para probarlo, toca la automatización: Casita responde «Bienvenido a casa» y, si había recordatorios de llegada, los envía.
 
 Cada persona la crea en su propio iPhone, con su llave: así cada quien recibe solo sus recordatorios. Los avisos llegan si activaste los avisos en **Ajustes › Avisos y resumen**.

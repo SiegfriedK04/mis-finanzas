@@ -26,5 +26,6 @@
 | HU-22 | Como integrante quiero definir mis propios límites por categoría sin alterar el presupuesto familiar. | Presupuesto general o mensual por persona. | Implementada |
 | HU-23 | Como usuario quiero que los pagos fijos pendientes afecten la proyección para no gastar dinero ya comprometido. | Frecuencias completas, persona, pausa y cálculo sin duplicar el presupuesto. | Implementada |
 | HU-24 | Como familia queremos reservar una cantidad mensual para cada meta y verla descontada del disponible. | Reserva sugerida o manual, aportes reales y responsable. | Implementada |
+| HU-27 | Como integrante de la casa quiero hablarle a Casita y que entienda al instante lo cotidiano, para manejar gastos, agenda, equipos y música sin esperar a un modelo ([#41](https://github.com/SiegfriedK04/mis-finanzas/issues/41)). | Motor propio sin modelo, acciones con confirmación o «Deshacer», voz local, aprendizaje por perfil y cero acciones inventadas en el evaluador. | Implementada |
 
 Los issues de GitHub registran el trabajo de corrección, documentación e integración realizado desde la auditoría final. No se inventan issues retrospectivos para aparentar actividad anterior.

@@ -2,11 +2,12 @@
     import {onMount} from 'svelte';
     import {session,api,post,del,toast} from '../lib/api.svelte.js';
     import {RefreshCw,Copy,ExternalLink,Globe,Monitor,Trash2,Pencil} from '@lucide/svelte';
-    const url='https://gabriel.taila86654.ts.net/api/network/casita.txt';
     const dash='https://adguard-dns.io/es/dashboard/';
     const fmt=n=>n.toLocaleString('es-PA');
     let cloud=$state(null),key=$state(''),problem=$state(''),busy=$state(false);
     let content=$state(null),draft=$state(''),index=$state(-1),saving=$state(false),message=$state('');
+    // La dirección de Tailscale sale de la configuración (TAILSCALE_HOST), no del código
+    const url=$derived(content?.feedUrl || location.origin+'/api/network/casita.txt');
     let checks=$state(null),testing=$state(false),editKey=$state(false);
     async function refresh(){
         if(busy)return;

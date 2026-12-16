@@ -76,6 +76,13 @@ La base local y sus copias contienen información de ambos perfiles y deben perm
 - **Recordatorios del hogar**: filtro del aire, agua, vacunas… en la Agenda, de la casa o propios.
 - **Administrador**: servicios, cuentas vinculadas, respaldos con copia cifrada, seguridad y espacio en disco.
 
+### El asistente: motor propio y voz local
+
+- **Motor propio** (`server/asistente/`): entiende al instante lo cotidiano (gastos, pagos, agenda, compras, equipos, música, red) y calcula las respuestas con los datos, sin modelo.
+- **Acciones desde el chat**: lo seguro se hace directo con «Deshacer»; lo que borra o cambia algo guardado pide confirmar con un botón.
+- **Voz local**: Whisper transcribe el dictado y Dalia lee las respuestas en la PC. Si Dalia falla, se usa la voz del aparato.
+- **Privacidad**: Ollama queda apagado por defecto y solo como respaldo; a la nube solo van totales o preguntas generales, nunca datos de la casa. Lo que aprende es de cada perfil.
+
 ### Cómo lee los recibos de Gmail
 
 Solo **lee** (nunca borra, mueve ni marca correos). Cada 30 minutos busca los correos de la categoría **Compras** de
@@ -240,6 +247,7 @@ El agente que interpreta recibos permanece separado y continúa sin herramientas
 - [Reglas de negocio](docs/specs/business-rules.md)
 - [API](docs/specs/api.md)
 - [Criterios de aceptación](docs/specs/acceptance-criteria.md)
+- [AI log (resumen de roles y corridas)](docs/specs/ai-log.md)
 - [Modelo de datos](docs/data-model.md)
 - [Backlog funcional](docs/backlog.md)
 - [Conceptos del semestre aplicados](docs/course-concepts.md)

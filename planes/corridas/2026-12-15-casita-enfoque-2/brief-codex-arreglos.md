@@ -6,7 +6,7 @@ Lee `docs/agentes/REGLAS.md` y `planes/corridas/2026-12-15-casita-enfoque-2/REGL
 | Frase | Qué pasó | Causa |
 | --- | --- | --- |
 | «Ok, reproduce Crush de Freya Sky en Echo, no en el dispositivo Echo 2 de Stephanie» | Qwen dijo «estoy reproduciendo» **sin hacerlo** y agregó finanzas no pedidas | El motor no la entendió y una orden de la casa cayó al modelo. `conversar()` manda `<datos>` de finanzas en toda pregunta (`hechosGenerales`, `server/ollama-assistant.mjs:62`) |
-| La misma: «ingresaste $3,600» | Es lo **previsto**; lo recibido va en ~$1,200 | `ingresos_del_mes: c.indicators.expected_income` (`ollama-assistant.mjs:69`) |
+| La misma: «ingresaste $X» | Es lo **previsto**; lo recibido va en ~$Y | `ingresos_del_mes: c.indicators.expected_income` (`ollama-assistant.mjs:69`) |
 | «Casita reproduce Crush de Freya Sky en Alexa» | «No encontré una coincidencia clara» | Puntaje de pista demasiado estricto con erratas (`server/asistente/musica.mjs:236`); «en Alexa» debería preguntar en qué Echo |
 | «Reproduce Crushed de Freya Skye y luego Closet de Kylie Cantral» | Sonó otra canción («yayA») | `pedidoMusical()` no separa «y luego» |
 | «Baja el volumen de Alexa a 2» | «No sé a qué equipo te refieres» | Las Echo no están entre los equipos; ya existe `alexa.volume(serial, 0–100)` (`server/alexa.mjs:122`) |

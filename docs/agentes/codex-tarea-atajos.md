@@ -34,7 +34,7 @@ export function createIngest({ store, personFor = profile => null, now = Date.no
 
 Paso a paso para Gabriel y Stephany, en español sencillo y sin secretos:
 1. Crear la llave del dispositivo en Ajustes (Claude hará la pantalla; describe que se copia una sola vez).
-2. Automatización **Wallet/Transacción**: elegir tarjetas, "Ejecutar inmediatamente", acción "Obtener contenido de URL" → `POST https://gabriel.taila86654.ts.net/api/ingest/wallet` con JSON `{ amount, merchant, card, name }` (variables de la Entrada del atajo) y encabezado `Authorization: Bearer <llave>`; luego "Mostrar notificación" con el `message` de la respuesta.
+2. Automatización **Wallet/Transacción**: elegir tarjetas, "Ejecutar inmediatamente", acción "Obtener contenido de URL" → `POST https://<tu-equipo>.<tu-tailnet>.ts.net/api/ingest/wallet` con JSON `{ amount, merchant, card, name }` (variables de la Entrada del atajo) y encabezado `Authorization: Bearer <llave>`; luego "Mostrar notificación" con el `message` de la respuesta.
 3. Atajo de Siri **"Anota un gasto"**: "Dictar texto" → `POST .../api/ingest/dictado` con `{ text }` → "Decir" el `answer` de la respuesta.
 4. Requisitos (Tailscale activo en el iPhone) y qué hacer si falla. Menciona que la automatización a veces no se ejecuta y que el cuadre mensual con el estado de cuenta cubre lo que se escape.
 

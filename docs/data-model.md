@@ -265,6 +265,167 @@ Columnas agregadas a tablas existentes: `calendar_event.private_for` y `project_
 | `media:gate` / `media:requests` | Estado de cada descarga en la puerta de seguridad y pedidos de Stephany por aprobar. |
 | `spotify:<perfil>` / `spotify:shared` / `alexa:session` | Sesiones de Spotify y Amazon, **cifradas**; nunca se devuelven al navegador. |
 
+## Motor del asistente, red y estado del servidor
+
+Tablas agregadas con el motor propio del asistente (HU-27, #41), la detección de equipos y llegadas en la red, y la sección Estado del servidor. En total la base tiene 45 tablas.
+
+```mermaid
+erDiagram
+    AI_MESSAGE ||--o| AI_FEEDBACK : califica
+    AI_PLAN ||--o{ AI_INVESTIGACION : investiga
+
+    AI_CONVERSACION {
+        text profile PK
+        text estado "tema y guía en curso"
+        integer actualizado
+    }
+    AI_DESCONOCIDA {
+        integer id PK
+        text profile
+        text text "máx. 300 caracteres"
+        text intencion
+        real confianza
+        integer created
+        text respondio
+    }
+    AI_ACCION {
+        integer id PK
+        text profile
+        text tipo
+        integer ok
+        integer created
+    }
+    AI_RECORDATORIO {
+        integer id PK
+        text profile
+        text texto
+        integer at
+        integer llegada "1 = al llegar a casa"
+        integer alarma
+        integer created
+        integer sent
+    }
+    AI_EJEMPLO {
+        integer id PK
+        text profile
+        text frase
+        text intent
+        text origen "eleccion / accion / guiada"
+        integer creado
+    }
+    AI_PLANTILLA {
+        integer id PK
+        text profile
+        text frase UK "única por perfil"
+        text intent
+        text orden
+        integer desde
+    }
+    AI_SEGUIMIENTO {
+        text id PK
+        text profile
+        text frase
+        text intent
+        text tipo
+        integer creado
+        integer deshecha
+        integer confirmada
+        text gastos
+    }
+    AI_FEEDBACK {
+        integer messageId PK
+        text profile
+        text valor
+        text esperaba
+        text pregunta
+        integer fecha
+    }
+    AI_VOCAB_PROPUESTA {
+        integer id PK
+        text profile
+        text texto UK "único por perfil"
+        text intencion
+        text origen
+        real confianza
+        text estado "pendiente / aprobada / rechazada / descartada"
+        integer creada
+        integer resuelta
+    }
+    AI_VOCAB_USO {
+        integer fecha PK
+        text via PK
+        integer cantidad
+    }
+    AI_PLAN {
+        text id PK
+        text perfil
+        text tipo
+        text titulo
+        text plan
+        text ficha
+        text investigado
+        integer actualizado
+        integer siguiente
+        text hechas
+    }
+    AI_INVESTIGACION {
+        text id PK
+        text perfil
+        text tipo
+        text ficha
+        text resultado
+        text estado
+        text error
+        integer creado
+        integer terminado
+        text plan_id
+        integer cache
+        text mensaje
+    }
+    NET_DEVICE {
+        text key PK
+        text ip
+        text mac
+        integer first_seen
+        integer last_seen
+    }
+    NET_EVENT {
+        integer id PK
+        integer ts
+        text kind
+        text detail
+        integer duration_ms
+    }
+    NET_SAMPLE {
+        integer ts PK
+        real internet
+        real router
+        real internet_max
+        real offline
+    }
+    SYS_SAMPLE {
+        integer ts PK
+        real cpu
+        real memory
+        real gpu
+        real temp
+        real gpu_temp
+        real app_mb
+        real disk_free
+        real battery
+    }
+    SYS_PROC {
+        integer ts PK
+        text nombre PK
+        real mb
+        integer n
+    }
+```
+
+Columnas agregadas en esta etapa: `ai_desconocida.respondio`, `income_entry.auto` (depósito programado), `shop_item.section`, `recurring.anchor_day` y `home_reminder.anchor_day` (día del mes original, para no correr la fecha tras un mes corto) y, en `hub_access`, `approved`, `code`, `login`, `tries` y `refreshed` (aprobación de cada equipo con un código).
+
+Claves de `setting` nuevas: `ollama:activo` (apagado por defecto), `asistente:motor`, `asistente:modoJuego` (`auto`, `on` u `off`), `voz:modelo` y `voz:velocidad`, `equipos:alias` (apodos de los equipos), `ai:privateNames` (nombres que la ruta rápida siempre oculta), `llegada:telefonos`, `llegada:estado` y `llegada:visto:<perfil>`, y `red:velocidad`, `red:velocidadAutomatica` y `red:ultimo`.
+
 ## Criterios
 
 - `expense.source_key` evita duplicados provenientes de un documento conocido.
@@ -288,3 +449,10 @@ Columnas agregadas a tablas existentes: `calendar_event.private_for` y `project_
 - `ai_message` y `ai_insight` son de cada perfil: un perfil nunca ve el historial del asistente del otro.
 - `ai_call` mide cada llamada a un modelo (proveedor, ruta, duración, éxito) sin guardar la pregunta.
 - `ingest_device.token_hash` guarda solo el hash de la llave de cada atajo del iPhone; `ingest_rate` limita los envíos por minuto.
+- `ai_accion` audita cada acción del asistente (tipo y si funcionó) sin guardar la frase ni los datos.
+- `ai_desconocida` guarda como máximo 300 preguntas no entendidas, recortadas a 300 caracteres, para enseñárselas al motor; solo las ve el administrador.
+- `ai_ejemplo`, `ai_plantilla` y `ai_seguimiento` son de cada perfil: lo que aprende con uno nunca cambia las respuestas del otro.
+- `ai_vocab_uso` solo cuenta usos por día y vía, sin texto, y se borra a los 60 días.
+- `ai_investigacion.ficha` excluye texto libre, identificadores y dinero de la casa antes de buscar precios fuera.
+- `ai_recordatorio.llegada` espera la llegada a casa del mismo perfil, detectada sin pings ni consultas a los equipos.
+- `net_device` se llena escuchando la red (ARP, DHCP y mDNS); `net_sample`, `sys_sample` y `sys_proc` se borran a los 30 días y `net_event` a los 90.
