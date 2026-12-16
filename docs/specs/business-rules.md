@@ -108,3 +108,18 @@
 1. Se crea un respaldo verificado cada día a las 3:00 a. m. y se conservan 14.
 2. Si se configura otra carpeta, cada respaldo se copia ahí cifrado con AES-256-GCM; un fallo de la copia no anula el respaldo local.
 3. Restaurar exige la app apagada, escribir `RESTAURAR` y guarda antes una copia de la base actual.
+
+## Motor propio del asistente, voz y red (HU-27)
+
+1. Lo cotidiano (gastos, pagos, agenda, compras, equipos, música, red y servidor) lo responde el motor propio, sin modelo y con cifras calculadas de los datos.
+2. El modelo local (Ollama) está apagado por defecto y solo responde lo que el motor no entiende. Si la tarjeta gráfica está ocupada (modo juego), lo abierto va a la suscripción solo con totales y sin historial.
+3. Toda respuesta de un modelo pasa un verificador: cifras que estén en los datos, sin apodos y sin decir «ya lo hice». Tiene un reintento; si vuelve a fallar, Casita responde con honestidad.
+4. Lo seguro (equipos, música, crear un evento o un recordatorio) se hace directo y se informa con «Deshacer». Lo que borra o cambia algo guardado (corregir o quitar gastos, mover o quitar eventos) se confirma con un botón.
+5. Si falta un dato o hay varias opciones, Casita pregunta con botones en lugar de adivinar.
+6. Desde el chat no se borran equipos, no se cambia la red ni se reinicia Casita. Lo totalmente ajeno a la casa se declina con amabilidad.
+7. Lo que Casita aprende (elecciones, correcciones y plantillas) es de cada perfil y nunca cambia las respuestas del otro.
+8. Las preguntas no entendidas se guardan (máximo 300) solo para que el administrador se las enseñe al motor.
+9. Para investigar precios de un plan, solo sale una ficha sin texto libre, identificadores ni dinero de la casa. Un resultado sin fuente se descarta.
+10. La voz es local: Whisper transcribe el dictado y Dalia lee las respuestas. Si Dalia falla, se usa la voz del aparato. Cada perfil tiene una cuota de uso por minuto.
+11. Casita no genera tráfico constante hacia los equipos de la red: no hace pings ni consultas periódicas. La llegada a casa se detecta escuchando (DHCP y mDNS) y cuenta solo si el teléfono llevaba 20 minutos sin verse.
+12. Reiniciar Casita desde la app es solo del administrador, pide confirmación y hace antes un respaldo verificado; si el respaldo falla, no se reinicia.

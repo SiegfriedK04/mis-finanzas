@@ -154,6 +154,66 @@
 - El resumen incluye solo las secciones elegidas, no dice montos salvo que se active y no menciona eventos privados de otro perfil.
 - El resumen se dice una sola vez por día, a la hora elegida, en la Echo elegida, en partes de hasta 240 caracteres.
 
+## AC-22 - Motor propio del asistente (HU-27)
+
+- Las formas comunes de preguntar por gastos, pagos, agenda, compras, red o equipos se entienden sin modelo.
+- Las cifras de la respuesta salen exactas de los datos; lo que no existe se dice sin inventar y se sugiere lo más cercano.
+- Un seguimiento corto («¿y el mes pasado?») usa el tema anterior, y dos preguntas iguales seguidas no dan el mismo texto.
+- Las preguntas abiertas pasan al modelo y quedan anotadas para enseñarlas.
+- Cubre: `tests/asistente-motor.test.mjs`.
+
+## AC-23 - Acciones desde el chat
+
+- Lo seguro (equipos, música, crear un evento o un recordatorio) se hace directo y ofrece «Deshacer» al estado anterior.
+- Mover o quitar un evento, y corregir o quitar un gasto, siempre pide confirmar.
+- Una orden compuesta («enciende el aire y ponlo en frío») se divide y se ejecuta en orden; si una parte falla, dice qué sí hizo y qué no.
+- «Apaga todo» apaga solo lo encendido; un recordatorio o una alarma llega una sola vez.
+- Cubre: `tests/asistente-acciones.test.mjs`, `tests/asistente-musica-control.test.mjs`.
+
+## AC-24 - Respaldo verificado y modo juego
+
+- Si el modelo inventa cifras o usa apodos, se le pide corregir una vez; si vuelve a fallar, Casita responde con honestidad.
+- Con la tarjeta gráfica ocupada por un juego, lo abierto va a la suscripción solo con totales y sin historial, y el modelo local se descarga.
+- Si nadie responde dentro del plazo de respaldo, el usuario recupera el control.
+- Cubre: `tests/asistente-respaldo.test.mjs`.
+
+## AC-25 - Aprendizaje por perfil
+
+- Lo que un perfil elige o corrige solo cambia sus propias respuestas.
+- Solo se aprende una acción que se mantuvo 30 segundos; el «Deshacer» temprano queda registrado.
+- El intérprete no recibe finanzas, red, identificadores ni turnos privados, y un 👎 olvida lo aprendido.
+- Cubre: `tests/asistente-aprendizaje.test.mjs`, `tests/interprete.test.mjs`.
+
+## AC-26 - Planes guiados e investigación de precios
+
+- Un viaje se arma por pasos, por perfil; se retoma tras reiniciar y expira a los 30 minutos sin respuesta.
+- La ficha que sale a buscar precios excluye texto libre, identificadores y dinero de la casa.
+- Un resultado sin fuente o fuera de rango se descarta, pero las demás filas válidas se conservan.
+- Cubre: `tests/asistente-guiada.test.mjs`, `tests/investigar.test.mjs`.
+
+## AC-27 - Voz local
+
+- El dictado se transcribe con Whisper local y las respuestas se leen con Dalia.
+- Si Dalia no está, se avisa una vez y se usa la voz del aparato.
+- Las rutas de voz validan permisos, origen, formato y tamaño, y tienen cuota por perfil.
+- En modo juego no se precalienta la voz con la tarjeta gráfica.
+- Cubre: `tests/voz.test.mjs`.
+
+## AC-28 - Llegadas y equipos de la red
+
+- El teléfono elegido cuenta como llegada solo si llevaba 20 minutos sin verse; al arrancar Casita no avisa.
+- Cada perfil elige su propio teléfono y no puede elegir el del otro.
+- La lista de equipos sale de la tabla ARP y de los nombres que cada equipo anuncia; los nombres puestos a mano mandan.
+- Solo un equipo nuevo genera aviso; sin acceso a ARP se muestra lo guardado sin fallar.
+- Cubre: `tests/llegadas.test.mjs`, `tests/red-equipos.test.mjs`, `tests/red-nombres.test.mjs`.
+
+## AC-29 - Estado del servidor y reinicio
+
+- CPU, tarjeta gráfica, temperaturas y memoria por programa se guardan cada 5 minutos con historial por rango.
+- Un aviso de memoria requiere dos lecturas bajas seguidas y no se repite antes de tres horas.
+- Reiniciar exige administrador y confirmación, y hace antes un respaldo verificado.
+- Cubre: `tests/sistema.test.mjs`, `tests/optimizar.test.mjs`, `tests/reinicio.test.mjs`.
+
 ## Criterio de salida
 
 Un cambio puede integrarse cuando `npm test` y `npm run build` terminan correctamente y el PR explica el impacto y las verificaciones realizadas.

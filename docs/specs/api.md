@@ -108,6 +108,58 @@ Base local: `http://127.0.0.1:4300/api`. Las respuestas normales usan JSON. Toda
 | GET/POST/DELETE | `/ai/keys` | Estado de las llaves de Groq y OpenRouter (solo administrador; nunca devuelve el valor). |
 | GET | `/ai/usage`, `/ai/team` | Uso de los modelos y cuota de Claude y Codex. |
 
+## Motor propio del asistente y voz (HU-27)
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| POST | `/assistant/eleccion` | Guardar qué opción eligió el perfil ante una duda, para aprenderla solo para él. |
+| POST | `/assistant/feedback` | Calificar una respuesta (👍/👎) y anotar qué se esperaba. |
+| GET | `/assistant/aprendizaje` | Panel de lo aprendido y lo no entendido (solo administrador). |
+| DELETE | `/assistant/aprendizaje/no-entendida?texto=` | Quitar una frase no entendida del panel (solo administrador). |
+| GET/DELETE | `/assistant/unknown` | Preguntas que el motor no entendió, o borrarlas (solo administrador). |
+| POST | `/assistant/revision` | Preparar un archivo de revisión fuera de `data/` (solo administrador). |
+| GET | `/assistant/planes` | Planes guiados del perfil (por ejemplo, un viaje). |
+| GET | `/assistant/planes/:id`, `/assistant/investigacion/:id` | Un plan o el resultado de su investigación de precios. |
+| POST | `/assistant/planes/:id/revisar` | Volver a investigar un plan. |
+| POST | `/assistant/warm` | Precargar el modelo local si está encendido y la tarjeta gráfica está libre. |
+| GET/POST | `/assistant/game-mode` | Ver o cambiar el modo juego: `auto`, `on` u `off` (cambiarlo es solo del administrador). |
+| GET/DELETE | `/asistente/aprendidas/:id` | Ver o quitar las frases que Casita aprendió del perfil. |
+| POST | `/asistente/probar` | «Probar Casita»: comprobación simulada o con equipos (`modo`: `comprobar` o `equipos`; solo administrador). |
+| GET | `/asistente/cobertura`, `/asistente/propuestas` | Cobertura del vocabulario y propuestas por revisar (solo administrador). |
+| POST | `/asistente/propuestas/:id` | Aprobar o rechazar una propuesta de vocabulario. |
+| GET/POST | `/ai/private-names` | Nombres y apodos que la ruta rápida siempre oculta. |
+| GET | `/voz/estado` | Disponibilidad de Whisper y Dalia. |
+| POST | `/voz/transcribir` | Dictado: recibe audio y devuelve el texto (Whisper local). |
+| POST | `/voz/decir` | Devuelve `audio/mpeg` con el texto leído por Dalia. |
+| POST | `/voz/preparar` | Precalentar la voz del perfil (responde 204). |
+| GET | `/voz/voces` | Voces instaladas (solo administrador). |
+| PUT | `/voz/ajustes` | Voz y velocidad (solo administrador). |
+
+Las rutas de voz tienen cuota por perfil: al pasarla responden `429`.
+
+## Estado del servidor, red y llegadas
+
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| GET | `/sistema` | CPU, memoria, tarjeta gráfica, temperaturas, disco y batería (solo administrador). |
+| GET | `/sistema/historial?rango=`, `/sistema/procesos?rango=` | Historial del equipo y memoria por programa (solo administrador). |
+| GET/POST | `/sistema/memoria`, `/sistema/optimizar` | Ver la memoria y cerrar programas elegidos (solo administrador). |
+| GET/PUT | `/sistema/ollama` | Estado del modelo local; encenderlo o apagarlo (`activo`, solo administrador). |
+| POST | `/sistema/reiniciar` | Reiniciar Casita con `confirmed: true`; antes hace un respaldo verificado y, si falla, no reinicia (solo administrador). |
+| GET/POST | `/sistema/velocidad` | Activar o pausar la medición automática de velocidad (solo administrador). |
+| GET | `/red`, `/red/historial`, `/red/eventos` | Estado de internet, historial y cortes (solo administrador). |
+| GET | `/red/equipos` | Equipos de la red local leídos de la tabla ARP (solo administrador). |
+| POST | `/red/equipos/nombre` | Ponerle nombre a un equipo de la red (solo administrador). |
+| POST | `/red/velocidad` | Medir la velocidad ahora; `409` si ya hay una medición (solo administrador). |
+| GET/POST | `/llegada/telefono` | Ver o elegir el teléfono del perfil para «cuando llegue a casa». |
+| GET/DELETE | `/telefono` | iPhone que la app aprendió para el perfil, u olvidarlo. |
+| POST | `/ingest/llegada`, `/ingest/salida` | Atajos «Llegué a casa» y «Salí de casa» (con llave): recordatorios al llegar y aviso si algo quedó encendido al salir. |
+| POST | `/ingest/compras` | Atajo «Agrega a Compras» (con llave): agrega lo dictado a una lista. |
+| GET | `/thinq/diagnostico` | Diagnóstico de LG ThinQ (solo administrador). |
+| PUT | `/devices/alias` | Hasta cinco apodos por equipo (solo administrador). |
+| GET | `/lists/sugerencias?q=` | Sugerencias de artículos al escribir en una lista. |
+| GET | `/version` | Huella de la página compilada, para que el teléfono se recargue si hay una versión nueva. |
+
 ## Hogar, Alexa y red
 
 | Método | Ruta | Uso |
@@ -156,5 +208,7 @@ Base local: `http://127.0.0.1:4300/api`. Las respuestas normales usan JSON. Toda
 - `401`: sesión requerida.
 - `403`: escritura desde un origen no permitido o acción reservada al administrador.
 - `404`: ruta o recurso inexistente.
+- `409`: ya hay una medición o prueba en curso.
 - `413`: imagen o cuerpo demasiado grande.
+- `429`: se pasó la cuota de voz del perfil; se puede volver a intentar en un minuto.
 - `500`: error interno no esperado.
