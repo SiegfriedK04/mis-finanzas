@@ -24,6 +24,7 @@ test('private browser feed requires an authorized session, reflects toggles and 
     assert.match(await res.text(),/footer\.js/);
     const data=await (await fetch(base+'network/content',{headers})).json();
     assert.equal(data.rules.length,7);
+    assert.equal(data.feedUrl,null,'sin TAILSCALE_HOST no se inventa una dirección');
     for(const text of ['||a.com^\n! Redirect: other','example.org##+js(foo)','! Expires: 0','||*^','example.com##div:has(body)']){
         assert.equal((await post('network/content',{...data,rules:[{text,enabled:true}]})).status,400);
     }

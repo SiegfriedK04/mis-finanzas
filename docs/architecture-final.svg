@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1400" height="940" viewBox="0 0 1400 940" role="img" aria-labelledby="title desc">
   <title id="title">Arquitectura final de Casita Hub</title>
-  <desc id="desc">Clientes (iPhone por Tailscale, PC, Siri, Echo y TV), interfaz Svelte, API Node con perfiles y privacidad, SQLite, servicios internos (puerta de seguridad, vigilancia, avisos, resumen, respaldos), enrutador de IA local, por suscripción y rápido, MCP de solo lectura, integraciones externas y el equipo de agentes de desarrollo.</desc>
+  <desc id="desc">Clientes (iPhone por Tailscale, PC, Siri, Echo y TV), interfaz Svelte, API Node con perfiles y privacidad, SQLite, servicios internos (puerta de seguridad, vigilancia, avisos, resumen, respaldos), enrutador de IA con motor propio y voz local, suscripción y ruta rápida, MCP de solo lectura, integraciones externas y el equipo de agentes de desarrollo.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f7fbff"/><stop offset="1" stop-color="#eef6ff"/></linearGradient>
     <filter id="shadow"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-opacity=".12"/></filter>
@@ -33,7 +33,7 @@
   <text x="715" y="186" class="text" text-anchor="middle">Perfiles y sesiones</text><text x="715" y="208" class="text" text-anchor="middle">hub_profile(): privacidad</text><text x="715" y="230" class="text" text-anchor="middle">Reglas de negocio</text><text x="715" y="252" class="text" text-anchor="middle">Auditoría de accesos</text>
   <text x="715" y="284" class="small" text-anchor="middle">Secretos en .secrets y cifrados</text><text x="715" y="304" class="small" text-anchor="middle">con APP_SECRET (AES-256-GCM)</text><text x="715" y="324" class="small" text-anchor="middle">Solo escucha en 127.0.0.1</text>
 
-  <rect x="900" y="150" width="170" height="110" rx="16" class="box data"/><text x="985" y="190" class="head" text-anchor="middle">SQLite</text><text x="985" y="216" class="text" text-anchor="middle">finanzas.db</text><text x="985" y="238" class="small" text-anchor="middle">27 tablas</text>
+  <rect x="900" y="150" width="170" height="110" rx="16" class="box data"/><text x="985" y="190" class="head" text-anchor="middle">SQLite</text><text x="985" y="216" class="text" text-anchor="middle">finanzas.db</text><text x="985" y="238" class="small" text-anchor="middle">45 tablas</text>
   <rect x="900" y="282" width="170" height="90" rx="16" class="box data"/><text x="985" y="314" class="head" text-anchor="middle">Respaldos</text><text x="985" y="338" class="small" text-anchor="middle">Diario · 14 copias</text><text x="985" y="358" class="small" text-anchor="middle">Copia cifrada en OneDrive</text>
 
   <path d="M240 165H300" class="line"/><path d="M240 255H300" class="line"/><path d="M240 337H300" class="line"/>
@@ -53,8 +53,8 @@
 
   <!-- IA -->
   <text x="40" y="550" class="label">ENRUTADOR DE IA</text>
-  <rect x="40" y="590" width="200" height="120" rx="14" class="box ai"/><text x="140" y="620" class="head" text-anchor="middle">Local</text><text x="140" y="646" class="text" text-anchor="middle">Ollama · qwen3</text><text x="140" y="670" class="small" text-anchor="middle">Ve datos de la app</text><text x="140" y="690" class="small" text-anchor="middle">Nada sale de la PC</text>
-  <rect x="256" y="590" width="200" height="120" rx="14" class="box ai"/><text x="356" y="620" class="head" text-anchor="middle">Suscripción</text><text x="356" y="646" class="text" text-anchor="middle">Codex CLI</text><text x="356" y="670" class="small" text-anchor="middle">Modo Profundo</text><text x="356" y="690" class="small" text-anchor="middle">Extracción de recibos</text>
+  <rect x="40" y="590" width="200" height="120" rx="14" class="box ai"/><text x="140" y="620" class="head" text-anchor="middle">Local</text><text x="140" y="646" class="text" text-anchor="middle">Motor propio · Ollama</text><text x="140" y="670" class="small" text-anchor="middle">Voz: Whisper · Dalia</text><text x="140" y="690" class="small" text-anchor="middle">Nada sale de la PC</text>
+  <rect x="256" y="590" width="200" height="120" rx="14" class="box ai"/><text x="356" y="620" class="head" text-anchor="middle">Suscripción</text><text x="356" y="646" class="text" text-anchor="middle">Claude · Codex CLI</text><text x="356" y="670" class="small" text-anchor="middle">Profundo · solo totales</text><text x="356" y="690" class="small" text-anchor="middle">Extracción de recibos</text>
   <rect x="472" y="590" width="220" height="120" rx="14" class="box ai"/><text x="582" y="620" class="head" text-anchor="middle">Rápido (nube)</text><text x="582" y="646" class="text" text-anchor="middle">Groq · OpenRouter</text><text x="582" y="670" class="small" text-anchor="middle">Sin datos de la casa</text><text x="582" y="690" class="small" text-anchor="middle">Búsqueda web con fuentes</text>
   <path d="M610 372V394H508V560H366V590" class="line"/><path d="M366 560H140V590" class="line"/><path d="M366 560H582V590" class="line"/>
 

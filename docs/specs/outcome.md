@@ -30,6 +30,7 @@ Durante el desarrollo el problema creció de las finanzas de una persona al día
 - Un asistente que responde con datos de la casa sin enviarlos a la nube.
 - El hogar en un solo lugar: agenda, compras, equipos LG, Alexa, red, música y biblioteca multimedia.
 - Avisos y resumen de la mañana que cada persona activa solo si los quiere.
+- Un asistente propio que entiende lo cotidiano al instante, por chat o por voz, y maneja la casa desde la conversación (HU-27, #41).
 
 Indicadores agregados:
 
@@ -37,6 +38,8 @@ Indicadores agregados:
 - Ningún dato de la casa llega a un modelo en la nube (ruta rápida sin contexto).
 - Respaldo diario verificado, con copia cifrada fuera del disco de la PC.
 - Cada aviso, sección y resumen es opcional por perfil.
+- El motor propio responde las frases cotidianas sin modelo y sin inventar acciones (evaluador: 321/321 cotidianas y 85/85 frases reales).
+- La voz se procesa en la PC: el audio no sale de la casa.
 
 ## Fuera de alcance
 

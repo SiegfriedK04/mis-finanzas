@@ -14,7 +14,7 @@ Estado comprobado el 16 de diciembre de 2026 contra la gu铆a 芦Proyecto Final 鈥
 | Pruebas unitarias | Cumple | Por ejemplo `tests/core.test.mjs`, `tests/media-guard.test.mjs`, `tests/avisos.test.mjs`. |
 | Pruebas de integraci贸n | Cumple | Por ejemplo `tests/api.test.mjs`, `tests/avisos-api.test.mjs`, `tests/mcp-server.test.mjs`. |
 | Historial de cambios | Cumple | `CHANGELOG.md` enlazado con los issues. |
-| Modelo de datos | Cumple | `docs/data-model.md`: 27 tablas y claves de configuraci贸n. |
+| Modelo de datos | Cumple | `docs/data-model.md`: 45 tablas y claves de configuraci贸n. |
 | Diagrama de arquitectura (original y final) | Cumple | `docs/architecture-original.svg` y `docs/architecture-final.svg`, explicados en `docs/specs/architecture.md`. |
 | README | Cumple | Funciones, instalaci贸n, seguridad, MCP y enlaces a la documentaci贸n. |
 | AI Development Log | Cumple | `docs/ai-development-log.md`: roles, actividad por agente, errores encontrados y decisiones. |
@@ -32,6 +32,19 @@ Estado comprobado el 16 de diciembre de 2026 contra la gu铆a 芦Proyecto Final 鈥
 | Skills y Markdowns | Cumple | `AGENTS.md`, `CLAUDE.md`, `docs/agentes/REGLAS.md`, `memoria/` y `planes/`. |
 | Conceptos del semestre | Cumple | `docs/course-concepts.md`. |
 | Ciclo completo | Cumple | Idea y requerimientos (`docs/specs/outcome.md`), backlog (`docs/backlog.md`), UX (capturas a 390 px), arquitectura, desarrollo, revisi贸n entre agentes, pruebas, despliegue local, feedback del usuario y mejoras. |
+
+## Privacidad de lo publicado
+
+Casita Hub es tambi茅n un proyecto personal con datos de un hogar real. Lo que se entrega cumple la gu铆a sin exponer esos datos:
+
+| Fuera del repositorio | C贸mo se cubre el entregable |
+| --- | --- |
+| `data/` (base SQLite), `.env`, `.secrets` y registros | Las pruebas usan una base en memoria; `.env.example` documenta cada variable sin valores. |
+| `tests/frases-reales.mjs` y `revisiones/` (frases dictadas en casa) | El evaluador usa las 贸rdenes de `tests/revision-*.mjs`, sin conversaciones, montos ni datos de salud; el script de frases reales funciona sin ellas. |
+| `tests/fixtures/casa-real.json` (equipos reales de la casa) | Las pruebas simulan los equipos. |
+| Direcci贸n de Tailscale | Sale de `TAILSCALE_HOST`; la documentaci贸n usa `https://<tu-equipo>.<tu-tailnet>.ts.net`. |
+
+Los montos de los documentos son de ejemplo. El repositorio es privado y el acceso para la evaluaci贸n es de solo lectura y temporal.
 
 ## Pendiente
 
