@@ -22,14 +22,23 @@ async function setup(t, backups) {
     assert.equal(init.status, 200);
     const cookie = init.headers.get('set-cookie').split(';')[0];
     const device = deviceCookies(store);
-    async function request(action, who = 'owner') {
+    async function request(action, who = 'owner', body = {}) {
         const headers = { cookie: withDevice(cookie, device(who)), 'content-type': 'application/json', 'tailscale-user-login': who + '@example.org',
             'x-forwarded-for': who === 'owner' ? '100.65.0.1' : '100.65.0.2', 'x-forwarded-host': 'test.ts.net' };
-        const res = await fetch(base + 'backups/' + action, { headers, ...(action === 'run' ? { method: 'POST', body: '{}' } : {}) });
+        const res = await fetch(base + 'backups/' + action, { headers, ...(action !== 'status' ? { method: 'POST', body: JSON.stringify(body) } : {}) });
         return { status: res.status, body: await res.json() };
     }
     return { request, srv };
 }
+
+test('Activar la copia externa ejecuta un respaldo y desactivarla no ejecuta otro', async t => {
+    const run = t.mock.fn(async () => {});
+    const { request } = await setup(t, { run, status: () => state });
+    assert.equal((await request('mirror', 'owner', { dir: 'D:/Copias' })).status, 200);
+    assert.equal(run.mock.callCount(), 1);
+    assert.equal((await request('mirror', 'owner', { dir: null })).status, 200);
+    assert.equal(run.mock.callCount(), 1);
+});
 
 test('solo el administrador consulta y ejecuta respaldos, sin exponer la ruta', async t => {
     const failed = { at: last.at + 86400000, error: 'Sin espacio disponible.' };

@@ -1,3 +1,7 @@
+import { round2 } from './dinero.mjs';
+import { panamaToday } from './fechas.mjs';
+import { diaDelMes, sumarMeses, prepararAncla } from './fechas.mjs';
+import { seccionDe, seccionValida, sugerencias, toca } from './compras.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 // Todo lo que se guarda: categorías con su presupuesto, gastos (manuales, de Gmail o de una foto), listas de compra,
 // pagos recurrentes (facturas y suscripciones) y ajustes. SQLite de Node (node:sqlite): un solo archivo, nada que instalar.
@@ -19,24 +23,52 @@ export const KIND_CATEGORY = {
 };
 export const CADENCES = { daily: 1, weekly: 7, biweekly: 14, monthly: 1, quarterly: 3, semiannual: 6, yearly: 12, custom: 0 };
 
-const today = () => new Date().toLocaleDateString('en-CA');            // YYYY-MM-DD in local time
 // solo días que existen (2026-02-30 no) y en un rango razonable
-export const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && s >= '2000-01-01' && s <= '2099-12-31' && new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s;
-const round2 = (n) => Math.round(Number(n) * 100) / 100;
+export const isDay = s => {
+    if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s) || s < '2000-01-01' || s > '2099-12-31') return false;
+    const fecha = new Date(s + 'T00:00:00Z');
+    return Number.isFinite(fecha.getTime()) && fecha.toISOString().slice(0, 10) === s;
+};
+
+function fechaOpcional(valor) {
+    if (valor === undefined) return panamaToday();
+    if (!isDay(valor)) throw new Error('Fecha inválida. Elige un día válido entre 2000 y 2099.');
+    return valor;
+}
 // the next due date after `day` for a cadence; the 31st of a month becomes the month's last day
-export function advance(day, cadence, customDays = null) {
+export function advance(day, cadence, customDays = null, anchorDay) {
     const [y, m, d] = day.split('-').map(Number);
     if (['daily', 'weekly', 'biweekly', 'custom'].includes(cadence)) {
         const days = cadence === 'daily' ? 1 : cadence === 'weekly' ? 7 : cadence === 'biweekly' ? 14 : Math.max(1, Number(customDays) || 1);
         return new Date(y, m - 1, d + days).toLocaleDateString('en-CA');
     }
-    const add = CADENCES[cadence] ?? 1, last = new Date(y, m - 1 + add + 1, 0).getDate();
-    return new Date(y, m - 1 + add, Math.min(d, last)).toLocaleDateString('en-CA');
+    return sumarMeses(day, CADENCES[cadence] ?? 1, anchorDay);
 }
 
-export function openStore(file) {
-    const db = new DatabaseSync(file);
+export function prepararIngresos(db) {
+    if (!db.prepare('PRAGMA table_info(income_entry)').all().some(c => c.name === 'auto')) {
+        db.exec(`ALTER TABLE income_entry ADD COLUMN auto INTEGER NOT NULL DEFAULT 0;
+            UPDATE income_entry SET auto=1 WHERE source_id IS NOT NULL AND note='Depósito bisemanal programado'`);
+    }
+    if (db.prepare(`SELECT 1 FROM income_entry WHERE source_id IS NOT NULL
+        GROUP BY source_id,date HAVING count(*) > 1 LIMIT 1`).get()) {
+        console.warn('Hay ingresos duplicados por fuente y fecha. Se omite el índice único y se conservan los registros.');
+        return;
+    }
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS income_source_date ON income_entry(source_id,date) WHERE source_id IS NOT NULL');
+}
+
+function inicializar(db, householdId) {
     db.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;
+        CREATE TABLE IF NOT EXISTS ai_plan (
+            id TEXT PRIMARY KEY, perfil TEXT NOT NULL, tipo TEXT NOT NULL, titulo TEXT NOT NULL,
+            plan TEXT NOT NULL, ficha TEXT NOT NULL, investigado TEXT NOT NULL, actualizado INTEGER NOT NULL,
+            siguiente INTEGER, hechas TEXT NOT NULL DEFAULT '{}');
+        CREATE TABLE IF NOT EXISTS ai_investigacion (
+            id TEXT PRIMARY KEY, perfil TEXT NOT NULL, tipo TEXT NOT NULL, ficha TEXT NOT NULL,
+            resultado TEXT, estado TEXT NOT NULL, error TEXT, creado INTEGER NOT NULL, terminado INTEGER,
+            plan_id TEXT, cache INTEGER NOT NULL DEFAULT 0, mensaje TEXT);
+        CREATE INDEX IF NOT EXISTS ai_busquedas ON ai_investigacion(creado);
         CREATE TABLE IF NOT EXISTS category (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, icon TEXT, color TEXT, budget REAL, sort INTEGER DEFAULT 0, archived INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS person (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, color TEXT NOT NULL DEFAULT '#007aff', scope TEXT NOT NULL DEFAULT 'member', archived INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS expense (id INTEGER PRIMARY KEY, date TEXT NOT NULL, amount REAL, vendor TEXT, category_id INTEGER REFERENCES category(id),
@@ -73,11 +105,20 @@ export function openStore(file) {
         CREATE TABLE IF NOT EXISTS net_event (
             id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT, duration_ms INTEGER
         );
+        CREATE TABLE IF NOT EXISTS net_device (
+            key TEXT PRIMARY KEY, ip TEXT NOT NULL, mac TEXT, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS sys_sample (
+            ts INTEGER PRIMARY KEY, cpu REAL, memory REAL, gpu REAL, temp REAL, gpu_temp REAL, app_mb REAL, disk_free REAL, battery REAL
+        );
+        CREATE TABLE IF NOT EXISTS sys_proc (
+            ts INTEGER NOT NULL, nombre TEXT NOT NULL, mb REAL NOT NULL, n INTEGER, PRIMARY KEY (ts, nombre)
+        );
+        CREATE TABLE IF NOT EXISTS net_sample (
+            ts INTEGER PRIMARY KEY, internet REAL, router REAL, internet_max REAL, offline REAL
+        );
         CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT);`);
     // Existing installations gain the optional project link without replacing their database.
-    const actor=new AsyncLocalStorage();
-    const asProfile=(id,fn)=>actor.run(id,fn);
-    db.function('hub_profile',()=>actor.getStore()||null);
     for(const [table,column,type] of [['calendar_event','private_for','TEXT'],['project_task','private_for','TEXT'],['expense','recurring_id','INTEGER'],['expense','created_by','TEXT'],['expense','updated_by','TEXT'],['income_entry','created_by','TEXT']]){
         if(!db.prepare('PRAGMA table_info('+table+')').all().some(c=>c.name===column))
             db.exec('ALTER TABLE '+table+' ADD COLUMN '+column+' '+type);
@@ -90,15 +131,16 @@ export function openStore(file) {
         CREATE TEMP TRIGGER income_actor AFTER INSERT ON income_entry WHEN NEW.source_id IS NULL
         BEGIN UPDATE income_entry SET created_by=hub_profile() WHERE id=NEW.id; END;
     `);
-    function privacy(input,existing=null){
-        if(input.isPrivate===undefined)return existing;
-        if(input.isPrivate && !actor.getStore())throw Error('Falta el perfil');
-        return input.isPrivate?actor.getStore():null;
-    }
     if (!db.prepare('PRAGMA table_info(expense)').all().some(c => c.name === 'project_id')) { db.exec('ALTER TABLE expense ADD COLUMN project_id INTEGER'); }
     if (!db.prepare('PRAGMA table_info(shop_list)').all().some(c => c.name === 'repeatable')) { db.exec('ALTER TABLE shop_list ADD COLUMN repeatable INTEGER DEFAULT 0'); }
     if (!db.prepare('PRAGMA table_info(shop_item)').all().some(c => c.name === 'url')) { db.exec('ALTER TABLE shop_item ADD COLUMN url TEXT'); }
     if (!db.prepare('PRAGMA table_info(shop_item)').all().some(c => c.name === 'note')) { db.exec('ALTER TABLE shop_item ADD COLUMN note TEXT'); }
+    // Pasillo del artículo (Compras): se asigna solo por el nombre; los que ya existían se clasifican una vez.
+    if (!db.prepare('PRAGMA table_info(shop_item)').all().some(c => c.name === 'section')) {
+        db.exec('ALTER TABLE shop_item ADD COLUMN section TEXT');
+        const set = db.prepare('UPDATE shop_item SET section = ? WHERE id = ?');
+        for (const it of db.prepare('SELECT id, name FROM shop_item').all()) set.run(seccionDe(it.name), it.id);
+    }
     if (!db.prepare('PRAGMA table_info(expense)').all().some(c => c.name === 'person_id')) { db.exec('ALTER TABLE expense ADD COLUMN person_id INTEGER'); }
     if (!db.prepare('PRAGMA table_info(recurring)').all().some(c => c.name === 'person_id')) { db.exec('ALTER TABLE recurring ADD COLUMN person_id INTEGER'); }
     if (!db.prepare('PRAGMA table_info(recurring)').all().some(c => c.name === 'custom_days')) { db.exec('ALTER TABLE recurring ADD COLUMN custom_days INTEGER'); }
@@ -109,14 +151,30 @@ export function openStore(file) {
     seedPerson.run('Familia', '#007aff', 'household');
     seedPerson.run('Gabriel', '#34c759', 'member');
     seedPerson.run('Stephany', '#af52de', 'member');
-    const householdId = () => Number(db.prepare("SELECT id FROM person WHERE scope = 'household' AND archived = 0 ORDER BY id LIMIT 1").get()?.id || 1);
     db.prepare('UPDATE expense SET person_id = ? WHERE person_id IS NULL').run(householdId());
+    prepararAncla(db, 'recurring');
+    prepararIngresos(db);
     db.prepare('UPDATE recurring SET person_id = ? WHERE person_id IS NULL').run(householdId());
     db.prepare('UPDATE project SET person_id = ? WHERE person_id IS NULL').run(householdId());
     if (!db.prepare('SELECT COUNT(*) n FROM category').get().n) {
         const ins = db.prepare('INSERT INTO category (name, icon, color, sort) VALUES (?, ?, ?, ?)');
         DEFAULT_CATEGORIES.forEach(([n, i, c], k) => ins.run(n, i, c, k));
     }
+}
+
+export function openStore(file, { readOnly = false } = {}) {
+    const db = new DatabaseSync(file, { readOnly });
+    db.exec('PRAGMA busy_timeout = 5000');
+    const actor=new AsyncLocalStorage();
+    const asProfile=(id,fn)=>actor.run(id,fn);
+    db.function('hub_profile',()=>actor.getStore()||null);
+    function privacy(input,existing=null){
+        if(input.isPrivate===undefined)return existing;
+        if(input.isPrivate && !actor.getStore())throw Error('Falta el perfil');
+        return input.isPrivate?actor.getStore():null;
+    }
+    const householdId = () => Number(db.prepare("SELECT id FROM person WHERE scope = 'household' AND archived = 0 ORDER BY id LIMIT 1").get()?.id || 1);
+    if (!readOnly) inicializar(db, householdId);
     const now = () => Date.now();
     const tx = (fn) => { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
 
@@ -138,7 +196,10 @@ export function openStore(file) {
         return Number(db.prepare('INSERT INTO category (name, icon, color, budget, sort) VALUES (?, ?, ?, ?, ?)').run(name, c.icon || '•', c.color || '#a8a7a1', budget, sort).lastInsertRowid);
     }
     // archived, not deleted: its old expenses keep their category
-    const archiveCategory = (id) => db.prepare('UPDATE category SET archived = 1 WHERE id = ?').run(Number(id));
+    const archiveCategory = id => tx(() => {
+        db.prepare('UPDATE category SET archived = 1 WHERE id = ?').run(Number(id));
+        db.prepare('UPDATE recurring SET category_id=? WHERE category_id=?').run(categoryByName('Otros')?.id ?? null, Number(id));
+    });
 
     /* ---------- people and income ---------- */
     const people = () => db.prepare('SELECT * FROM person WHERE archived = 0 ORDER BY CASE scope WHEN \'household\' THEN 0 ELSE 1 END, name').all();
@@ -149,18 +210,20 @@ export function openStore(file) {
         if (input.id) { db.prepare("UPDATE person SET name = ?, color = ? WHERE id = ? AND scope != 'household'").run(name, color, Number(input.id)); return Number(input.id); }
         return Number(db.prepare("INSERT INTO person (name, color, scope) VALUES (?, ?, 'member')").run(name, color).lastInsertRowid);
     }
-    function archivePerson(id) {
+    const archivePerson = id => tx(() => {
         const target = db.prepare('SELECT * FROM person WHERE id = ?').get(Number(id));
         if (!target || target.scope === 'household') { throw new Error('La vista Familia no se puede eliminar'); }
         const family = householdId();
         db.prepare('UPDATE expense SET person_id = ? WHERE person_id = ?').run(family, target.id);
         db.prepare('UPDATE income_entry SET person_id = ? WHERE person_id = ?').run(family, target.id);
         db.prepare('UPDATE income_source SET person_id = ? WHERE person_id = ?').run(family, target.id);
+        db.prepare('UPDATE recurring SET person_id=? WHERE person_id=?').run(family, target.id);
+        db.prepare('UPDATE project SET person_id=? WHERE person_id=?').run(family, target.id);
         db.prepare('UPDATE person SET archived = 1 WHERE id = ?').run(target.id);
-    }
-    function nextIncomeDate(source, after = today()) {
+    });
+    function nextIncomeDate(source, after = panamaToday()) {
         let due = source.start_date, guard = 0;
-        while (due < after && guard++ < 2000) { due = advance(due, source.cadence); }
+        while (due < after && guard++ < 2000) { due = advance(due, source.cadence, null, diaDelMes(source.start_date)); }
         return due;
     }
     const incomeSources = () => db.prepare(`SELECT s.*, p.name person_name, p.color person_color FROM income_source s JOIN person p ON p.id=s.person_id
@@ -168,27 +231,36 @@ export function openStore(file) {
     function saveIncomeSource(input) {
         const name = String(input.name || '').trim().slice(0, 80), amount = round2(input.amount), personId = Number(input.person_id || householdId());
         const cadence = ['weekly', 'biweekly', 'monthly', 'quarterly', 'semiannual', 'yearly'].includes(input.cadence) ? input.cadence : 'monthly';
-        const startDate = isDay(input.start_date) ? input.start_date : today();
+        const startDate = fechaOpcional(input.start_date);
         if (!name) { throw new Error('Escribe el nombre del ingreso'); }
         if (!(amount > 0)) { throw new Error('El ingreso debe ser mayor que cero'); }
         if (!db.prepare('SELECT 1 FROM person WHERE id=? AND archived=0').get(personId)) { throw new Error('Selecciona una persona válida'); }
-        if (input.id) {
+        if (input.id) return tx(() => {
+            const id = Number(input.id);
+            const old = db.prepare('SELECT * FROM income_source WHERE id=?').get(id);
+            if (!old) throw new Error('Ese ingreso ya no existe');
+            // solo cambiar fechas o frecuencia rehace los depósitos automáticos; un cambio de monto (un aumento) vale
+            // desde ahora y no reescribe lo que ya se recibió
+            if (old.start_date !== startDate || old.cadence !== cadence) {
+                db.prepare('DELETE FROM income_entry WHERE source_id=? AND auto=1 AND date>=min(?,?)')
+                    .run(id, old.start_date, startDate);
+            }
             db.prepare('UPDATE income_source SET name=?, person_id=?, amount=?, cadence=?, start_date=?, updated=? WHERE id=?')
-                .run(name, personId, amount, cadence, startDate, now(), Number(input.id));
-            syncDueIncomes(today(), Number(input.id));
-            return Number(input.id);
-        }
+                .run(name, personId, amount, cadence, startDate, now(), id);
+            syncDueIncomes(panamaToday(), id);
+            return id;
+        });
         const t = now();
         const id = Number(db.prepare('INSERT INTO income_source (name, person_id, amount, cadence, start_date, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)')
             .run(name, personId, amount, cadence, startDate, t, t).lastInsertRowid);
-        syncDueIncomes(today(), id);
+        syncDueIncomes(panamaToday(), id);
         return id;
     }
     const stopIncomeSource = (id) => db.prepare('UPDATE income_source SET active=0, updated=? WHERE id=?').run(now(), Number(id));
     function addIncome(input) {
         const source = input.source_id ? db.prepare('SELECT * FROM income_source WHERE id=?').get(Number(input.source_id)) : null;
         const personId = Number(input.person_id || source?.person_id || householdId()), amount = round2(input.amount ?? source?.amount);
-        const name = String(input.name || source?.name || '').trim().slice(0, 80), date = isDay(input.date) ? input.date : today();
+        const name = String(input.name || source?.name || '').trim().slice(0, 80), date = fechaOpcional(input.date);
         if (!name) { throw new Error('Escribe el nombre del ingreso'); }
         if (!(amount > 0)) { throw new Error('El ingreso debe ser mayor que cero'); }
         if (source?.id) {
@@ -203,16 +275,16 @@ export function openStore(file) {
         const personal = person_id && Number(person_id) !== householdId(), result = [];
         for (const source of incomeSources().filter(s => !personal || s.person_id === Number(person_id))) {
             let due = source.start_date, guard = 0;
-            while (due < from && guard++ < 2000) { due = advance(due, source.cadence); }
+            while (due < from && guard++ < 2000) { due = advance(due, source.cadence, null, diaDelMes(source.start_date)); }
             while (due <= to && guard++ < 2000) {
                 const excluded = db.prepare('SELECT 1 FROM income_exception WHERE source_id=? AND date=?').get(source.id, due);
                 if (!excluded) { result.push({ ...source, due }); }
-                due = advance(due, source.cadence);
+                due = advance(due, source.cadence, null, diaDelMes(source.start_date));
             }
         }
         return result.sort((a, b) => a.due.localeCompare(b.due) || a.person_name.localeCompare(b.person_name));
     }
-    function syncDueIncomes(until = today(), onlySourceId = null) {
+    function syncDueIncomes(until = panamaToday(), onlySourceId = null) {
         if (!isDay(until)) { return 0; }
         let added = 0;
         const sources = incomeSources().filter(s => s.cadence === 'biweekly' && (!onlySourceId || s.id === Number(onlySourceId)));
@@ -222,17 +294,15 @@ export function openStore(file) {
                 const exists = db.prepare('SELECT 1 FROM income_entry WHERE source_id=? AND date=?').get(source.id, due);
                 const excluded = db.prepare('SELECT 1 FROM income_exception WHERE source_id=? AND date=?').get(source.id, due);
                 if (!exists && !excluded) {
-                    db.prepare('INSERT INTO income_entry (source_id, person_id, name, amount, date, note, created) VALUES (?, ?, ?, ?, ?, ?, ?)')
-                        .run(source.id, source.person_id, source.name, source.amount, due, 'Depósito bisemanal programado', now());
-                    added++;
+                    added += db.prepare('INSERT OR IGNORE INTO income_entry (source_id, person_id, name, amount, date, note, created, auto) VALUES (?, ?, ?, ?, ?, ?, ?, 1)')
+                        .run(source.id, source.person_id, source.name, source.amount, due, 'Depósito bisemanal programado', now()).changes;
                 }
-                due = advance(due, source.cadence);
+                due = advance(due, source.cadence, null, diaDelMes(source.start_date));
             }
         }
         return added;
     }
     function incomes({ month = null, person_id = null } = {}) {
-        syncDueIncomes();
         const where = [], args = [];
         if (month) { where.push("substr(i.date,1,7)=?"); args.push(month); }
         if (person_id && Number(person_id) !== householdId()) { where.push('i.person_id=?'); args.push(Number(person_id)); }
@@ -254,7 +324,7 @@ export function openStore(file) {
     /* ---------- expenses ---------- */
     const rowOut = (r) => r && { ...r, data: r.data ? JSON.parse(r.data) : null };
     function cleanExpense(e, { draft = false } = {}) {
-        const date = isDay(e.date) ? e.date : today();
+        const date = fechaOpcional(e.date);
         const amount = e.amount === '' || e.amount == null ? null : round2(e.amount);
         if (!draft && (amount === null || !Number.isFinite(amount))) { throw new Error('Falta el monto'); }
         if (amount !== null && (!Number.isFinite(amount) || Math.abs(amount) > 1e7)) { throw new Error('El monto no es válido'); }
@@ -283,7 +353,12 @@ export function openStore(file) {
             data = json_remove(data, '$.raw') WHERE id = ?`)
             .run(x.date, x.amount, x.vendor, x.category_id, x.project_id, x.person_id, x.note, x.method, status, now(), Number(id));
         const got = getExpense(id);
-        if (old.status === 'draft' && status === 'confirmed') { markRecurringPaid(got); return getExpense(id); }
+        if (old.status === 'draft' && status === 'confirmed') {
+            const attached = attachReceipt(got);
+            if (attached) return getExpense(attached);
+            markRecurringPaid(got);
+            return getExpense(id);
+        }
         return got;
     }
     function purgeReceiptRaw({ olderThanDays = 60 } = {}) {
@@ -292,8 +367,25 @@ export function openStore(file) {
             WHERE status = 'draft' AND created < ? AND json_type(data, '$.raw') IS NOT NULL`)
             .run(now() - olderThanDays * 86400e3).changes;
     }
-    const deleteExpense = (id) => db.prepare('DELETE FROM expense WHERE id = ?').run(Number(id));
-    function expenses({ month = null, from = null, to = null, category_id = null, person_id = null, status = 'confirmed', q = '' } = {}) {
+    function deleteExpense(id) {
+        function borrar() {
+            const e = getExpense(id);
+            const result = db.prepare('DELETE FROM expense WHERE id = ?').run(Number(id));
+            if (!e?.recurring_id) return result;
+            const r = db.prepare('SELECT * FROM recurring WHERE id=?').get(e.recurring_id);
+            if (!r || r.last_paid !== e.date) return result;
+            const anterior = db.prepare("SELECT id,date FROM expense WHERE recurring_id=? AND status='confirmed' ORDER BY id DESC LIMIT 1").get(r.id);
+            if (anterior?.date === e.date && anterior.id > e.id) return result;
+            const dias = { daily: 1, weekly: 7, biweekly: 14, custom: r.custom_days }[r.cadence];
+            const vence = dias
+                ? new Date(Date.parse(r.next_due) - dias * 864e5).toISOString().slice(0, 10)
+                : sumarMeses(r.next_due, -CADENCES[r.cadence], r.anchor_day);
+            db.prepare('UPDATE recurring SET next_due=?, last_paid=? WHERE id=?').run(vence, anterior?.date ?? null, r.id);
+            return result;
+        }
+        return db.isTransaction ? borrar() : tx(borrar);
+    }
+    function expenses({ month = null, from = null, to = null, category_id = null, person_id = null, status = 'confirmed', q = '' } = {}, { completo = false } = {}) {
         const where = ['status = ?'], args = [status];
         if (month) { where.push("substr(date, 1, 7) = ?"); args.push(month); }
         else {
@@ -303,7 +395,7 @@ export function openStore(file) {
         if (category_id) { where.push('category_id = ?'); args.push(Number(category_id)); }
         if (person_id && Number(person_id) !== householdId()) { where.push('person_id = ?'); args.push(Number(person_id)); }
         if (q) { where.push('(vendor LIKE ? OR note LIKE ?)'); args.push(`%${q}%`, `%${q}%`); }
-        return db.prepare(`SELECT * FROM expense WHERE ${where.join(' AND ')} ORDER BY date DESC, id DESC LIMIT 1000`).all(...args).map(rowOut);
+        return db.prepare(`SELECT * FROM expense WHERE ${where.join(' AND ')} ORDER BY date DESC, id DESC ${completo ? '' : 'LIMIT 1000'}`).all(...args).map(rowOut);
     }
     // a confirmed expense that looks like this one (same amount, vendor's first word, within 3 days): shown on a draft
     function possibleDuplicate(e) {
@@ -329,18 +421,25 @@ export function openStore(file) {
     function summary(month, person_id = null) {
         const personal = person_id && Number(person_id) !== householdId(), personSql = personal ? ' AND person_id = ?' : '', personArgs = personal ? [Number(person_id)] : [];
         const spent = new Map(db.prepare(`SELECT category_id id, SUM(amount) s, COUNT(*) n FROM expense WHERE status = 'confirmed' AND substr(date, 1, 7) = ?${personSql} GROUP BY category_id`).all(month, ...personArgs).map(r => [r.id, r]));
-        const defaults = personal ? new Map(db.prepare("SELECT category_id id, amount FROM personal_budget WHERE person_id=? AND month='*'").all(Number(person_id)).map(r => [r.id, r.amount])) : null;
-        const override = new Map((personal ? db.prepare("SELECT category_id id, amount FROM personal_budget WHERE person_id=? AND month=?").all(Number(person_id), month) : db.prepare('SELECT category_id id, amount FROM budget_month WHERE month = ?').all(month)).map(r => [r.id, r.amount]));
+        // Los presupuestos archivados quedan como historial, sin pasar a Familia.
+        const defaults = personal ? new Map(db.prepare("SELECT category_id id, amount FROM personal_budget WHERE person_id=? AND person_id IN (SELECT id FROM person WHERE archived=0) AND month='*'").all(Number(person_id)).map(r => [r.id, r.amount])) : null;
+        const override = new Map((personal ? db.prepare("SELECT category_id id, amount FROM personal_budget WHERE person_id=? AND person_id IN (SELECT id FROM person WHERE archived=0) AND month=?").all(Number(person_id), month) : db.prepare('SELECT category_id id, amount FROM budget_month WHERE month = ?').all(month)).map(r => [r.id, r.amount]));
         const rows = categories().map(c => {
             const s = spent.get(c.id);
+            spent.delete(c.id);
             const budget = override.has(c.id) ? override.get(c.id) : personal ? defaults.get(c.id) : c.budget;
             return { ...c, budget, monthBudget: override.has(c.id), spent: round2(s?.s || 0), count: s?.n || 0 };
         });
-        const total = round2(rows.reduce((a, r) => a + r.spent, 0)), budget = round2(rows.reduce((a, r) => a + (r.budget || 0), 0));
+        for (const { id, s, n } of spent.values()) {
+            rows.push({ id, name: id == null ? 'Sin categoría' : 'Otros', archived: 1,
+                budget: 0, monthBudget: false, spent: round2(s), count: n });
+        }
+        const budget = round2(rows.reduce((a, r) => a + (r.budget || 0), 0));
         // the last 6 months, for the trend line
         const [y, m] = month.split('-').map(Number);
         const months = Array.from({ length: 6 }, (_, i) => new Date(y, m - 6 + i, 1).toLocaleDateString('en-CA').slice(0, 7));
         const byMonth = new Map(db.prepare(`SELECT substr(date, 1, 7) m, SUM(amount) s FROM expense WHERE status = 'confirmed' AND substr(date, 1, 7) >= ?${personSql} GROUP BY m`).all(months[0], ...personArgs).map(r => [r.m, r.s]));
+        const total = round2(byMonth.get(month) || 0);
         const entries=incomes({month,person_id});
         const received=round2(entries.reduce((sum,row)=>sum+row.amount,0));
         const extraIncome=round2(entries.filter(row=>!row.source_id).reduce((sum,row)=>sum+row.amount,0));
@@ -391,18 +490,23 @@ export function openStore(file) {
         const name = String(it.name || '').trim().slice(0, 120);
         if (!name) { throw new Error('Escribe qué hay que comprar'); }
         const price = it.price === '' || it.price == null ? null : round2(it.price);
-        return Number(db.prepare('INSERT INTO shop_item (list_id, name, qty, price, created, url, note) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            .run(Number(list_id), name, String(it.qty || '').trim().slice(0, 20) || null, Number.isFinite(price) ? price : null, now(), cleanLink(it.url), String(it.note || '').trim().slice(0, 300) || null).lastInsertRowid);
+        return Number(db.prepare('INSERT INTO shop_item (list_id, name, qty, price, created, url, note, section) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(Number(list_id), name, String(it.qty || '').trim().slice(0, 20) || null, Number.isFinite(price) ? price : null, now(), cleanLink(it.url), String(it.note || '').trim().slice(0, 300) || null,
+                 seccionValida(it.section) || seccionDe(name)).lastInsertRowid);
     }
+    const addItems = (list_id, items) => tx(() => items.map(it => addItem(list_id, it || {})));
     function updateItem(id, it) {
         const old = db.prepare('SELECT * FROM shop_item WHERE id = ?').get(Number(id));
         if (!old) { throw new Error('Ese artículo ya no existe'); }
         const done = it.done === undefined ? old.done : it.done ? 1 : 0;
         const price = it.price === undefined ? old.price : it.price === '' || it.price == null ? null : round2(it.price);
-        db.prepare('UPDATE shop_item SET name = ?, qty = ?, price = ?, done = ?, done_at = ?, url = ?, note = ? WHERE id = ?')
-            .run(String(it.name ?? old.name).trim().slice(0, 120) || old.name, it.qty === undefined ? old.qty : String(it.qty || '').slice(0, 20) || null,
+        const name = String(it.name ?? old.name).trim().slice(0, 120) || old.name;
+        // el pasillo se elige a mano; si no viene y cambió el nombre, se vuelve a deducir solo cuando el anterior era el automático
+        const section = seccionValida(it.section) || (name !== old.name && (!old.section || old.section === seccionDe(old.name)) ? seccionDe(name) : old.section || seccionDe(name));
+        db.prepare('UPDATE shop_item SET name = ?, qty = ?, price = ?, done = ?, done_at = ?, url = ?, note = ?, section = ? WHERE id = ?')
+            .run(name, it.qty === undefined ? old.qty : String(it.qty || '').slice(0, 20) || null,
                  Number.isFinite(price) ? price : null, done, done ? (old.done_at || now()) : null,
-                 it.url === undefined ? old.url : cleanLink(it.url), it.note === undefined ? old.note : String(it.note || '').trim().slice(0, 300) || null, Number(id));
+                 it.url === undefined ? old.url : cleanLink(it.url), it.note === undefined ? old.note : String(it.note || '').trim().slice(0, 300) || null, section, Number(id));
     }
     const deleteItem = (id) => db.prepare('DELETE FROM shop_item WHERE id = ?').run(Number(id));
     const clearDone = (list_id) => db.prepare('DELETE FROM shop_item WHERE list_id = ? AND done = 1').run(Number(list_id));
@@ -412,8 +516,8 @@ export function openStore(file) {
         if (!source) { throw new Error('Esa lista ya no existe'); }
         return tx(() => {
             const copy = addList({ name: input.name || `${source.name} - copia`, repeatable: input.repeatable ?? source.repeatable });
-            const insert = db.prepare('INSERT INTO shop_item (list_id, name, qty, price, done, created, url, note) VALUES (?, ?, ?, ?, 0, ?, ?, ?)');
-            for (const item of db.prepare('SELECT * FROM shop_item WHERE list_id = ? ORDER BY id').all(source.id)) { insert.run(copy, item.name, item.qty, item.price, now(), item.url, item.note); }
+            const insert = db.prepare('INSERT INTO shop_item (list_id, name, qty, price, done, created, url, note, section) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)');
+            for (const item of db.prepare('SELECT * FROM shop_item WHERE list_id = ? ORDER BY id').all(source.id)) { insert.run(copy, item.name, item.qty, item.price, now(), item.url, item.note, item.section || seccionDe(item.name)); }
             return copy;
         });
     }
@@ -427,7 +531,7 @@ export function openStore(file) {
         if (!(total > 0)) { throw new Error('Escribe el total que pagaste'); }
         return tx(() => {
             const id = addExpense({ date, amount: total, vendor: vendor || list.name, category_id: category_id || categoryByName('Supermercado')?.id, note: done.map(i => i.name).join(', ').slice(0, 500),
-                source: 'list', data: { items: done.map(i => ({ name: i.name, qty: i.qty, price: i.price })) } });
+                source: 'list', data: { items: done.map(i => ({ name: i.name, qty: i.qty, price: i.price, section: i.section })) } });
             if (list.repeatable) { resetList(list.id); } else { clearDone(list.id); }
             return id;
         });
@@ -453,11 +557,16 @@ export function openStore(file) {
         const start = `${month}-01`, [y, m] = month.split('-').map(Number), end = new Date(y, m, 0).toLocaleDateString('en-CA');
         const personal = person_id && Number(person_id) !== householdId();
         const result = [];
+        // En el mes en curso, lo vencido de meses anteriores que sigue sin pagar también se debe: va marcado como atrasado.
+        const enCurso = month === panamaToday().slice(0, 7);
         for (const r of recurring().filter(x => !personal || x.person_id === Number(person_id))) {
             if (!(r.amount > 0)) { continue; }
-            let due = r.next_due, guard = 0;
-            while (due < start && guard++ < 400) { due = advance(due, r.cadence, r.custom_days); }
-            while (due <= end && guard++ < 400) { result.push({ ...r, due }); due = advance(due, r.cadence, r.custom_days); }
+            let due = r.next_due, guard = 0, atrasados = 0;
+            while (due < start && guard++ < 400) {
+                if (enCurso && atrasados++ < 12) { result.push({ ...r, due, overdue: true }); }
+                due = advance(due, r.cadence, r.custom_days, r.anchor_day);
+            }
+            while (due <= end && guard++ < 400) { result.push({ ...r, due }); due = advance(due, r.cadence, r.custom_days, r.anchor_day); }
         }
         return result;
     }
@@ -467,9 +576,9 @@ export function openStore(file) {
         const values = [x.kind, x.name, x.amount, x.cadence, x.custom_days, x.next_due, x.category_id, x.person_id, x.match, x.note];
         const saved = r.id
             ? db.prepare(`UPDATE recurring SET kind=?, name=?, amount=?, cadence=?, custom_days=?, next_due=?, category_id=?, person_id=?, match=?, note=?,
-                auto=coalesce(?, auto) WHERE id=? RETURNING id, auto`).get(...values, x.auto, Number(r.id))
-            : db.prepare(`INSERT INTO recurring (kind, name, amount, cadence, custom_days, next_due, category_id, person_id, match, note, auto)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, auto`).get(...values, x.auto ?? 0);
+                anchor_day=CASE WHEN next_due=? THEN anchor_day ELSE ? END, auto=coalesce(?, auto) WHERE id=? RETURNING id, auto`).get(...values, x.next_due, diaDelMes(x.next_due), x.auto, Number(r.id))
+            : db.prepare(`INSERT INTO recurring (kind, name, amount, cadence, custom_days, next_due, category_id, person_id, match, note, anchor_day, auto)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, auto`).get(...values, diaDelMes(x.next_due), x.auto ?? 0);
         if (!saved) { throw new Error('Ese pago ya no existe'); }
         return includeAuto ? { ...saved } : saved.id;
     }
@@ -485,7 +594,7 @@ export function openStore(file) {
         });
         // Si se volvió a elegir una fecha ya registrada, solo hay que avanzar el vencimiento.
         if (expenseId !== null) { db.prepare('UPDATE expense SET recurring_id=? WHERE id=?').run(r.id, expenseId); }
-        const nextDue = advance(r.next_due, r.cadence, r.custom_days);
+        const nextDue = advance(r.next_due, r.cadence, r.custom_days, r.anchor_day);
         db.prepare('UPDATE recurring SET next_due = ?, last_paid = ? WHERE id = ?').run(nextDue, date, r.id);
         return { expenseId, nextDue };
     }
@@ -495,9 +604,9 @@ export function openStore(file) {
         if(!r.active || (due && due!==r.next_due))throw new Error('El vencimiento cambió. Actualiza los pagos.');
         const paid = amount != null && amount !== '' ? round2(amount) : r.amount;
         if (!(paid > 0)) { throw new Error('Escribe cuánto pagaste'); }
-        return tx(() => recordRecurringPayment(r, { amount: paid, date: isDay(date) ? date : today() }).expenseId);
+        return tx(() => recordRecurringPayment(r, { amount: paid, date: isDay(date) ? date : panamaToday() }).expenseId);
     }
-    function chargeDueAutomatically(day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Panama' })) {
+    function chargeDueAutomatically(day = panamaToday()) {
         if (!isDay(day)) { throw new Error('La fecha de cobro no es válida'); }
         return tx(() => {
             const due = db.prepare(`SELECT r.* FROM recurring r
@@ -512,7 +621,7 @@ export function openStore(file) {
             for (const r of due) {
                 const { id, name, amount } = r;
                 let skip = 0;
-                while (r.next_due < oldest && skip++ < 1000) { r.next_due = advance(r.next_due, r.cadence, r.custom_days); }
+                while (r.next_due < oldest && skip++ < 1000) { r.next_due = advance(r.next_due, r.cadence, r.custom_days, r.anchor_day); }
                 if (skip) { db.prepare('UPDATE recurring SET next_due = ? WHERE id = ?').run(r.next_due, id); }
                 for (let cycle = 0; cycle < 12 && r.next_due <= day; cycle++) {
                     const date = r.next_due;
@@ -525,12 +634,40 @@ export function openStore(file) {
         });
     }
     function payRecurringToday() {
-        const due = recurring().filter(r => r.next_due === today() && r.amount > 0);
-        const paid = due.map(r => ({ id: r.id, name: r.name, amount: r.amount, expense_id: payRecurring(r.id, { amount: r.amount, date: today() }) }));
-        return { date: today(), count: paid.length, total: round2(paid.reduce((sum, r) => sum + (r.amount || 0), 0)), payments: paid };
+        const due = recurring().filter(r => r.next_due === panamaToday() && r.amount > 0);
+        const paid = due.map(r => ({ id: r.id, name: r.name, amount: r.amount, expense_id: payRecurring(r.id, { amount: r.amount, date: panamaToday() }) }));
+        return { date: panamaToday(), count: paid.length, total: round2(paid.reduce((sum, r) => sum + (r.amount || 0), 0)), payments: paid };
     }
+    // Conserva los datos del pago y la clave de importación bancaria, si existe.
+    function attachReceipt(e) {
+        if (e.source !== 'email' || !e.source_key || !e.amount) return null;
+        const saved = db.prepare(`SELECT id FROM expense WHERE id<>? AND
+            (source_key=? OR json_extract(data,'$.receiptKey')=?)`).get(e.id || 0, e.source_key, e.source_key);
+        if (saved) return saved.id;
+        const hay = [e.vendor, e.data?.summary, e.data?.subject].join(' ').toLowerCase();
+        const matches = recurring().filter(r => hay.includes((r.match || r.name).trim().toLowerCase()));
+        const candidates = db.prepare(`SELECT * FROM expense WHERE status='confirmed' AND source!='email'
+            AND id<>? AND abs(julianday(date)-julianday(?))<=3
+            AND json_extract(data,'$.receiptKey') IS NULL ORDER BY abs(julianday(date)-julianday(?)),id`)
+            .all(e.id || 0, e.date, e.date);
+        const payment = candidates.find(x => matches.some(r => r.id === x.recurring_id)
+            && Math.abs(x.amount - e.amount) <= Math.max(0.01, e.amount * 0.01));
+        const duplicate = !payment && e.vendor?.trim() && possibleDuplicate(e);
+        const target = payment || candidates.find(x => x.id === duplicate?.id && !x.recurring_id);
+        if (!target) return null;
+        const data = { ...JSON.parse(target.data || '{}'), ...e.data, raw: undefined, receiptKey: e.source_key };
+        return tx(() => {
+            if (e.id) deleteExpense(e.id);
+            db.prepare(`UPDATE expense SET data=?,source_key=?,updated=? WHERE id=?`)
+                .run(JSON.stringify(data), target.source === 'recurring' ? e.source_key : target.source_key || e.source_key, now(), target.id);
+            return target.id;
+        });
+    }
+
     // a confirmed email receipt that is one of these payments moves its due date on by itself
     function markRecurringPaid(e) {
+        const attached = attachReceipt(e);
+        if (attached) return getExpense(attached).recurring_id;
         const hay = `${e.vendor || ''} ${e.data?.summary || ''} ${e.data?.subject || ''}`.toLowerCase();
         for (const r of recurring()) {
             const key = String(r.match || r.name).toLowerCase().trim();
@@ -542,7 +679,7 @@ export function openStore(file) {
             if (r.auto === 1 && e.date < early) { db.prepare('UPDATE expense SET recurring_id=? WHERE id=?').run(r.id, e.id); return r.id; }
             tx(()=>{
                 db.prepare('UPDATE expense SET recurring_id=? WHERE id=?').run(r.id,e.id);
-                db.prepare('UPDATE recurring SET next_due = ?, last_paid = ? WHERE id = ?').run(e.date >= r.next_due ? advance(e.date, r.cadence, r.custom_days) : advance(r.next_due, r.cadence, r.custom_days), e.date, r.id);
+                db.prepare('UPDATE recurring SET next_due = ?, last_paid = ? WHERE id = ?').run(e.date >= r.next_due ? advance(e.date, r.cadence, r.custom_days, r.anchor_day) : advance(r.next_due, r.cadence, r.custom_days, r.anchor_day), e.date, r.id);
             });
             return r.id;
         }
@@ -557,13 +694,13 @@ export function openStore(file) {
         (SELECT COUNT(*) FROM project_task t WHERE (t.private_for IS NULL OR t.private_for=hub_profile()) AND t.project_id = p.id AND t.status = 'done') task_done,
         (SELECT COUNT(*) FROM project_task t WHERE (t.private_for IS NULL OR t.private_for=hub_profile()) AND t.project_id = p.id AND t.status != 'done' AND t.due_date < ?) task_overdue
         FROM project p WHERE p.archived = 0 ORDER BY CASE p.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END,
-        coalesce(p.deadline, '9999-12-31'), p.id DESC`).all(today());
+        coalesce(p.deadline, '9999-12-31'), p.id DESC`).all(panamaToday());
     function projectOut(p) {
         if (!p) { return null; }
         const remaining = round2(Math.max(0, p.target_amount - p.saved));
         let monthly_needed = 0;
-        if (remaining && p.deadline && p.deadline >= today()) {
-            const [cy, cm] = today().split('-').map(Number), [dy, dm] = p.deadline.split('-').map(Number);
+        if (remaining && p.deadline && p.deadline >= panamaToday()) {
+            const [cy, cm] = panamaToday().split('-').map(Number), [dy, dm] = p.deadline.split('-').map(Number);
             monthly_needed = round2(remaining / Math.max(1, (dy - cy) * 12 + dm - cm + 1));
         }
         return { ...p, saved: round2(p.saved), spent: round2(p.spent), remaining, progress: p.target_amount > 0 ? Math.min(100, round2(p.saved * 100 / p.target_amount)) : 0, monthly_needed };
@@ -606,7 +743,7 @@ export function openStore(file) {
         if (!getProject(project_id)) { throw new Error('Ese proyecto ya no existe'); }
         const amount = round2(c.amount);
         if (!(amount > 0)) { throw new Error('El aporte debe ser mayor que cero'); }
-        const date = isDay(c.date) ? c.date : today();
+        const date = fechaOpcional(c.date);
         return Number(db.prepare('INSERT INTO project_contribution (project_id, amount, date, note, created) VALUES (?, ?, ?, ?, ?)')
             .run(Number(project_id), amount, date, String(c.note || '').trim().slice(0, 300) || null, now()).lastInsertRowid);
     }
@@ -670,8 +807,8 @@ export function openStore(file) {
         const table = { task: ['project_task', 'due_date'], project: ['project', 'deadline'], payment: ['recurring', 'next_due'] }[type];
         if (!table) { throw new Error('Ese tipo de evento no se puede editar'); }
         const nameColumn = type === 'task' ? 'title' : 'name', descriptionColumn = type === 'payment' ? 'note' : 'description';
-        const result = db.prepare(`UPDATE ${table[0]} SET ${nameColumn}=?, ${descriptionColumn}=?, ${table[1]}=?${type === 'task' || type === 'project' ? ', updated=?' : ''} WHERE id=?${type==='task'?' AND (private_for IS NULL OR private_for=hub_profile())':''}`)
-            .run(...(type === 'task' || type === 'project' ? [title, description, e.date, now(), Number(id)] : [title, description, e.date, Number(id)]));
+        const result = db.prepare(`UPDATE ${table[0]} SET ${nameColumn}=?, ${descriptionColumn}=?, ${table[1]}=?${type === 'payment' ? ', anchor_day=CASE WHEN next_due=? THEN anchor_day ELSE ? END' : ''}${type === 'task' || type === 'project' ? ', updated=?' : ''} WHERE id=?${type==='task'?' AND (private_for IS NULL OR private_for=hub_profile())':''}`)
+            .run(...(type === 'task' || type === 'project' ? [title, description, e.date, now(), Number(id)] : [title, description, e.date, e.date, diaDelMes(e.date), Number(id)]));
         if (!result.changes) { throw new Error('Ese evento ya no existe'); }
         return Number(id);
     }
@@ -691,7 +828,7 @@ export function openStore(file) {
         return [...tasks, ...deadlines, ...payments, ...incomeDates, ...personal].sort((a, b) => a.date.localeCompare(b.date) || String(a.time || '99:99').localeCompare(String(b.time || '99:99')) || a.title.localeCompare(b.title));
     }
     function alerts() {
-        const start = today(), next = new Date(Date.now() + 7 * 86400e3).toLocaleDateString('en-CA');
+        const start = panamaToday(), next = panamaToday(Date.now() + 7 * 86400e3);
         const open = db.prepare(`SELECT t.*, p.name project_name, p.color FROM project_task t JOIN project p ON p.id=t.project_id
             WHERE (t.private_for IS NULL OR t.private_for=hub_profile()) AND p.archived=0 AND t.status!='done' AND t.due_date IS NOT NULL ORDER BY t.due_date, t.id`).all();
         const upcoming = open.filter(t => t.due_date > start && t.due_date <= next);
@@ -706,7 +843,8 @@ export function openStore(file) {
 
     return { db, asProfile, getSetting, setSetting, categories, categoryByName, saveCategory, archiveCategory, people, savePerson, archivePerson, incomeSources, saveIncomeSource, stopIncomeSource,
         addIncome, incomes, deleteIncome, expectedIncome, incomeSchedule, syncDueIncomes, addExpense, getExpense, updateExpense, deleteExpense, expenses, drafts,
-        purgeReceiptRaw, possibleDuplicate, setBudget, summary, lists, addList, updateList, renameList, deleteList, addItem, updateItem, deleteItem, clearDone, resetList, duplicateList, checkout, recurring, saveRecurring,
-        stopRecurring, resumeRecurring, payRecurring, payRecurringToday, chargeDueAutomatically, markRecurringPaid, projects, getProject, saveProject, archiveProject, addContribution, deleteContribution, saveTask, deleteTask, openTasks,
+        purgeReceiptRaw, possibleDuplicate, setBudget, summary, lists, addList, updateList, renameList, deleteList, addItem, addItems, updateItem, deleteItem, clearDone, resetList, duplicateList, checkout,
+        shopSuggestions: (opts) => sugerencias(db, opts), shopDue: (opts) => toca(db, { hoy: now(), ...opts }), recurring, saveRecurring,
+        stopRecurring, resumeRecurring, payRecurring, payRecurringToday, chargeDueAutomatically, attachReceipt, markRecurringPaid, projects, getProject, saveProject, archiveProject, addContribution, deleteContribution, saveTask, deleteTask, openTasks,
         saveCalendarEvent, updateAgendaEntry, deleteCalendarEvent, agenda, alerts, seen, markSeen };
 }

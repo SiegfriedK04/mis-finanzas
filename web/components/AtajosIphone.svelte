@@ -28,7 +28,7 @@
 
 <section class="panel atajos">
     <header><span class="mark"><Smartphone size={17} /></span><h2 class="grow">iPhone y Atajos</h2></header>
-    <p class="muted small">Con una llave, el iPhone registra solo cada pago con Apple Pay (automatización de Wallet) y puedes decir «Oye Siri, anota un gasto». Los pasos están en <code>docs/atajos-iphone.md</code>.</p>
+    <p class="muted small">Con una llave, el iPhone registra solo cada pago con Apple Pay (automatización de Wallet) y puedes decir «Oye Siri, anota un gasto» o «Oye Siri, agrega a Compras». Los pasos están en <code>docs/atajos-iphone.md</code>.</p>
 
     {#if fresh}
         <div class="fresh">
@@ -45,6 +45,7 @@
     <div class="urls small">
         <span>Wallet</span><code>{origin}/api/ingest/wallet</code><button class="btn ghost" aria-label="Copiar dirección de Wallet" onclick={() => copy(`${origin}/api/ingest/wallet`, 'Dirección')}><Copy size={14} /></button>
         <span>Siri</span><code>{origin}/api/ingest/dictado</code><button class="btn ghost" aria-label="Copiar dirección de Siri" onclick={() => copy(`${origin}/api/ingest/dictado`, 'Dirección')}><Copy size={14} /></button>
+        <span>Compras</span><code>{origin}/api/ingest/compras</code><button class="btn ghost" aria-label="Copiar dirección de Compras" onclick={() => copy(`${origin}/api/ingest/compras`, 'Dirección')}><Copy size={14} /></button>
     </div>
 
     {#if list.length}

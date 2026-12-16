@@ -1,0 +1,149 @@
+{
+  "_nota": "Vocabulario de la capa de normalización (plan 2026-12-15, fase A1). Todo va en minúsculas y sin tildes, igual que limpiar() de server/asistente/texto.mjs. Sin datos de la casa: los nombres de equipos, canciones y personas salen de la base al arrancar (fase A2). Para agregar formas nuevas se edita este archivo, no las expresiones regulares.",
+  "version": 1,
+  "llamar_perfil": ["jamal e", "llamal e", "yama a"],
+  "variantes_perfil": {"stefani":"stephany"},
+  "_reglas": [
+    "Los verbos se canonizan solo al principio de la frase (tras quitar el relleno). Una palabra que está en dos acciones (pon, mete, quita) la desempata el objeto: canción o equipo de música → poner_musica; lista o compras → agregar; aire, tele o equipo → encender o apagar.",
+    "«para», «otra», «espera», «mira», «dime» y «y» solo cuentan como verbo o relleno cuando son la primera palabra y no hay otra lectura.",
+    "Los errores de Whisper se reemplazan solo como palabra completa y nunca dentro del título de una canción entre comillas.",
+    "Si una regla cambia el sentido de una frase de prueba del evaluador, la regla se retira."
+  ],
+
+  "relleno_inicio": [
+    "oye casita", "hey casita", "ey casita", "casita", "oye", "hey", "ey", "mira", "escucha", "fijate",
+    "por favor", "porfa", "porfis", "porfavor", "please", "plis",
+    "me puedes", "me podrias", "me puedes hacer el favor de", "me haces el favor de", "hazme el favor de",
+    "puedes", "podrias", "podras", "seria posible", "se puede",
+    "quiero que", "quisiera que", "necesito que", "me gustaria que", "quiero que me", "necesito que me",
+    "ayudame a", "ayudame con", "dale", "dale y", "ok", "okay", "ok casita", "bueno", "a ver", "haber", "entonces", "y", "ahora",
+    "ahorita", "ya", "rapido", "rapidito", "de una", "una vez"
+  ],
+  "relleno_final": [
+    "por favor", "porfa", "porfis", "please", "plis", "casita", "gracias", "por fa", "si puedes", "si se puede",
+    "ahorita", "ya", "de una", "rapidito", "rapido", "ahora", "ahora mismo", "porfavor", "bro", "mi amor", "amor"
+  ],
+
+  "verbos": {
+    "poner_musica": [
+      "pon", "ponme", "ponle", "ponnos", "pongo", "pongas", "ponga", "poner", "coloca", "colocame", "colocale",
+      "reproduce", "reproduceme", "reproducir", "reproduzcas", "toca", "tocame", "tocar", "suena", "suename", "hazme sonar", "haz sonar",
+      "quiero escuchar", "quiero oir", "quisiera escuchar", "me gustaria escuchar", "dejame escuchar", "vamos a escuchar", "escuchemos",
+      "mete", "metele", "meteme", "echale", "echame", "suelta", "sueltame", "tirame", "tira", "dale play a", "play a", "play",
+      "busca y pon", "busca y reproduce", "arranca", "arrancame", "inicia", "iniciame", "lanza", "prende la musica con"
+    ],
+    "encender": [
+      "enciende", "enciendeme", "encienda", "encender", "prende", "prendeme", "prender", "prenda", "activa", "activame", "activar",
+      "conecta", "arranca", "arrancame", "pon a funcionar", "echa a andar", "despierta", "levanta"
+    ],
+    "apagar": [
+      "apaga", "apagame", "apague", "apagar", "desactiva", "desactivame", "desconecta", "corta", "cortale", "quita", "quitale",
+      "mata", "tumba", "tumbale", "duerme", "pon a dormir", "manda a dormir"
+    ],
+    "subir": [
+      "sube", "subele", "subeme", "subir", "aumenta", "aumentale", "incrementa", "mas alto", "mas duro", "mas fuerte", "dale mas", "ponle mas"
+    ],
+    "bajar": [
+      "baja", "bajale", "bajame", "bajar", "disminuye", "disminuyele", "reduce", "reducele", "mas bajo", "mas suave", "mas despacio", "quitale", "ponle menos"
+    ],
+    "pausar": [
+      "pausa", "pausala", "pausalo", "pausar", "pon pausa", "para", "parala", "paralo", "deten", "detenla", "stop", "callate", "silencio", "espera", "aguanta"
+    ],
+    "seguir": [
+      "sigue", "siguela", "continua", "continuala", "reanuda", "reanudala", "dale play", "play", "vuelve a poner", "quita la pausa", "despausa"
+    ],
+    "siguiente": [
+      "siguiente", "la siguiente", "pasala", "pasa", "salta", "saltala", "skip", "otra", "otra cancion", "cambiala", "cambia de cancion", "next", "adelanta"
+    ],
+    "anterior": [
+      "anterior", "la anterior", "atras", "regresa", "regresala", "vuelve a la anterior", "devuelvela", "la de antes", "repite la anterior"
+    ],
+    "agregar": [
+      "agrega", "agregame", "agregale", "anade", "anademe", "anota", "anotame", "apunta", "apuntame", "mete", "meteme", "incluye",
+      "pon", "ponme", "suma", "sumale", "carga", "guarda", "guardame", "registra", "registrame"
+    ],
+    "recordar": [
+      "recuerdame", "recordame", "recuerdale", "acuerdame", "avisame", "avisale", "no me dejes olvidar", "que no se me olvide",
+      "despiertame", "levantame", "ponme una alarma", "pon una alarma", "ponme un recordatorio", "pon un recordatorio", "hazme acordar"
+    ],
+    "buscar": [
+      "busca", "buscame", "buscar", "encuentra", "encuentrame", "investiga", "investigame", "averigua", "averiguame", "chequea", "chequeame",
+      "revisa", "revisame", "fijate", "mira", "dime", "dame", "muestrame", "ensename", "consulta"
+    ],
+    "abrir": [
+      "abre", "abreme", "abrir", "ve a", "vete a", "ir a", "vamos a", "llevame a", "mandame a", "entra a", "entra en", "muestrame", "ensename"
+    ]
+  },
+
+  "errores_whisper": {
+    "_nota": "Lo que Whisper escribe → lo que se quiso decir. Solo se aplica como palabra completa.",
+    "ecuador": "echo", "eco": "echo", "el eco": "la echo", "ecos": "echo", "eko": "echo", "echo doc": "echo dot", "eco dot": "echo dot", "ecodot": "echo dot",
+    "alexia": "alexa", "alexis": "alexa", "alesa": "alexa", "aleja": "alexa", "lexa": "alexa",
+    "klima": "clima", "klimas": "clima", "komast": "como esta", "komo": "como",
+    "hmi": "hdmi", "hdml": "hdmi", "h d m i": "hdmi", "ache de eme i": "hdmi", "hdmi uno": "hdmi 1", "hdmi dos": "hdmi 2", "hdmi tres": "hdmi 3",
+    "espotifai": "spotify", "spotifai": "spotify", "espotify": "spotify", "spoti": "spotify",
+    "yutub": "youtube", "yutu": "youtube", "you tube": "youtube", "netflis": "netflix", "netflic": "netflix", "disni": "disney", "disney plus": "disney",
+    "la teve": "la tele", "la tv": "la tele", "televisor": "tele", "television": "tele", "la tele vision": "la tele",
+    "el aire acondicionado": "el aire", "aire acondicionado": "aire", "el a c": "el aire", "el ac": "el aire", "el split": "el aire", "el esplit": "el aire",
+    "la compu": "la computadora", "la pc": "la computadora", "el server": "el servidor", "la laptop": "la computadora",
+    "guai fai": "wifi", "wi fi": "wifi", "guifi": "wifi", "el internet": "internet",
+    "casita": "casita", "kasita": "casita", "casitas": "casita", "gasita": "casita"
+  },
+
+  "coloquial": {
+    "_nota": "Panameñismos y formas coloquiales → forma neutra.",
+    "pa": "para", "pa'": "para", "pal": "para el", "pa la": "para la", "q": "que", "xq": "porque", "pq": "porque", "tmb": "tambien",
+    "que xopa": "hola", "xopa": "hola", "que sopa": "hola", "que hubo": "hola", "quiubo": "hola", "q onda": "hola", "que onda": "hola",
+    "ahorita": "ahora", "orita": "ahora", "ahoritica": "ahora", "de una": "ahora",
+    "chequea": "revisa", "chequear": "revisar", "checa": "revisa", "fijate": "revisa",
+    "la plata": "el dinero", "plata": "dinero", "los chenchenes": "el dinero", "biyuyo": "dinero",
+    "el super": "el supermercado", "el chino": "la tienda", "la tienda de la esquina": "la tienda",
+    "la nevera": "el refrigerador", "la refri": "el refrigerador",
+    "el finde": "el fin de semana", "finde": "fin de semana", "manana temprano": "manana a las 7", "en la manana": "a las 8", "en la tarde": "a las 3", "en la noche": "a las 8 de la noche",
+    "algo pa bailar": "musica para bailar", "algo para bailar": "musica para bailar", "algo tranquilo": "musica tranquila", "algo relajante": "musica relajante",
+    "chevere": "bien", "pritty": "bien", "bacano": "bien", "buenazo": "bien",
+    "dale": "si", "de una vez": "ahora", "simon": "si", "sip": "si", "nop": "no", "nel": "no"
+  },
+
+  "numeros": {
+    "cero": 0, "uno": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10,
+    "once": 11, "doce": 12, "trece": 13, "catorce": 14, "quince": 15, "dieciseis": 16, "diecisiete": 17, "dieciocho": 18, "diecinueve": 19,
+    "veinte": 20, "veintiuno": 21, "veintiun": 21, "veintidos": 22, "veintitres": 23, "veinticuatro": 24, "veinticinco": 25, "veintiseis": 26,
+    "veintisiete": 27, "veintiocho": 28, "veintinueve": 29, "treinta": 30, "cuarenta": 40, "cincuenta": 50, "sesenta": 60, "setenta": 70,
+    "ochenta": 80, "noventa": 90, "cien": 100, "ciento": 100, "doscientos": 200, "trescientos": 300, "quinientos": 500, "mil": 1000,
+    "medio": 0.5, "media": 0.5, "un cuarto": 0.25
+  },
+
+  "destinos_musica": {
+    "_nota": "Cómo se nombra el aparato donde suena la música. Los nombres reales de cada Echo salen de Alexa (fase A2).",
+    "palabras": ["echo", "echo dot", "alexa", "la bocina", "el parlante", "la cornetica", "la corneta", "el speaker", "la echo de", "la alexa de", "el dot"],
+    "preposiciones": ["en", "en la", "en el", "por", "por la", "por el", "desde", "a traves de", "con"]
+  },
+
+  "objetos_musica": {
+    "_nota": "Palabras que anuncian una canción, aunque no haya verbo («la canción el Sonidito»).",
+    "cancion": ["la cancion", "una cancion", "cancion", "el tema", "un tema", "el temita", "la rola", "una rola", "la pista", "el track", "la musica de", "algo de", "musica de"],
+    "artista": ["de", "por", "del artista", "de la artista", "del grupo", "de la banda", "que canta", "que canto"],
+    "lista": ["la lista", "la playlist", "mi lista", "mi playlist", "la lista de", "la playlist de"],
+    "album": ["el album", "el disco", "el album de", "el disco de"]
+  },
+  "sinonimos": {
+    "super": "supermercado",
+    "mercado": "supermercado",
+    "comida": "supermercado",
+    "restaurante": "restaurantes",
+    "restaurantes": "restaurantes",
+    "gasolina": "transporte",
+    "taxi": "transporte",
+    "uber": "transporte",
+    "pasaje": "transporte",
+    "luz": "servicios",
+    "agua": "servicios",
+    "internet": "servicios",
+    "netflix": "suscripciones",
+    "spotify": "suscripciones",
+    "medicina": "salud",
+    "farmacia": "salud",
+    "doctor": "salud"
+}
+}

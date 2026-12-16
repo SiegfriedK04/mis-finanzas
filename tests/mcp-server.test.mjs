@@ -1,3 +1,4 @@
+import { openStore } from '../server/db.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -8,6 +9,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
 test('MCP server negotiates over stdio and exposes only read-only tools', async () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'mis-finanzas-mcp-'));
+    openStore(join(dataDir, 'finanzas.db')).db.close();
     const transport = new StdioClientTransport({
         command: process.execPath,
         args: [resolve('server/mcp.mjs')],

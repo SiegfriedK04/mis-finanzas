@@ -18,7 +18,7 @@
 <div class="aire">
     <section class="panel principal">
         <div class="visual">
-            {#if imagen(equipo)}<img src={imagen(equipo)} alt={equipo.type_name}/>{/if}
+            {#if imagen(equipo)}<img src={imagen(equipo)} alt={equipo.type_name} width="300" height="164" loading="lazy" decoding="async"/>{/if}
             <div class="row">
                 {#if lectura(equipo,'Modo')}<span class="chip"><Snowflake size={15}/>{modo(lectura(equipo,'Modo'))}</span>{/if}
                 {#if lectura(equipo,'Ventilador')}<span class="chip"><Fan size={15}/>Ventilador {velocidad(lectura(equipo,'Ventilador')).toLowerCase()}</span>{/if}

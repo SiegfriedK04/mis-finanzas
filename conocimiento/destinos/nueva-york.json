@@ -1,0 +1,28 @@
+{
+  "actualizado": "2026-12-15",
+  "vigenciaDias": 90,
+  "fuente": {
+    "metro": "https://www.mta.info/document/186881",
+    "visa": "https://travel.state.gov/content/travel/en/us-visas/visa-information-resources/fees/fees-visa-services.html",
+    "otros": "Estimaciones de planificación en USD desde Panamá. Cotizar antes de reservar."
+  },
+  "coordenadas": { "lat": 40.7128, "lon": -74.006 },
+  "vuelo": 480,
+  "noche": { "hostal": 80, "hotel económico": 165, "hotel medio": 245, "hotel superior": 380 },
+  "comida": { "tranquilo": 45, "moderado": 60, "intenso": 80 },
+  "metro": { "viaje": 3, "topeSemanal": 35 },
+  "visa": { "B1/B2": 185, "extra": 250, "estado": "sin confirmar" },
+  "barrios": ["Midtown", "Upper East Side", "DUMBO", "Chelsea", "SoHo", "Financial District", "Harlem", "Greenwich Village", "Williamsburg", "Chinatown"],
+  "atracciones": [
+    ["Top of the Rock", 45, "mirador vistas fotos", "Bryant Park"],
+    ["Museo Metropolitano de Arte", 30, "arte museo cultura", "Central Park"],
+    ["Puente de Brooklyn", 0, "paseo fotos puente", "Parque del puente de Brooklyn"],
+    ["High Line", 0, "parque comida gastronomia", "Mercado de Chelsea"],
+    ["Tiendas de Broadway", 0, "compras moda", "Calles de hierro fundido"],
+    ["Ferri de Staten Island", 0, "estatua historia", "Battery Park"],
+    ["Teatro Apollo por fuera", 0, "musica jazz", "Parque Marcus Garvey"],
+    ["Washington Square", 0, "cine musica", "Cafés de Bleecker Street"],
+    ["Domino Park", 0, "parque rio", "Mercados de Bedford Avenue"],
+    ["Canal Street", 0, "comida mercado", "Columbus Park"]
+  ]
+}

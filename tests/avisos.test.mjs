@@ -134,6 +134,22 @@ test('disco: avisa con menos de 30 GB y la puerta no reanuda con menos de 15 GB'
     assert.ok(!qbCalls.includes('resume'));
 });
 
+test('memoria: avisa tras dos revisiones seguidas sobre el 90 %, no por un pico', async () => {
+    const store = openStore(':memory:'), calls = [];
+    const notifier = { notify: async (cat, m) => { calls.push([cat, m.tag]); return 1; } };
+    let free = 0.05;
+    const mon = createMonitors({ store, notifier, reminders: createReminders({ db: store.db }), now: () => MON10, log: { error() {} },
+        statfs: () => ({ bavail: 1e9, bsize: 4096, blocks: 1e9 }), memory: () => ({ total: 1, free }) });
+    await mon.tick();
+    free = 0.5; await mon.tick();                      // bajó: el pico no cuenta
+    free = 0.05; await mon.tick();
+    assert.equal(calls.filter(c => c[1] === 'ram-alta').length, 0);
+    await mon.tick();
+    assert.deepEqual(calls.filter(c => c[1] === 'ram-alta'), [['servicios', 'ram-alta']]);
+    await mon.tick();
+    assert.equal(calls.filter(c => c[1] === 'ram-alta').length, 1);   // sigue alta: no repite en cada revisión
+});
+
 test('resumen de la mañana: cada perfil puede reescribir sus frases, con variables y sin símbolos raros', async () => {
     const store = openStore(':memory:'), reminders = createReminders({ db: store.db });
     const db = store.db, t = Date.now();

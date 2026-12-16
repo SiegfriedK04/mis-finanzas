@@ -1,14 +1,15 @@
 <script>
     import { onMount, tick } from 'svelte';
-    import { api, post, session, ui, changed } from './lib/api.svelte.js';
+    import { api, post, session, ui, changed, toast } from './lib/api.svelte.js';
+    import { cargar } from './lib/cargar.js';
+    import { chat } from './lib/chat.svelte.js';
     import { LayoutDashboard, ShoppingCart, CalendarDays, Settings, LogOut, ShieldCheck, HousePlug, WalletCards, Menu, X, ArrowLeft, Clapperboard, Sparkles, Bell, SlidersHorizontal } from '@lucide/svelte';
     import AlexaPanel from './components/AlexaPanel.svelte';
     import Resumen from './pages/Resumen.svelte';
     import Gastos from './pages/Gastos.svelte';
-    import Presupuesto from './pages/Presupuesto.svelte';
     import Compras from './pages/Compras.svelte';
     import { setupProfile,preferences } from './lib/profile.svelte.js';
-    import { ADMIN_PAGES, bottomOf, TAB_LABELS, sectionOf, pagesOf, sidebarOf } from './lib/secciones.js';
+    import { ADMIN_PAGES, LEGACY_PAGES, bottomOf, TAB_LABELS, sectionOf, pagesOf, sidebarOf } from './lib/secciones.js';
     import Proyectos from './pages/Proyectos.svelte';
     import Agenda from './pages/Agenda.svelte';
     import Administrador from './pages/Administrador.svelte';
@@ -19,14 +20,13 @@
     import { Activity } from '@lucide/svelte';
     import Servidor from './pages/Servidor.svelte';
     import Internet from './pages/Internet.svelte';
-    import Ingresos from './pages/Ingresos.svelte';
     import AsistenteFlotante from './components/AsistenteFlotante.svelte';
     import AvisoCuota from './components/AvisoCuota.svelte';
     import UsoIA from './pages/UsoIA.svelte';
     import EquipoAI from './pages/EquipoAI.svelte';
     const Entretenimiento = () => import('./pages/Entretenimiento.svelte');
 
-    const COMPONENT = { servidor: Servidor, internet: Internet, resumen: Resumen, ingresos: Ingresos, gastos: Gastos, presupuesto: Presupuesto, compras: Compras, proyectos: Proyectos, agenda: Agenda, asistente: Asistente, 'uso-ia': UsoIA, 'equipo-ai': EquipoAI, dispositivos: Dispositivos, redes: Redes, ajustes: Ajustes, administrador: Administrador, entretenimiento: Entretenimiento };
+    const COMPONENT = { servidor: Servidor, internet: Internet, resumen: Resumen, gastos: Gastos, compras: Compras, proyectos: Proyectos, agenda: Agenda, asistente: Asistente, 'uso-ia': UsoIA, 'equipo-ai': EquipoAI, dispositivos: Dispositivos, redes: Redes, ajustes: Ajustes, administrador: Administrador, entretenimiento: Entretenimiento };
     const SECTION_ICON = { estado: Activity, inicio: LayoutDashboard, agenda: CalendarDays, compras: ShoppingCart, hogar: HousePlug, finanzas: WalletCards, entretenimiento: Clapperboard, asistente: Sparkles, ajustes: Settings, administrador: ShieldCheck };
     const footer = ['ajustes','administrador'];
     const options = $derived({admin: !!session.admin, tabsHidden: preferences.values.tabsHidden || []});
@@ -52,8 +52,10 @@
     const customize = () => customizing = true;
     const dateLabel = new Date().toLocaleDateString('es-PA',{weekday:'long',day:'numeric',month:'long'});
     const initialHash=location.hash;
-    const fromHash = () => { const h = location.hash.slice(1).split('?')[0]; return h==='pagos'?'gastos':Object.hasOwn(COMPONENT,h) ? h : 'resumen'; };
+    // #pagos y #presupuesto abren Finanzas (Pagos fijos y Mes); #ingresos abre Ajustes › Finanzas › Ingreso de referencia.
+    const fromHash = () => { const h = location.hash.slice(1).split('?')[0]; return h==='ingresos'?'ajustes':LEGACY_PAGES[h]||(Object.hasOwn(COMPONENT,h) ? h : 'resumen'); };
     function readRoute(){
+        if(location.hash.slice(1).split('?')[0]==='ingresos')history.replaceState(null,'','#ajustes?grupo=finanzas');
         ui.tab=fromHash();
         const query=new URLSearchParams(location.hash.split('?')[1]);
         echo=ui.tab==='dispositivos'?query.get('echo'):null;
@@ -69,9 +71,11 @@
         if (session.signedIn && !session.admin && ADMIN_PAGES.includes(ui.tab)) ui.tab='resumen';
     });
 
+    // En el teléfono, al bajar, el menú queda en un botón pequeño flotante arriba a la izquierda (ver .menu-flotante).
+    let bajado = $state(0);
     let user = $state(''), password = $state(''), password2 = $state(''), busy = $state(false), err = $state(''), alertCount = $state(0), menuOpen = $state(false);
     async function loadSession() { try { Object.assign(session, { pending: null, blocked: false }, await api('/api/auth/state'));
-        if(session.signedIn){setupProfile();if(!initialHash)ui.tab=preferences.values.start;else readRoute()} } catch (e) { err = e.message; session.signedIn = false; } }
+        if(session.signedIn){setupProfile();if(!initialHash)ui.tab=LEGACY_PAGES[preferences.values.start]||preferences.values.start;else readRoute()} } catch (e) { err = e.message; session.signedIn = false; } }
     async function enter(e) {
         e.preventDefault(); err = '';
         if (session.setup && password !== password2) { err = 'Las dos contraseñas no coinciden'; return; }
@@ -81,6 +85,11 @@
         busy = false;
     }
     async function logout() { await post('/api/auth/logout').catch(() => {}); await loadSession(); }
+    // El botón Casita (y Ctrl+K) abre el asistente completo en modo Enfoque, no el chat flotante de texto.
+    function abrirCasita() {
+        chat.open = false; menuOpen = false;
+        if (location.hash !== '#asistente') location.hash = '#asistente'; else window.scrollTo(0, 0);
+    }
     function choose(page) {
         if(page==='gastos')ui.expenseTab='resumen';
         menuOpen=false;
@@ -89,39 +98,70 @@
     onMount(() => {
         loadSession();
         const hash = () => { readRoute(); menuOpen = false; customizing = false; window.scrollTo(0,0); };
+        const abrirMenu = () => { menuOpen = true; };   // Casita trae su propio ☰ dentro del recuadro azul
         const key = (event) => {
             if (event.key === 'Escape') menuOpen = false;
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='k' && assistant && !document.querySelector('dialog[open]')) {
-                event.preventDefault(); menuOpen=false; assistant.open();
+                event.preventDefault(); abrirCasita();
             }
         };
-        addEventListener('hashchange', hash); addEventListener('keydown', key);
-        return () => { removeEventListener('hashchange', hash); removeEventListener('keydown', key); };
+        addEventListener('hashchange', hash); addEventListener('keydown', key); addEventListener('casita:menu', abrirMenu);
+        return () => { removeEventListener('hashchange', hash); removeEventListener('keydown', key); removeEventListener('casita:menu', abrirMenu); };
     });
     // Cambios en vivo: el servidor avisa cuando otro dispositivo (o Siri, Wallet) guarda algo, y al volver a la app
     // desde segundo plano se recarga lo visible, porque el teléfono corta la conexión mientras la app no está abierta.
     $effect(() => {
         if (!session.signedIn) return;
-        let source;
+        let source, señal = Date.now();
         const open = () => {
             source?.close();
+            señal = Date.now();
             source = new EventSource('/api/events');
+            source.onopen = () => { señal = Date.now(); revisarVersion(); };
             source.onmessage = ({ data }) => {
+                señal = Date.now();
                 if (data === 'cambio') changed();
                 else if (data === 'equipos' || data === 'musica') ui.topics[data]++;
             };
         };
-        const back = () => { if (document.hidden) return; changed(); if (source.readyState === EventSource.CLOSED) open(); };
+        // El iPhone corta la conexión al bloquearse y a veces no avisa: si está cerrada o lleva rato callada, se reconecta
+        // (y se pide la música de nuevo, porque los avisos de ese rato se perdieron).
+        const back = () => {
+            if (document.hidden) return;
+            revisarVersion();
+            changed();
+            if (source.readyState === EventSource.CLOSED || Date.now() - señal > 30000) { open(); ui.topics.musica++; }
+        };
+        const mostrar = () => back();
         open();
         document.addEventListener('visibilitychange', back);
-        return () => { document.removeEventListener('visibilitychange', back); source?.close(); };
+        addEventListener('pageshow', mostrar);
+        return () => { document.removeEventListener('visibilitychange', back); removeEventListener('pageshow', mostrar); source?.close(); };
     });
-    $effect(() => { if (session.signedIn) { ui.refresh; api('/api/agenda').then(v => { alertCount = v.alerts.count; }).catch(() => {}); } });
+    $effect(() => { if (session.signedIn) { ui.refresh; { const hoy = new Date(), fin = new Date(hoy.getTime() + 7 * 86400000), f = d => d.toLocaleDateString('en-CA', { timeZone: 'America/Panama' }); api(`/api/agenda?from=${f(hoy)}&to=${f(fin)}`).then(v => { alertCount = v?.alerts?.count ?? 0; }).catch(() => {}); } } });
+    // Versión nueva de la app (después de compilar): el iPhone la mantenía abierta en memoria con el código anterior.
+    // Se recarga sola al volver a primer plano, salvo que haya algo escrito sin guardar o una ventana abierta (sigue a la próxima).
+    let versionCargada = null;
+    async function revisarVersion() {
+        if (!session.signedIn) return;
+        try {
+            const { version } = await api('/api/version');
+            if (!version) return;
+            if (versionCargada === null) { versionCargada = version; return; }
+            if (version === versionCargada) return;
+            const ocupado = ui.dirty || document.querySelector('dialog[open], [aria-modal="true"]')
+                || (document.activeElement?.matches?.('input, textarea') && document.activeElement.value);
+            if (!ocupado) location.reload();
+        } catch { /* sin conexión: se intenta la próxima vez */ }
+    }
     async function checkIdentity(){
         if(document.hidden||!session.signedIn)return;
         try{
             const current=await api('/api/auth/state');
-            if(current.id!==session.id||current.session!==session.session||current.dns!==session.dns||current.integrations!==session.integrations)location.reload();
+            if(current.id!==session.id||current.session!==session.session||current.dns!==session.dns||current.integrations!==session.integrations){
+                if(ui.dirty)toast('Tu sesión cambió. Guarda lo que escribes y recarga.',false,{action:{label:'Recargar',run:()=>location.reload()}});
+                else location.reload();
+            }
         }catch{}
     }
     // equipo esperando aprobación: pregunta cada 4 s hasta que Gabriel lo apruebe (o venza el código)
@@ -137,7 +177,12 @@
     });
     const Page = $derived(!session.admin && ADMIN_PAGES.includes(ui.tab) ? Resumen : COMPONENT[ui.tab]);
 
+    // El aviso va en la capa superior del navegador: así queda encima de la barra de abajo, del asistente
+    // y de los modales abiertos con showModal(). Cada aviso nuevo se vuelve a mostrar, para quedar sobre lo último.
+    function encima(node) { try { node.showPopover?.(); } catch { /* sin soporte: queda con z-index */ } }
 </script>
+
+<svelte:window bind:scrollY={bajado} />
 
 {#snippet secciones()}
     {#if tabs.length > 1 || !tabs.includes(ui.tab)}
@@ -187,7 +232,7 @@
             <label class="field">Usuario<input bind:value={user} autocomplete="username" required /></label>
             <label class="field">Contraseña<input type="password" bind:value={password} autocomplete={session.setup ? 'new-password' : 'current-password'} required minlength={session.setup ? 8 : 1} /></label>
             {#if session.setup}<label class="field">Repite la contraseña<input type="password" bind:value={password2} autocomplete="new-password" required /></label>{/if}
-            {#if err}<p class="errline">{err}</p>{/if}
+            {#if err}<p class="errline" role="alert">{err}</p>{/if}
             <button class="btn primary" disabled={busy}>{busy ? 'Un momento…' : session.setup ? 'Crear mi cuenta' : 'Entrar'}</button>
         </form>
         {/if}
@@ -203,8 +248,9 @@
         </span>
     {/snippet}
     <div class="shell">
+        {#if bajado > 80 && !menuOpen && ui.tab !== 'asistente'}<button class="round menu-flotante" onclick={() => menuOpen = true} aria-label="Abrir menú" aria-controls="menu-principal"><Menu size={19}/></button>{/if}
         {#snippet menuButton()}
-            <button class="round menu-btn" onclick={() => menuOpen = true} aria-label="Abrir menú" aria-expanded={menuOpen}><Menu size={20}/></button>
+            <button class="round menu-btn" onclick={() => menuOpen = true} aria-label="Abrir menú" aria-expanded={menuOpen} aria-controls="menu-principal"><Menu size={20}/></button>
         {/snippet}
         {#if ui.tab==='resumen'}
         <header class="mobile-bar">
@@ -216,7 +262,7 @@
             <button class="round" onclick={customize} aria-label="Personalizar Inicio"><SlidersHorizontal size={18}/></button>
             <a class="profile" href="#ajustes" aria-label="Mi perfil">{@render avatar()}</a>
         </header>
-        {:else}
+        {:else if ui.tab !== 'asistente'}
         <!-- subpáginas del teléfono: solo el menú y, si la página lo pide con ui.back = {href,label}, el regreso a su lado -->
         <header class="mobile-bar sub">
             {@render menuButton()}
@@ -224,7 +270,7 @@
         </header>
         {/if}
         {#if menuOpen}<button class="scrim" onclick={() => menuOpen = false} aria-label="Cerrar menú"></button>{/if}
-        <nav class="rail" class:open={menuOpen} aria-label="Secciones principales">
+        <nav class="rail" id="menu-principal" class:open={menuOpen} aria-label="Secciones principales">
             <div class="drawer-head">{@render logo()}<button class="round" onclick={() => menuOpen = false} aria-label="Cerrar menú"><X size={21}/></button></div>
             {#each (menuOpen ? all : menu).filter(s=>!footer.includes(s.id)) as section (section.id)}
                 {@render navLink(section)}
@@ -242,13 +288,13 @@
         </nav>
         <div class="content">
             <header class="top">
-                <button class="search" onclick={()=>assistant.open()} aria-keyshortcuts="Control+k Meta+k">
+                <button class="search" onclick={abrirCasita} aria-keyshortcuts="Control+k Meta+k">
                     <Sparkles size={17}/><span>Pregúntale a Casita, anota un gasto o busca…</span><kbd>Ctrl K</kbd>
                 </button>
                 <a class="round" href="#agenda" aria-label="Avisos" title="Avisos de Agenda"><Bell size={18}/>
                     {#if alertCount && preferences.values.notifications}<i></i>{/if}
                 </a>
-                <button class="round" onclick={()=>assistant.open()} aria-label="Abrir Casita" title="Casita"><Sparkles size={18}/></button>
+                <button class="round" onclick={abrirCasita} aria-label="Abrir Casita" title="Casita"><Sparkles size={18}/></button>
             </header>
             <main class:home={ui.tab==='resumen'}>
                 {#if session.admin && !['equipo-ai','resumen'].includes(ui.tab)}<AvisoCuota />{/if}
@@ -263,7 +309,7 @@
                         {:catch}
                             <p class="errline">No se pudo cargar Entretenimiento. Vuelve a abrir la página.</p>
                         {/await}
-                    {:else if current.id==='agenda' || current.id==='hogar' || ['gastos','ingresos','presupuesto'].includes(ui.tab)}
+                    {:else if current.id==='agenda' || current.id==='hogar' || current.id==='estado' || ui.tab==='gastos'}
                         <Page {secciones}/>
                     {:else if ui.tab==='ajustes'}
                         <Ajustes bind:approvals/>
@@ -281,7 +327,7 @@
         {/snippet}
         <nav class="bottom-bar" aria-label="Secciones" style:--slots={bottom.length + 1}>
             {#each bottom.slice(0, bottomSplit) as section (section.id)}{@render bottomLink(section)}{/each}
-            <button class="assistant" onclick={()=>assistant.open()} aria-label="Abrir Casita" aria-current={current.id==='asistente' ? 'page' : undefined}>
+            <button class="assistant" onclick={abrirCasita} aria-label="Abrir Casita" aria-current={current.id==='asistente' ? 'page' : undefined}>
                 <i><Sparkles size={22}/></i><span>Casita</span>
             </button>
             {#each bottom.slice(bottomSplit) as section (section.id)}{@render bottomLink(section)}{/each}
@@ -290,13 +336,15 @@
     {#key session.id}
         <AsistenteFlotante bind:this={assistant}/>
         {#if customizing}
-            {#await import('./components/inicio/Personalizar.svelte') then module}
+            {#await cargar(() => import('./components/inicio/Personalizar.svelte'), 'Personalizar', () => customizing = false)}
+            {:then module}
                 <module.default icons={SECTION_ICON} onclose={()=>customizing=false}/>
+            {:catch}
             {/await}
         {/if}
     {/key}
 {/if}
-{#if ui.toast}<div class="toast" class:err={ui.toast.err} role="status">{ui.toast.text}</div>{/if}
+{#key ui.toast}{#if ui.toast}<div class="toast" class:err={ui.toast.err} role={ui.toast.err ? 'alert' : 'status'} popover="manual" use:encima><span>{ui.toast.text}</span>{#if ui.toast.action}<button type="button" class="toast-accion" onclick={() => { const a = ui.toast.action; ui.toast = null; a.run(); }}>{ui.toast.action.label}</button>{/if}</div>{/if}{/key}
 
 <style>
     .center { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
@@ -336,7 +384,7 @@
     /* sin ancho máximo: el contenido arranca junto al menú, sin franjas vacías a los lados */
     main { padding:26px 32px 60px; width:100%; }
     :global(:root) { --bottom-bar:0px; }
-    .menu-btn { display:none; }
+    .menu-btn,.menu-flotante { display:none; }
     .segmento { display:flex; flex-wrap:wrap; padding:3px; border-radius:24px; background:var(--surface-2); border:1px solid var(--line); max-width:100%; }
     .segmento a { display:grid; place-items:center; font-size:14px; line-height:1.2; text-decoration:none; padding:8px 14px; border-radius:22px; color:var(--ink-2); text-align:center; }
     .segmento a:hover { color:var(--ink); }
@@ -351,6 +399,11 @@
         .mobile-bar { display:flex; align-items:center; gap:6px; padding:calc(12px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 0 max(18px,env(safe-area-inset-left)); }
         .mobile-bar .identity { padding:0; background:none; border:0; min-height:44px; font-size:14px; }
         .mobile-bar .menu-btn { display:grid; }
+        /* pequeño, translúcido y en la esquina: siempre a mano sin tapar el contenido */
+        .menu-flotante { display:grid; position:fixed; z-index:40; top:calc(8px + env(safe-area-inset-top)); left:max(10px,env(safe-area-inset-left));
+            width:44px; height:44px; background:color-mix(in srgb,var(--surface) 78%,transparent); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+            box-shadow:0 2px 10px rgb(0 0 0 / .12); border:1px solid var(--line-2); animation:aparece .15s ease-out; }
+        @keyframes aparece { from { opacity:0; transform:translateY(-4px); } }
         .mobile-bar .identity { margin-left:4px; }
         .mobile-bar.sub { gap:8px; padding-left:max(13px,env(safe-area-inset-left)); }
         .identity b { font-weight:700; }

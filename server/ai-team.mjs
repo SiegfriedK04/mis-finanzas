@@ -1,9 +1,9 @@
+import { panamaToday } from './fechas.mjs';
 import fsPromises from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
 const day = 86400000;
-const panama = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Panama' });
 const names = { claude: 'Claude Code', codex: 'Codex' };
 const labels = { '5h': '5 h', semana: 'Semanal' };
 
@@ -34,7 +34,7 @@ function reservations(board, now) {
 async function newestSession(fs, home, now) {
     let newest;
     for (let i = 0; i < 8; i++) {
-        const dir = path.join(home, '.codex', 'sessions', ...panama.format(now - i * day).split('-'));
+        const dir = path.join(home, '.codex', 'sessions', ...panamaToday(now - i * day).split('-'));
         const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
         for (const entry of entries) {
             if (!entry.isFile() || !entry.name.endsWith('.jsonl')) continue;
@@ -166,7 +166,7 @@ export function createAiTeam({ store, root, home = os.homedir(), now = Date.now,
         return { checkedAt, agents: [
             agent('claude', 'Claude Pro', claude, 'Claude Code'),
             agent('codex', 'ChatGPT Plus', codex, 'Sesiones locales de Codex'),
-            { ...assistant, id: 'ollama', name: 'Ollama (qwen3)', plan: 'Local, sin límite',
+            { ...assistant, id: 'ollama', name: 'Ollama (local)', plan: 'Local, sin límite',
                 status: local ? 'disponible' : 'apagado', running: local },
             { ...assistant, id: 'rapidos', name: 'Modelos rápidos', plan: providers.join(', ') || 'Sin keys',
                 status: providers.length ? 'disponible' : 'sin-datos', running: false }

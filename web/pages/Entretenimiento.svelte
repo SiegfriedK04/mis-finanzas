@@ -1,8 +1,14 @@
 <script>
     import PantallaCancion from '../components/PantallaCancion.svelte';
-    import { destinosSpotify, cuentaDestino, cuentaPista, pasarA, ponerEnEcho, ponerEnTv } from '../lib/spotify-destinos.js';
+    import { destinosSpotify, cuentaPista, pasarA, moverA, hace, ponerEnTv, ponerEnEcho, miIphoneAparte, pasarAMiIphone } from '../lib/spotify-destinos.js';
+    import { musica, suscribirMusica, enviarMusica, refrescarMusica } from '../lib/musica.svelte.js';
+    import { hidratarEquipos } from '../lib/equipos.svelte.js';
+    import PonerEn from '../components/musica/PonerEn.svelte';
+    import ListaDetalle from '../components/musica/ListaDetalle.svelte';
+    import Esqueleto from '../components/musica/Esqueleto.svelte';
     import { fade } from 'svelte/transition';
-    let cancion = $state(false), echosSonando = $state(0), ultima = $state(null);
+    hidratarEquipos();   // las Echo de «Sonando en la casa» pintan al instante con lo último que se supo
+    let cancion = $state(false), echosSonando = $state(0);
     // Los enlaces antiguos de Inicio con vista=ahora conservan música y acceso a Seguir viendo.
     // Los servicios corren en esta PC; si falta alguno, cada pestaña explica qué configurar en vez de fallar.
     import { api, post, del, ui, toast, changed } from '../lib/api.svelte.js';
@@ -23,12 +29,25 @@
     const NAMES = { sonarr: 'Sonarr', radarr: 'Radarr', qbittorrent: 'qBittorrent', jellyfin: 'Jellyfin', bazarr: 'Bazarr', prowlarr: 'Prowlarr', spotify: 'Spotify' };
 
     const initial = new URLSearchParams(location.hash.split('?')[1]);
+    // desde el aviso «Toca para abrir Spotify»: abre la canción en grande con el botón para abrir Spotify en este teléfono
+    let abrirSpotify = $state('');
+    function desdeAviso() {
+        const q = new URLSearchParams(location.hash.split('?')[1]);
+        if (q.get('cancion') !== '1') return;
+        abrirSpotify = q.get('abrir') || '';
+        cancion = true;
+        history.replaceState(null, '', '#entretenimiento?vista=musica');
+    }
     let tab = $state(TABS.some(t => t.id === initial.get('vista')) ? initial.get('vista') : 'ahora');
     let latest = $state([]), filtro = $state(''), buscar = $state(false), pedir = $state(false);
     let anterior = $state(initial.get('vista') === 'ahora');
-    let status = $state(null), cuenta = $state(null), playing = $state(null), resume = $state([]);
+    let status = $state(null), cuenta = $state(null), resume = $state([]);
+    // Lo que suena y lo último que sonó salen del almacén compartido de música (un solo sondeo para toda la app).
+    const playing = $derived(musica.spotify);
+    const ultima = $derived(musica.ultima);
     // El reproductor también puede recibir audio de la casa sin una cuenta local.
-    const spotify = $derived(playing && !cuenta?.connected ? { ...cuenta, configured: true, connected: true } : cuenta);
+    const cuentaVista = $derived(cuenta ?? musica.cuenta);
+    const spotify = $derived(playing && !cuentaVista?.connected ? { ...cuentaVista, configured: true, connected: true } : cuentaVista);
     let lists = $state({ series: null, movies: null }), errors = $state({}), term = $state(''), results = $state(null), searching = $state(false);
     let calendar = $state(null), requests = $state([]), torrents = $state(null), quarantine = $state([]), busy = $state(false), musicTerm = $state(''), music = $state(null);
     const admin = $derived(!!status?.admin);
@@ -50,37 +69,68 @@
     const eta = seconds => !seconds || seconds >= 8640000 ? '' : seconds < 3600 ? Math.ceil(seconds / 60) + ' min' : Math.round(seconds / 3600) + ' h';
     const remember = (key, error) => { errors = { ...errors, [key]: error?.message || null }; };
 
-    async function loadStatus() {
-        status = await api('/api/media/status').catch(error => ({ services: {}, admin: false, error: error.message }));
-        cuenta = await api('/api/spotify/status').catch(() => ({ configured: false, connected: false }));
+    // Música no espera al estado de Jellyfin y compañía: cada consulta llega por su lado.
+    function loadStatus() {
+        api('/api/spotify/status').catch(() => ({ configured: false, connected: false })).then(valor => cuenta = valor);
+        return api('/api/media/status').catch(error => ({ services: {}, admin: false, error: error.message })).then(valor => status = valor);
     }
     let listas = $state(null), todas = $state(false), poner = $state(null), avance = $state(0);
+    // Listas y aparatos; lo que suena lo trae el almacén de música.
     async function loadNow() {
-        if (cuenta) {
-            const ahora = await api('/api/spotify/now-playing').catch(error => { remember('spotify', error); return undefined; });
-            if (ahora !== undefined) { playing = ahora?.title ? ahora : null; if (!playing) ultima = ahora?.last || ultima; }
-            avance = playing?.progressMs || 0;
-            if (!cuenta?.connected) { listas = []; return; }
-            if (!listas) api('/api/spotify/playlists').then(v => listas = Array.isArray(v) ? v : []).catch(() => listas = []);
-            loadPoner();
-        }
+        if (!cuenta?.connected) { listas = []; return; }
+        if (!listas) api('/api/spotify/playlists').then(v => listas = Array.isArray(v) ? v : []).catch(() => listas = []);
+        loadPoner();
     }
-    $effect(() => {
-        ui.topics.musica;
-        if (tab === 'ahora' && cuenta) loadNow();
-    });
+    $effect(() => { if (tab === 'ahora') return suscribirMusica(); });
+    $effect(() => { if (tab === 'ahora' && cuenta) loadNow(); });
+    $effect(() => { avance = playing?.progressMs || 0; });
     // «Poner en»: solo aparatos de Spotify Connect, los propios y los de la casa que otro perfil comparte
-    async function loadPoner() { poner = await destinosSpotify().then(t => t.devices).catch(() => []); }
-    const irAPoner = () => document.getElementById('poner-en')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // además de Spotify Connect: la TV (se enciende y abre Spotify), las Echo por Alexa y «Mi iPhone» aunque Spotify aún no lo vea
+    let ponerExtra = $state({ tvs: [], echos: [], iphone: false });
+    async function loadPoner() {
+        const t = await destinosSpotify().catch(() => null);
+        poner = t?.devices || [];
+        ponerExtra = { tvs: t?.tvs || [], echos: t?.echos || [], iphone: miIphoneAparte(t) };
+    }
+    let ponerOcupado = $state('');
+    async function ponerOtro(tipo, destino) {
+        if (ponerOcupado) return;
+        if (tipo !== 'iphone' && !playing?.uri) { toast('Pon una canción primero y luego elige dónde suena.', true); return; }
+        ponerOcupado = destino?.name || 'Mi iPhone';
+        try {
+            if (tipo === 'iphone') { const r = await pasarAMiIphone(playing, avance); if (r.via !== 'abrir') toast(r.mensaje, r.via === 'sin-avisos'); }
+            else if (tipo === 'tv') { await ponerEnTv(destino, playing.uri); toast('Listo: ' + destino.name + ' con Spotify.'); }
+            else { await ponerEnEcho(destino, playing); toast('Se pidió la canción a ' + destino.name + '.'); }
+            setTimeout(refrescarMusica, 600);
+        } catch (error) { toast(error.message, true); }
+        finally { ponerOcupado = ''; }
+    }
+    async function moverAqui(d) {
+        if (ponerOcupado) return;
+        if (!playing) { toast('Pon una canción primero y luego elige dónde suena.', true); return; }
+        ponerOcupado = d.name;
+        try { const r = await moverA(playing, d, avance); if (r?.via !== 'abrir') toast(r?.via === 'aviso' ? r.mensaje : 'Listo: ' + d.name + '.'); refrescarMusica(); }
+        catch (error) { toast(error.message, true); }
+        finally { ponerOcupado = ''; menuAparatos = false; }
+    }
+    const hayPoner = $derived(!!poner?.length || !!ponerExtra.tvs.length || !!ponerExtra.echos.length || ponerExtra.iphone);
+    // la barra «iPhone ▾» abre aquí mismo la lista de aparatos (antes solo desplazaba hasta «Poner en», que en la PC ya se veía)
+    let menuAparatos = $state(false);
+    function abrirAparatos() { menuAparatos = !menuAparatos; if (menuAparatos) loadPoner(); }
+    $effect(() => {
+        if (!menuAparatos) return;
+        const cerrar = e => { if (e.type === 'keydown' ? e.key === 'Escape' : !e.target.closest?.('.aparato-caja')) menuAparatos = false; };
+        addEventListener('pointerdown', cerrar); addEventListener('keydown', cerrar);
+        return () => { removeEventListener('pointerdown', cerrar); removeEventListener('keydown', cerrar); };
+    });
     const reloj = ms => { const t = Math.floor((ms || 0) / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
     const enCasa = $derived((playing?.device && playing.playing ? 1 : 0) + echosSonando);
-    // la barra de tiempo avanza sola mientras suena; cada 60 s se vuelve a preguntar a Spotify
+    // la barra de tiempo avanza sola mientras suena; el almacén vuelve a preguntar a Spotify cada pocos segundos
     $effect(() => {
         if (tab !== 'ahora' || !playing?.playing) return;
         const desde = Date.now(), base = playing.progressMs || 0, total = playing.durationMs || 0;
-        const reloj = setInterval(() => { avance = Math.min(total || Infinity, base + Date.now() - desde); if (total && avance >= total) loadNow(); }, 1000);
-        const refresco = setInterval(loadNow, 60000);
-        return () => { clearInterval(reloj); clearInterval(refresco); };
+        const reloj = setInterval(() => { avance = Math.min(total || Infinity, base + Date.now() - desde); if (total && avance >= total) { clearInterval(reloj); refrescarMusica(); } }, 1000);   // al final de la canción: una sola pregunta, no una por segundo
+        return () => clearInterval(reloj);
     });
     async function loadLibrary() {
         if (!ready('jellyfin')) return;
@@ -132,7 +182,9 @@
             anterior = v === 'ahora';
             cambiar(TABS.some(t=>t.id===v) ? v : 'ahora');
         };
-        addEventListener('hashchange', follow); return () => removeEventListener('hashchange', follow);
+        desdeAviso();
+        const alCambiar = () => { follow(); desdeAviso(); };
+        addEventListener('hashchange', alCambiar); return () => removeEventListener('hashchange', alCambiar);
     });
     function cambiar(id) {
         tab=id;
@@ -146,41 +198,25 @@
         history.replaceState(null, '', '#entretenimiento?vista=' + (id==='ahora'?'musica':id));
     }
 
-    // elegir dónde suena una lista: aparatos de Spotify, TV LG (abre Spotify sola) y avisos de Alexa sin vincular
-    let picking = $state(null), targets = $state(null), opening = $state('');
-    async function pickTarget(list) {
-        picking = list; targets = null;
-        try { targets = await destinosSpotify(); } catch (error) { toast(error.message, true); picking = null; }
-    }
-    async function playOn(d) {
-        const list = picking; picking = null;
-        await control('playlist', { uri: list.uri, ...cuentaDestino(d) });
-    }
-    // la Echo pone la lista con la cuenta de Spotify que ella tiene vinculada
-    async function playOnEcho(echo) {
-        const list = picking; picking = null;
-        try { await ponerEnEcho(echo, list); toast('Pidiéndole a ' + echo.name + ' que ponga ' + list.title); }
-        catch (error) { toast(error.message, true); }
-    }
-    async function playOnTv(tv) {
-        opening = tv.id;
-        try { await ponerEnTv(tv, picking.uri); picking = null; toast('Sonando en ' + tv.name); setTimeout(loadNow, 600); }
-        catch (error) { toast(error.message, true); }
-        opening = '';
-    }
+    // elegir dónde suena una lista o canción: el selector compartido «Poner en»
+    // preferido: el último aparato, para «Ponerla otra vez» (suena directo ahí si sigue disponible)
+    let picking = $state(null), preferido = $state(null), detalle = $state(null);
+    const pickTarget = (item, ultimo = null) => { preferido = ultimo; picking = item; };
     async function control(action, body = {}) {
+        // pausa, reproducir, siguiente y anterior: la pantalla cambia al instante y luego se corrige con la respuesta
+        if (['pause', 'play', 'next', 'previous'].includes(action) && body.shared === undefined && playing) return enviarMusica(action, playing);
         if (playing?.serial && body.shared === undefined) {
             const serial = playing.serial;
             try {
                 if (action === 'volume') await post('/api/alexa/volume', { serial, level: body.pct });
                 else await post('/api/alexa/command', { serial, action });
-                setTimeout(loadNow, 400);
+                refrescarMusica();
             } catch (error) { toast(error.message, true); }
             return;
         }
         // si lo que suena viene de la cuenta compartida de la casa, se controla con esa cuenta
         if (playing?.shared && body.shared === undefined) body = { ...body, ...cuentaPista(playing) };
-        try { await post('/api/spotify/' + action, body); setTimeout(loadNow, 400); } catch (error) { toast(error.message, true); }
+        try { await post('/api/spotify/' + action, body); refrescarMusica(); } catch (error) { toast(error.message, true); }
     }
     async function searchTitles(e) {
         e.preventDefault(); if (term.trim().length < 2) return;
@@ -215,6 +251,9 @@
         e.preventDefault(); if (musicTerm.trim().length < 2) return;
         try { music = await api('/api/spotify/search?term=' + encodeURIComponent(musicTerm.trim())); } catch (error) { toast(error.message, true); }
     }
+    async function escucharDespues(item) {
+        try { await post('/api/spotify/queue', { uris: [item.uri] }); toast('Sonará después de la actual'); } catch (error) { toast(error.message || 'No se pudo agregar a la cola', true); }
+    }
     const pending = $derived(requests.filter(r => r.state === 'pending'));
     function estadoPedido(item) {
         if (item.state==='rejected') return 'Rechazado';
@@ -230,6 +269,11 @@
     const portada = $derived(playing?.image || (!playing && ultima?.image) || null);
     const estadoAparato = d => aqui(d) ? (playing.playing ? 'Sonando ahora' : 'En pausa') : d.shared ? 'Otra cuenta' : 'Spotify Connect';
     const deviceIcon = type => /speaker/i.test(type) ? Speaker : /smartphone/i.test(type) ? Smartphone : Monitor;
+    // conectar empieza un inicio de sesión: va por POST (SEC-9) y el servidor responde con la página de Spotify
+    async function conectarSpotify() {
+        try { const { url } = await post('/api/spotify/auth', {}); if (/^https:\/\/accounts\.spotify\.com\//.test(url || '')) location.href = url; else throw new Error('Spotify no respondió con su página de acceso.'); }
+        catch (error) { toast(error.message, true); }
+    }
 </script>
 
 {#snippet setup(name, extra = '')}
@@ -242,8 +286,38 @@
         </div>
     </section>
 {/snippet}
-{#snippet failure(key)}{#if errors[key]}<p class="warn-line"><ShieldAlert size={15} />{errors[key]}</p>{/if}{/snippet}
+{#snippet failure(key)}{@const falla = errors[key] || (key === 'spotify' ? musica.error : null)}{#if falla}<p class="warn-line"><ShieldAlert size={15} />{falla}</p>{/if}{/snippet}
 {#snippet poster(item, Icon)}<span class="poster">{#if item.poster || item.image}<img src={item.poster || item.image} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<Icon size={20} />{/if}</span>{/snippet}
+
+{#snippet listaDestinos()}
+                    <div class="aparatos">
+                        {#if ponerExtra.iphone}
+                            <button class="destino" disabled={!!ponerOcupado} onclick={() => ponerOtro('iphone')}>
+                                <span class="ico"><Smartphone size={17} /></span>
+                                <span class="grow"><b>Mi iPhone</b><small>Abrir Spotify en tu teléfono</small></span>
+                            </button>
+                        {/if}
+                        {#each ponerExtra.tvs as tv (tv.id)}
+                            <button class="destino" disabled={!!ponerOcupado} onclick={() => ponerOtro('tv', tv)}>
+                                <span class="ico"><Tv size={17} /></span>
+                                <span class="grow"><b>{tv.name}</b><small>{tv.online ? 'Abrir Spotify en la TV' : 'Encender la TV y abrir Spotify'}</small></span>
+                            </button>
+                        {/each}
+                        {#each ponerExtra.echos as e (e.serial || e.name)}
+                            <button class="destino" disabled={!!ponerOcupado} onclick={() => ponerOtro('echo', e)}>
+                                <span class="ico"><Speaker size={17} /></span>
+                                <span class="grow"><b>{e.name}</b><small>Pedírsela a Alexa</small></span>
+                            </button>
+                        {/each}
+                        {#each poner as d (d.id)}
+                            {@const Icon = deviceIcon(d.type)}
+                            <button class="destino" class:on={aqui(d) && playing.playing} disabled={!!ponerOcupado} onclick={() => moverAqui(d)}>
+                                <span class="ico"><Icon size={17} /></span>
+                                <span class="grow"><b>{d.name}</b><small>{estadoAparato(d)}</small></span>
+                            </button>
+                        {/each}
+                    </div>
+{/snippet}
 
 <div class="entretenimiento">
 <div class="encabezado">
@@ -304,14 +378,15 @@
     </ul>
 {/snippet}
 
-{#if !status}<p class="muted">Cargando…</p>
-{:else if tab === 'ahora'}
-    {#if !spotify?.configured}{@render setup('spotify', 'Crea una app gratis en developer.spotify.com y registra la misma dirección de retorno. Controlar la música requiere Spotify Premium.')}
+{#if tab === 'ahora'}
+    {#if !spotify}
+        <div class="musica"><div class="col principal-col"><section class="panel reproductor vacio"><div class="caratula apagada"><Music size={46} /></div><div class="info"><Esqueleto variante="texto" etiqueta="Consultando la reproducción" /></div></section></div></div>
+    {:else if !spotify.configured}{@render setup('spotify', 'Crea una app gratis en developer.spotify.com y registra la misma dirección de retorno. Controlar la música requiere Spotify Premium.')}
     {:else if !spotify.connected}
         <section class="panel conectar">
             <span class="icon-badge"><Music size={20} /></span>
             <div class="grow"><b>Conecta tu Spotify</b><p class="muted small">Para ver lo que suena y controlarlo desde aquí. Cada perfil conecta su propia cuenta.</p></div>
-            <a class="btn primary" href="/api/spotify/auth">Conectar Spotify</a>
+            <button class="btn primary" onclick={conectarSpotify}>Conectar Spotify</button>
         </section>
     {:else}
     <!-- Computadora: el reproductor y lo tuyo a la izquierda, la casa a la derecha. Teléfono: una sola columna, en el orden del diseño.
@@ -342,7 +417,14 @@
                         {#if playing.device?.volume != null}<label class="volume"><Volume2 size={16} /><input type="range" min="0" max="100" value={playing.device.volume} onchange={e => control('volume', { pct: Number(e.currentTarget.value) })} aria-label="Volumen" /><small>{playing.device.volume}</small></label>{/if}
                         {#if playing.device}
                             {@const Icon = deviceIcon(playing.device.type)}
-                            <button class="aparato" onclick={irAPoner} aria-label="Cambiar dónde suena"><Icon size={16} /><span class="grow">{playing.device.name}{playing.shared ? ' · otra cuenta' : ''}</span><ChevronDown size={16} /></button>
+                            <div class="aparato-caja">
+                                <button class="aparato" class:abierto={menuAparatos} onclick={abrirAparatos} aria-label="Cambiar dónde suena" aria-expanded={menuAparatos}><Icon size={16} /><span class="grow">{playing.device.name}{playing.shared ? ' · otra cuenta' : ''}</span><ChevronDown size={16} /></button>
+                                {#if menuAparatos}
+                                    <div class="menu-aparatos" role="group" aria-label="Elegir dónde suena">
+                                        {#if hayPoner}{@render listaDestinos()}{:else}<p class="muted small">{poner ? 'Spotify no ve ningún aparato ahora.' : 'Buscando aparatos…'}</p>{/if}
+                                    </div>
+                                {/if}
+                            </div>
                         {/if}
                         <div class="pareja">
                             <button class="btn ghost" onclick={() => cancion = true}><Type size={15} />Letra</button>
@@ -351,10 +433,12 @@
                     {:else if ultima}
                         <span class="eyebrow-musica apagado">Lo último que sonó</span>
                         <h2>{ultima.title}</h2>
-                        <p class="artista">{[ultima.artists?.join(', '), ultima.device].filter(Boolean).join(' · ')}</p>
-                        {#if ultima.uri}
-                            <button class="btn primary seguir-btn" onclick={() => pickTarget({ ...ultima, kind: ultima.uri.startsWith('spotify:playlist') ? 'playlist' : 'track' })}><Play size={15} />Ponerla otra vez</button>
+                        <p class="artista">{[ultima.artists?.join(', '), ultima.device && 'en ' + ultima.device, ultima.at ? hace(ultima.at) : ''].filter(Boolean).join(' · ')}</p>
+                        {#if ultima.uri || ultima.serial}
+                            <button class="btn primary seguir-btn" onclick={() => pickTarget({ ...ultima, kind: ultima.uri?.startsWith('spotify:playlist') ? 'playlist' : 'track' }, ultima)}><Play size={15} />Ponerla otra vez</button>
                         {/if}
+                    {:else if !musica.cargado}
+                        <Esqueleto variante="texto" etiqueta="Consultando la reproducción" />
                     {:else}
                         <h2>Nada suena ahora</h2>
                         <p class="muted">Elige una lista o busca una canción, y luego dónde ponerla.</p>
@@ -370,7 +454,7 @@
                 <form class="search buscador" onsubmit={searchMusic}><Search size={17} /><input bind:value={musicTerm} placeholder="Busca una canción o una lista" aria-label="Buscar en Spotify" />{#if music}<button type="button" class="limpiar" aria-label="Limpiar búsqueda" onclick={() => { music = null; musicTerm = ''; }}><X size={16} /></button>{/if}</form>
                 {#if music}
                     {@const results = [...(music.tracks || []).slice(0, 6).map(s => ({ ...s, kind: 'track' })), ...(music.playlists || []).slice(0, 6).map(p => ({ ...p, kind: 'playlist' }))]}
-                    {#if results.length}<ul class="rows panel resultados">{#each results as item (item.uri)}<li>{@render poster(item, Music)}<span class="grow result"><span class="name">{item.title}</span><span class="muted small">{#if item.kind === 'playlist'}<span class="tag-playlist">Lista</span>{:else}{item.artists.join(', ')}{/if}</span></span><button class="btn sm" onclick={() => pickTarget(item)}><Play size={14} />Poner</button></li>{/each}</ul>
+                    {#if results.length}<ul class="rows panel resultados">{#each results as item (item.uri)}<li>{@render poster(item, Music)}<span class="grow result"><span class="name">{item.title}</span><span class="muted small">{#if item.kind === 'playlist'}<span class="tag-playlist">Lista</span>{:else}{item.artists.join(', ')}{/if}</span></span>{#if item.kind === 'track'}<button class="btn ghost sm" onclick={() => escucharDespues(item)} aria-label="Escuchar {item.title} después">Después</button>{/if}<button class="btn sm" onclick={() => pickTarget(item)}><Play size={14} />Poner</button></li>{/each}</ul>
                     {:else}<p class="muted small">Sin resultados para “{musicTerm}”.</p>{/if}
                 {/if}
             </div>
@@ -380,7 +464,7 @@
                 {#if listas?.length}
                     <div class="mosaico">
                         {#each (todas ? listas : listas.slice(0, 6)) as lista (lista.uri)}
-                            <button class="lista" onclick={() => pickTarget({ ...lista, kind: 'playlist' })} aria-label="Poner {lista.title}">
+                            <button class="lista" onclick={() => detalle = lista} aria-label="Abrir {lista.title}">
                                 <span class="portada">{#if lista.image}<img src={lista.image} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<Music size={24} />{/if}</span>
                                 <b>{lista.title}</b>
                             </button>
@@ -410,48 +494,24 @@
             <section class="panel poner" id="poner-en">
                 <header><h2 class="grow">Poner en</h2><button class="enlace-btn" onclick={loadPoner}><RefreshCw size={14} />Buscar aparatos</button></header>
                 <p class="muted small">{playing ? 'Toca un aparato para pasar la música ahí.' : 'Nada suena.'} Solo aparatos con Spotify: los tuyos y la TV y las Echo de la casa, aunque estén en la otra cuenta.</p>
-                {#if poner?.length}
-                    <div class="aparatos">
-                        {#each poner as d (d.id)}
-                            {@const Icon = deviceIcon(d.type)}
-                            <button class="destino" class:on={aqui(d) && playing.playing} onclick={() => control(...pasarA(playing, d))}>
-                                <span class="ico"><Icon size={17} /></span>
-                                <span class="grow"><b>{d.name}</b><small>{estadoAparato(d)}</small></span>
-                            </button>
-                        {/each}
-                    </div>
+                {#if hayPoner}
+                    {@render listaDestinos()}
                 {:else}<p class="muted small">{poner ? 'Spotify no ve ningún aparato ahora. Abre Spotify en el teléfono, la PC o la TV un momento y toca Buscar aparatos.' : 'Buscando aparatos…'}</p>{/if}
             </section>
 
         </div>
     </div>
     {/if}
+    {#if detalle}
+        <ListaDetalle lista={detalle} onponer={item => pickTarget(item)} onclose={() => detalle = null} />
+    {/if}
     {#if picking}
-        <div class="sheet-bg" role="presentation" onclick={() => picking = null}></div>
-        <div class="sheet" role="dialog" aria-label="Elegir dónde suena">
-            <header><Music size={17} /><h2 class="grow">¿Dónde suena “{picking.title}”?</h2><button class="btn sm" onclick={() => picking = null}>Cerrar</button></header>
-            {#if !targets}<p class="muted">Buscando aparatos…</p>
-            {:else}
-                <ul class="targets">
-                    {#each targets.devices as d (d.id)}{@const Icon = deviceIcon(d.type)}
-                        <li><button onclick={() => playOn(d)}><Icon size={18} /><span class="grow">{d.name}</span>{#if aqui(d) || d.shared}<small class="muted">{estadoAparato(d)}</small>{/if}</button></li>
-                    {/each}
-                    {#each targets.echos as echo (echo.serial)}
-                        <li><button onclick={() => playOnEcho(echo)}><Speaker size={18} /><span class="grow">{echo.name}</span><small class="muted">Con el Spotify de la Alexa</small></button></li>
-                    {/each}
-                    {#each targets.tvs as tv (tv.id)}
-                        <li><button disabled={!!opening} onclick={() => playOnTv(tv)}><Tv size={18} /><span class="grow">{tv.name}</span><small class="muted">{opening === tv.id ? 'Abriendo Spotify…' : tv.online ? 'Abre Spotify en la TV' : 'Enciende la TV y abre Spotify'}</small></button></li>
-                    {/each}
-                </ul>
-                {#if !targets.devices.length && !targets.tvs.length && !targets.echos?.length}<p class="muted">Spotify no ve ningún aparato ahora.</p>{/if}
-                <p class="muted small">¿Falta este teléfono o la computadora? Abre la app de Spotify ahí un momento y vuelve a tocar Poner. <a href="spotify:" class="link">Abrir Spotify</a></p>
-                {#if targets.alexas.length}<p class="muted small">Veo {targets.alexas.length === 1 ? 'una Alexa' : targets.alexas.length + ' Alexa'} en la red ({targets.alexas.map(a => a.name).join(', ')}) que Spotify todavía no ve. En la app Alexa: Más › Ajustes › Música y podcasts › Spotify › Vincular cuenta.</p>{/if}
-            {/if}
-        </div>
+        <PonerEn item={picking} {preferido} ahora={playing} onclose={() => { picking = null; preferido = null; }} />
     {/if}
     {#if anterior}
         <button class="btn ghost seguir" onclick={()=>choose('peliculas')}>Seguir viendo en Jellyfin{resume.length?' · '+(resume[0].series || resume[0].title):''}</button>
     {/if}
+{:else if !status}<p class="muted">Cargando…</p>
 {:else if tab === 'series' || tab === 'peliculas'}
     {@const kind=kindOf()}
     {#if pedir}
@@ -527,7 +587,7 @@
 {/if}
 
 </div>
-{#if cancion}<PantallaCancion onclose={() => cancion = false} />{/if}
+{#if cancion}<PantallaCancion {abrirSpotify} onclose={() => { cancion = false; abrirSpotify = ''; }} />{/if}
 
 <style>
     .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:var(--gap); }
@@ -553,12 +613,6 @@
     .volume input { flex:1; accent-color:var(--accent); }
     .result { display:flex; flex-direction:column; gap:2px; min-width:0; } .result .name { overflow-wrap:anywhere; }
     .tag-playlist { display:inline-block; font-size:11px; font-weight:600; padding:1px 7px; border-radius:999px; background:var(--accent-soft); color:var(--accent-ink, inherit); }
-    .sheet-bg { position:fixed; inset:0; background:color-mix(in srgb,var(--bg) 60%,transparent); z-index:60; }
-    .sheet { position:fixed; left:50%; bottom:max(16px, env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(460px, calc(100vw - 20px)); max-height:75vh; overflow:auto; z-index:61; background:var(--surface); border:1px solid var(--line); border-radius:18px; padding:14px; box-shadow:0 18px 50px var(--line-2); display:grid; gap:10px; }
-    .sheet header { display:flex; align-items:center; gap:8px; } .sheet h2 { font-size:15px; margin:0; }
-    .targets { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
-    .targets button { width:100%; min-height:48px; display:flex; align-items:center; gap:10px; padding:8px 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); color:var(--ink); font:inherit; text-align:left; cursor:pointer; }
-    .targets button:disabled { opacity:.6; } .targets small { flex:none; }
     .chip-btn { display:inline-flex; align-items:center; gap:5px; padding:6px 11px; border-radius:999px; border:1px solid var(--line); background:var(--surface-2); color:var(--ink-2); font-size:13px; cursor:pointer; }
     .chip-btn.on { border-color:var(--accent); color:var(--accent-ink); background:var(--accent-soft); }
     .search { display:flex; align-items:center; gap:8px; }
@@ -601,7 +655,7 @@
     .setup-card,.seguir { margin-top:14px; }
     .alexa,.grid,.panel,.rows li { min-width:0; overflow-wrap:anywhere; }
     .alexa { container-type:inline-size; }
-    .targets small,.rows .chip { flex:0 1 auto; max-width:46%; white-space:normal; }
+    .rows .chip { flex:0 1 auto; max-width:46%; white-space:normal; }
     .seguir { white-space:normal; }
 
     /* Música */
@@ -632,6 +686,10 @@
     .info .controls { justify-content:center; gap:18px; }
     .info .round.main { width:60px; height:60px; background:var(--ink); color:var(--bg); }
     .volume small { width:26px; text-align:right; font-size:12px; }
+    .aparato-caja { position:relative; display:grid; }
+    .aparato .grow + :global(svg) { transition:transform .2s; } .aparato.abierto .grow + :global(svg) { transform:rotate(180deg); }
+    .menu-aparatos { position:absolute; z-index:20; top:calc(100% + 6px); left:0; right:0; padding:10px; border-radius:16px; border:1px solid var(--line-2);
+        background:var(--surface); box-shadow:0 18px 40px rgb(0 0 0 / .35); max-height:min(420px,60dvh); overflow-y:auto; }
     .aparato { display:flex; align-items:center; gap:10px; min-height:44px; padding:8px 14px; border-radius:14px; cursor:pointer; text-align:left; font:inherit; font-size:13.5px; font-weight:600;
         border:1px solid color-mix(in srgb,var(--good) 40%,transparent); background:color-mix(in srgb,var(--good) 12%,transparent); color:var(--good-ink); }
     /* dos botones juntos del mismo ancho, sin estirarse de borde a borde */

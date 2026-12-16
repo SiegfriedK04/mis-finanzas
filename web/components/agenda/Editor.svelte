@@ -3,6 +3,7 @@
     import { post, patch, del, toast, changed } from '../../lib/api.svelte.js';
     import { day } from '../../lib/fmt.js';
     import { untrack } from 'svelte';
+    import ConfirmDialog from '../ConfirmDialog.svelte';
     import { nombres, modal } from './calendario.js';
 
     let { entrada, cerrar, guardado, completar, ocupado } = $props();
@@ -26,8 +27,9 @@
         finally { procesando = false; }
     }
 
+    let confirmando = $state(false);
     async function eliminar() {
-        if (!window.confirm(`¿Eliminar «${form.title}»?`)) return;
+        confirmando = false;
         procesando = true;
         try {
             await del('/api/agenda/events/event/' + form.id);
@@ -66,13 +68,16 @@
         {/if}
         {#if error}<p role="alert" class="errline">{error}</p>{/if}
         <footer class="row">
-            {#if personal && form.id}<button type="button" class="btn danger ghost" onclick={eliminar} disabled={bloqueado}><Trash2 size={15}/>Eliminar</button>{/if}
+            {#if personal && form.id}<button type="button" class="btn danger ghost" onclick={() => { confirmando = true; }} disabled={bloqueado}><Trash2 size={15}/>Eliminar</button>{/if}
             <span class="grow"></span>
             <button type="button" class="btn ghost" onclick={cerrar} disabled={bloqueado}>Cancelar</button>
             <button class="btn primary" disabled={bloqueado}>{procesando ? 'Guardando…' : 'Guardar'}</button>
         </footer>
     </form>
 </dialog>
+{#if confirmando}
+    <ConfirmDialog danger title="Eliminar evento" text={`¿Eliminar «${form.title}»?`} confirmLabel="Eliminar" onclose={() => { confirmando = false; }} onconfirm={eliminar} />
+{/if}
 
 <style>
     dialog { max-height:92dvh; overflow:auto; }

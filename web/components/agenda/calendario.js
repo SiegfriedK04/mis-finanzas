@@ -43,6 +43,9 @@ export function agrupar(eventos, recordatorios, filtros, busqueda) {
 
 const cortos = { event: 'Evento', task: 'Tarea', project: 'Meta', payment: 'Pago', income: 'Ingreso', home: 'Hogar' };
 const cifras = ['Un', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis', 'Siete'];
+const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+export const fechaLarga = fecha => `${dias[indice(fecha)].toLowerCase()} ${numero(fecha)} de ${meses[Number(fecha.slice(5, 7)) - 1]}`;
+export const cuentaTexto = n => n ? `${n} ${n === 1 ? 'evento' : 'eventos'}` : 'sin eventos';
 export const abreviado = fecha => dias[indice(fecha)].slice(0, 3);
 export const unir = partes => partes.length > 1 ? partes.slice(0, -1).join(', ') + ' y ' + partes.at(-1) : partes[0] || '';
 

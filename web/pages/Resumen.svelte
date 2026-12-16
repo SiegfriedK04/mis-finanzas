@@ -8,8 +8,12 @@
     import {quotaAlerts,duration} from '../lib/cuota.js';
     import {money,day,today} from '../lib/fmt.js';
     import {Mic,Sparkles,Moon,Power,Speaker,Snowflake,Wind,Pause,Play,HousePlug,Check,ReceiptText,Tv,Clock,ShoppingCart,ShieldCheck,ChevronRight,LockKeyhole,SlidersHorizontal,Plus,CircleCheck,Target,CalendarDays} from '@lucide/svelte';
+    import ErrorCarga from '../components/ErrorCarga.svelte';
+    import PagarPago from '../components/PagarPago.svelte';
+    import ConfirmDialog from '../components/ConfirmDialog.svelte';
     import ExpenseForm from '../components/ExpenseForm.svelte';
     import InicioEntretenimiento from '../components/InicioEntretenimiento.svelte';
+    import { musica, suscribirMusica } from '../lib/musica.svelte.js';
 
     const hour=()=>new Date().getHours();
     const greeting=()=>hour()<5?'Buenas noches':hour()<12?'Buenos días':hour()<18?'Buenas tardes':'Buenas noches';
@@ -19,7 +23,10 @@
     const count=n=>Number(n).toLocaleString('es-PA');
 
     let {customize,ask}=$props();
-    let s=$state(null),people=$state([]),agenda=$state(null),home=$state(null),dns=$state(null),week=$state(null),lists=$state(null),team=$state(null);
+    // en pantallas táctiles (iPhone) el micrófono y la pregunta llevan a Casita, donde funciona la grabación con Whisper
+    const tactil=typeof matchMedia!=='undefined'&&matchMedia('(pointer: coarse)').matches;
+    const preguntarCasita=(draft,mic)=>{ if(tactil) location.hash='#asistente'; else ask(draft,mic); };
+    let sError=$state(''),pError=$state(''),s=$state(null),people=$state([]),agenda=$state(null),home=$state(null),dns=$state(null),week=$state(null),lists=$state(null),team=$state(null);
     let now=$state(Date.now()),date=$state(today()),adding=$state(false),cats=$state([]),projects=$state([]),paying=$state(null);
     const prefs=$derived(preferences.values);
     const blocks=$derived(prefs.order.filter(k=>!prefs.hidden.includes(k)&&(k!=='equipo'||session.admin)));
@@ -28,14 +35,20 @@
     const person=$derived(personFor(people));
     const tomorrow=$derived((date,ahead(1)));
 
+    // Las personas se piden de nuevo con cada recarga; si falla se reintenta una vez y luego se avisa con «Reintentar».
+    $effect(()=>{
+        ui.refresh;let live=true;
+        const pedir=()=>api('/api/people');
+        pedir().catch(()=>new Promise(r=>setTimeout(r,800)).then(pedir)).then(v=>{if(live){people=v;pError=''}}).catch(e=>{if(live&&!people.length)pError=e.message||'No se pudo cargar.'});
+        return ()=>{live=false};
+    });
     onMount(()=>{
-        api('/api/people').then(v=>people=v).catch(()=>{});
         const timer=setInterval(()=>{if(!document.hidden){now=Date.now();date=today()}},30000);
         return ()=>clearInterval(timer);
     });
     $effect(()=>{
         ui.refresh;date;if(!person)return;let live=true;
-        api('/api/summary?month='+ledger.month+'&person='+person).then(v=>{if(live)s=v}).catch(()=>{});
+        sError='';api('/api/summary?month='+ledger.month+'&person='+person).then(v=>{if(live)s=v}).catch(e=>{if(live)sError=e.message});
         return ()=>{live=false};
     });
     $effect(()=>{
@@ -55,7 +68,6 @@
         function update(){
             if(equipment){
                 load('devices',v=>home=v);
-                loadEchoes().catch(()=>[]).then(items=>{if(live)echoes=items});
             }
             if(network)load('dns',v=>dns=v);
         }
@@ -97,17 +109,22 @@
         } catch(error){input.checked=false;toast(error.message,true)}
         finally {completing=false}
     }
-    async function done(t){
-        try{await patch(`/api/tasks/${t.id}`,{...t,status:'done'});toast('Tarea terminada');changed()}catch(e){toast(e.message,true)}
+    async function done(t,input){
+        try{
+            await patch(`/api/tasks/${t.id}`,{...t,status:'done'});
+            changed();
+            toast('Tarea terminada',false,{action:{label:'Deshacer',run:async()=>{
+                try{await patch(`/api/tasks/${t.id}`,{...t,status:t.status});changed()}catch(e){toast(e.message,true)}
+            }}});
+        }catch(e){if(input)input.checked=false;toast(e.message,true)}
     }
+    // confirmación con ConfirmDialog: devuelve una promesa con true si se acepta
+    let asking=$state(null);
+    const preguntar=(title,text,confirmLabel='Confirmar')=>new Promise(res=>{asking={title,text,confirmLabel,res}});
+    const answer=ok=>{const a=asking;asking=null;a?.res(ok)};
     // por atender: pagos fijos vencidos o de los próximos 3 días, y los gastos por revisar
     const bills=$derived((s?.upcoming||[]).filter(b=>b.next_due<=ahead(3)).slice(0,3));
     function dueText(b){return b.next_due<date?'Vencido':b.next_due===date?'Vence hoy':b.next_due===tomorrow?'Mañana':day(b.next_due)}
-    async function pay(b){
-        if(paying)return;paying=b.id;
-        try{await post(`/api/recurring/${b.id}/pay`,{amount:b.amount,due:b.next_due});toast(`${b.name}: pagado`);changed()}
-        catch(e){toast(e.message,true)}finally{paying=null}
-    }
     // casa ahora: lo que hace cada equipo en una línea, y un detalle debajo
     function doing(d){
         if(d.serial)return d.state;
@@ -139,7 +156,12 @@
     }));
     const blockedPct=$derived(dns?.totals?.queries?Math.round(dns.totals.blocked*1000/dns.totals.queries)/10:null);
     const available=$derived(dns?.limits?Math.max(0,Math.round((100-dns.limits.percent)*10)/10):null);
-    let echoes=$state([]), switching=$state(false);
+    // las Echo salen del almacén de música: una sola consulta compartida con Inicio y Entretenimiento
+    const echoes=$derived(musica.echos);
+    let switching=$state(false),nocturno=$state(false);
+    // Respaldo del contrato: una respuesta con ok:false es un error, no una orden cumplida.
+    const revisar=r=>{if(r&&r.ok===false)throw new Error(r.error||'El equipo no respondió. Intenta de nuevo.');return r};
+    $effect(()=>{ if(shows('casa')) return suscribirMusica({echos:true}); });
     const equipment=$derived(ordenar([...(home?.items||[]),...echoes]));
     const groups=$derived(Array.from({length:Math.ceil(equipment.length/4)},(_,i)=>equipment.slice(i*4,i*4+4)));
     const todayCount=$derived(dueHome.length+(s?.alerts?.today?.length||0)+(agenda?.events||[]).filter(e=>e.date===date&&['event','project'].includes(e.type)).length);
@@ -150,7 +172,7 @@
         try {
             if(d.serial){
                 const playing=d.state==='Reproduciendo';
-                await post('/api/alexa/command',{serial:d.serial,action:playing?'pause':'play'});
+                revisar(await post('/api/alexa/command',{serial:d.serial,action:playing?'pause':'play'}));
                 d.state=playing?'En espera':'Reproduciendo';
                 return;
             }
@@ -164,20 +186,12 @@
                 toast('Comprueba el estado del equipo en Hogar.');
                 return;
             }
-            if(!confirm('¿'+actionName(d)+' '+d.name+'?'))return;
-            await post('/api/devices/action',{entity_id:d.id,action,value:power?.value??null,confirmed:true});
+            if(!await preguntar(actionName(d)+' '+d.name,'¿'+actionName(d)+' '+d.name+'?',actionName(d)))return;
+            revisar(await post('/api/devices/action',{entity_id:d.id,action,value:power?.value??null,confirmed:true}));
             if(action==='power_off'){d.online=false;d.state='Apagada';d.app=null}
             else if(power)d.state=power.value==='POWER_ON'?'Encendido':'Apagado';
             toast('Orden enviada a '+d.name);
         }catch(error){toast(error.message,true)}finally{switching=false}
-    }
-    async function loadEchoes(){
-        if(!(await api('/api/alexa/status')).connected)return [];
-        const devices=await api('/api/alexa/devices');
-        return Promise.all(devices.map(async d=>{
-            const info=d.online?await api('/api/alexa/now-playing?serial='+encodeURIComponent(d.serial)).catch(()=>null):null;
-            return {...d,state:!d.online?'Sin conexión':info?.state==='PLAYING'?'Reproduciendo':'En espera',volume:info?.volume};
-        }));
     }
     async function turnOff(){
         if(switching)return;
@@ -188,13 +202,15 @@
             if(!tvs.length){toast('No hay televisores encendidos.');return}
             if(tvs.length>1){location.hash='#dispositivos';toast('Elige el televisor que quieres apagar.');return}
             const tv=tvs[0];
-            if(!confirm('¿Apagar '+tv.name+'?'))return;
-            await post('/api/devices/action',{entity_id:tv.id,action:'power_off',confirmed:true});
+            if(!await preguntar('Apagar '+tv.name,'¿Apagar '+tv.name+'?','Apagar'))return;
+            revisar(await post('/api/devices/action',{entity_id:tv.id,action:'power_off',confirmed:true}));
             tv.online=false;tv.state='Apagado';
             toast('Orden de apagado enviada');
         }catch(error){toast(error.message,true)}finally{switching=false}
     }
     async function night(){
+        if(nocturno)return;
+        nocturno=true;
         try{
             const routines=await api('/api/alexa/routines');
             const routine=routines.find(r=>/^modo noche$/i.test(r.name));
@@ -202,10 +218,10 @@
             const devices=await api('/api/alexa/devices');
             const echo=devices.find(d=>d.online);
             if(!echo){toast('No hay una Echo en línea.');return}
-            if(!confirm('¿Activar la rutina Modo noche en '+echo.name+'?'))return;
-            await post('/api/alexa/routine',{serial:echo.serial,id:routine.id});
+            if(!await preguntar('Modo noche','¿Activar la rutina Modo noche en '+echo.name+'?','Activar'))return;
+            revisar(await post('/api/alexa/routine',{serial:echo.serial,id:routine.id}));
             toast('Modo noche en marcha');
-        }catch(error){toast(error.message,true)}
+        }catch(error){toast(error.message,true)}finally{nocturno=false}
     }
     async function add(){
         try{[cats,projects]=await Promise.all([api('/api/categories'),api('/api/projects')]);adding=true}catch(e){toast(e.message,true)}
@@ -221,17 +237,20 @@
         </div>
     </div>
     <div class="quick">
-        <button class="ask" onclick={()=>ask()}><Sparkles size={17}/><span>Anota un gasto o pregúntale algo…</span></button>
-        <button class="mic" onclick={()=>ask('',true)} aria-label="Dictar al asistente"><Mic size={18}/></button>
+        <button class="ask" onclick={()=>preguntarCasita()}><Sparkles size={17}/><span>Anota un gasto o pregúntale algo…</span></button>
+        <button class="mic" onclick={()=>preguntarCasita('',true)} aria-label="Dictar al asistente"><Mic size={18}/></button>
     </div>
     <div class="acts">
         <button onclick={add} aria-label="Agregar gasto"><Plus size={16}/>Gasto</button>
         <a href="#compras"><ShoppingCart size={16}/>Compras</a>
         <button onclick={turnOff} disabled={switching}><Tv size={16}/>Apagar TV</button>
-        <button onclick={night}><Moon size={16}/>Modo noche</button>
+        <button onclick={night} disabled={nocturno||switching} aria-busy={nocturno}><Moon size={16}/>{nocturno?'Activando…':'Modo noche'}</button>
         <button class="custom" onclick={customize}><SlidersHorizontal size={16}/>Personalizar</button>
     </div>
 </header>
+{#if pError&&!people.length}<ErrorCarga text={pError} onretry={()=>ui.refresh++}/>{:else if sError&&!s}<ErrorCarga text={sError} onretry={()=>ui.refresh++}/>{/if}
+{#if paying}<PagarPago pago={paying} onclose={()=>paying=null} ondone={()=>paying=null}/>{/if}
+{#if asking}<ConfirmDialog title={asking.title} text={asking.text} confirmLabel={asking.confirmLabel} onconfirm={()=>answer(true)} onclose={()=>answer(false)}/>{/if}
 {#if adding}<ExpenseForm categories={cats} {projects} {people} onclose={()=>adding=false}/>{/if}
 
 <div class="grid" class:compact={prefs.compact}>
@@ -284,6 +303,7 @@
                     </div>
                 {/each}
             </div>
+            {#if home?.stale}<p class="note aviso-vieja">{home.aviso||'Datos de hace un momento; LG está saturado.'}</p>{/if}
         {:else}<p class="note">{!home?'Consultando los equipos…':home.unavailable?'Los equipos no responden.':'Conecta tus equipos en Hogar.'}</p>{/if}
     {:else if k==='hoy'}
         <header><h2 class="label">Hoy</h2><a href="#agenda">Agenda <ChevronRight size={14}/></a></header>
@@ -291,7 +311,7 @@
             <div class="row">
                 <span class="sq acc" class:task={it.task} class:good={it.reminder}>{#if it.reminder}<HousePlug size={17}/>{:else if it.task}<CircleCheck size={17}/>{:else}<CalendarDays size={17}/>{/if}</span>
                 <span class="grow"><b>{it.title}{#if it.private}<LockKeyhole size={12}/>{/if}</b><small class:late={it.late}>{it.sub}</small></span>
-                {#if it.task}<label><input type="checkbox" aria-label={'Marcar como hecha: '+it.title} onchange={()=>done(it.task)}/></label>
+                {#if it.task}<label><input type="checkbox" aria-label={'Marcar como hecha: '+it.title} onchange={e=>done(it.task,e.currentTarget)}/></label>
                 {:else if it.reminder}<label><input type="checkbox" aria-label={'Completar '+it.title} disabled={completing} onchange={e=>completeReminder(e.currentTarget,it.reminder)}/></label>{/if}
             </div>
         {:else}
@@ -303,16 +323,16 @@
             <div class="row">
                 <span class="sq warn"><ReceiptText size={17}/></span>
                 <span class="grow"><b>{b.name}</b><small class:late={b.next_due<date}>{dueText(b)} · {money(b.amount)}</small></span>
-                <button class="paid" aria-label={'Marcar como pagado: '+b.name} title="Pagado" disabled={paying!==null} onclick={()=>pay(b)}><Check size={18}/><span>Pagado</span></button>
+                <button class="paid" aria-label={'Marcar como pagado: '+b.name} title="Pagado" onclick={()=>{paying=b}}><Check size={18}/><span>Pagado</span></button>
             </div>
         {/each}
-        {#if !bills.length}<p class="note">{s?'Sin pagos en los próximos tres días.':'Cargando…'}</p>{/if}
+        {#if !bills.length}<p class="note">{s?'Sin pagos en los próximos tres días.':sError?'No se pudo cargar.':'Cargando…'}</p>{/if}
     {:else if k==='atender'}
         <header><h2 class="label">Por atender</h2><a href="#gastos?vista=revisar">Revisar <ChevronRight size={14}/></a></header>
         {#if s?.drafts}
             <a class="row" href="#gastos?vista=revisar"><span class="sq acc">{s.drafts}</span><span class="grow"><b>Gastos por revisar</b><small>Del correo, fotos y estados de cuenta</small></span><ChevronRight size={18}/></a>
         {/if}
-        {#if s&&!s.drafts}<div class="empty"><CircleCheck size={22}/><span>Todo al día.</span></div>{:else if !s}<p class="note">Cargando…</p>{/if}
+        {#if s&&!s.drafts}<div class="empty"><CircleCheck size={22}/><span>Todo al día.</span></div>{:else if !s}<p class="note">{sError?'No se pudo cargar.':'Cargando…'}</p>{/if}
     {:else if k==='semana'}
         <Semana {week} {date}/>
     {:else if k==='equipo'}
@@ -342,7 +362,7 @@
             {#if p.deadline}<small>Fecha meta: {day(p.deadline)}</small>{/if}
         {:else}
             <header><h2 class="label">Meta en curso</h2></header>
-            <a class="empty link" href="#proyectos"><Target size={22}/><span>{s?'Crear una meta familiar':'Cargando…'}</span></a>
+            <a class="empty link" href="#proyectos"><Target size={22}/><span>{s?'Crear una meta familiar':sError?'No se pudo cargar.':'Cargando…'}</span></a>
         {/if}
     {:else if k==='adguard'}
         <div class="line"><span class="sq good"><ShieldCheck size={18}/></span><b class="grow">AdGuard DNS</b>
@@ -388,6 +408,7 @@
     .label { margin:0; font-size:11.5px; letter-spacing:.07em; text-transform:uppercase; color:var(--ink-3); font-weight:600; }
     .card small { font-size:12.5px; color:var(--ink-3); }
     .note,.empty { color:var(--ink-3); font-size:13.5px; }
+    .aviso-vieja { font-size:12px; margin:6px 2px 0; }
     .empty { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; text-align:center; min-height:80px; }
     .empty :global(svg) { color:var(--good-ink); }
     .empty.link { color:var(--accent-ink); }
@@ -408,7 +429,8 @@
     .device b { font-weight:600; }
     .device small { font-size:12px; }
     .device.on { background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 20%,transparent),var(--surface) 75%); border-color:color-mix(in srgb,var(--accent) 35%,transparent); }
-    .device:hover,.device:focus-within { border-color:var(--accent-ink); }
+    .device:has(:focus-visible) { border-color:var(--accent-ink); }
+    @media (hover: hover) { .device:hover { border-color:var(--accent-ink); } }
     .device i { width:38px; height:38px; border-radius:12px; background:var(--surface-3); color:var(--ink-3); margin-bottom:8px; }
     .on a i { background:var(--accent); color:var(--over); }
     :global([data-mode=light]) .on a i { color:var(--surface); }

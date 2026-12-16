@@ -1,6 +1,6 @@
 <script>
     import { api, post, session, toast } from '../lib/api.svelte.js';
-    import { ExternalLink, KeyRound } from '@lucide/svelte';
+    import { ExternalLink, KeyRound, Cpu } from '@lucide/svelte';
 
     const providers = [
         { id: 'groq', name: 'Groq', url: 'https://console.groq.com/keys' },
@@ -20,6 +20,19 @@
         } catch { namesFailed = true; }
     }
     if (session.admin) loadNames();
+    // Modelo local (Ollama): apagado por defecto; si la ruta no existe (404), no se muestra
+    let ollama = $state(null), guardandoOllama = $state(false);
+    async function cargarOllama() {
+        if (!session.admin) return;
+        try { ollama = await api('/api/sistema/ollama'); } catch { ollama = null; }
+    }
+    async function cambiarOllama(activo) {
+        guardandoOllama = true;
+        try { ollama = { ...ollama, ...(await api('/api/sistema/ollama', { method: 'PUT', body: { activo } })) }; }
+        catch (e) { toast(e.message || 'No se pudo cambiar el modelo local.', true); await cargarOllama(); }
+        guardandoOllama = false;
+    }
+    cargarOllama();
     async function saveNames(event) {
         event.preventDefault();
         if (savingNames || !namesReady) return;
@@ -76,6 +89,13 @@
         <a class="btn" href="#equipo-ai">Equipo AI</a>
         <a class="btn" href="#uso-ia">Uso de IA</a>
     </nav>
+    {#if ollama}
+        <section class="panel keys">
+            <header><Cpu size={18}/><h2>Modelo local (Ollama)</h2></header>
+            <p class="muted small">{ollama.activo ? 'Encendido: responde las preguntas abiertas y usa la tarjeta gráfica.' : 'Apagado: libera la tarjeta gráfica. Las preguntas abiertas van primero a Claude Haiku y, si no responde, a Codex Luna.'}</p>
+            <label class="ollama"><input type="checkbox" role="switch" checked={!!ollama.activo} disabled={guardandoOllama} onchange={(e) => cambiarOllama(e.currentTarget.checked)} />{ollama.activo ? 'Encendido' : 'Apagado'}</label>
+        </section>
+    {/if}
     <section class="panel keys">
         <header><KeyRound size={18}/><h2>Claves de modelos rápidos</h2></header>
         <p class="muted small">Estos modelos solo reciben preguntas generales: las que necesitan datos de la casa se responden en esta PC. Antes de enviar, la app quita nombres, correos, enlaces y números largos. Las cifras y la moneda que escribas se mantienen.</p>
@@ -135,6 +155,8 @@
 
 <style>
     .keys { container-type:inline-size; overflow-wrap:anywhere }
+    .ollama { display:flex; align-items:center; gap:10px; cursor:pointer; min-height:44px; font-size:14px }
+    .ollama input { width:18px; height:18px; accent-color:var(--accent); flex:none; margin:0 }
     .provider { display:grid; gap:8px; border-top:1px solid var(--line-2); padding-top:14px }
     .info,form,a { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
     .info a { color:var(--accent-ink); margin-left:auto; gap:4px; min-height:44px }

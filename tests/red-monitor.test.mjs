@@ -33,6 +33,24 @@ test('corte, recuperación, avisos privados, adaptador y latencia sostenida', as
     assert.match(messages[1].body,/7 min/);
 });
 
+test('el router cuenta como caído al tercer minuto seguido sin responder, no por un ping perdido', async t => {
+    const store = openStore(':memory:');
+    t.after(() => store.db.close());
+    let time = 0, router = 3;
+    const red = createRedMonitor({ store, now:()=>time, run:async () => '{"gateway":"router","connected":true}',
+        ping:async host => host === 'router' ? router : 12 });
+    async function step(n) { while(n--) { await red.tick(); time+=60000; } }
+    await step(1);
+    router = null; await step(1);
+    router = 3; await step(1);
+    assert.ok(!red.events().some(e=>e.kind==='router_caido'));     // un minuto sin respuesta y volvió: nada
+    router = null; await step(3);
+    const caida = red.events().find(e=>e.kind==='router_caido');
+    assert.equal(caida.ts, 180000);                                // desde el primer minuto sin respuesta
+    router = 3; await step(1);
+    assert.equal(red.events().find(e=>e.kind==='router_vuelve').duration_ms, 180000);
+});
+
 test('pérdida, variación y respaldo de internet',async t=>{
     const store = openStore(':memory:');
     t.after(()=>store.db.close());
@@ -49,7 +67,8 @@ test('rutas privadas y prueba de velocidad exclusiva con límite de tráfico',as
     let release, entered, bytes=0, time=0;
     const started=new Promise(r=>entered=r);
     const wait=new Promise(r=>release=r);
-    const red=createRedMonitor({ store, now:()=>time, ping:async()=>8, fetchImpl:async (url,options)=>{
+    const red=createRedMonitor({ store, now:()=>time, ping:async()=>8,
+        completaCfg:{ conexiones:2, ms:1000, calentamiento:0, bajadaMax:1e6, subidaMax:5e5, trozo:5e5, trozoSubida:2.5e5 }, fetchImpl:async (url,options)=>{
         entered();
         await wait;
         const size=options.body?.length ?? Number(new URL(url).searchParams.get('bytes'));
@@ -68,12 +87,23 @@ test('rutas privadas y prueba de velocidad exclusiva con límite de tráfico',as
         body:JSON.stringify({user:'local',password:'solo-pruebas-123'})});
     assert.equal(setup.status,200);
     const session=setup.headers.get('set-cookie').split(';')[0];
-    function request(who,path){
+    function request(who,path,body){
         return fetch('http://127.0.0.1:'+srv.address().port+'/api/'+path,{
-            method:path.endsWith('velocidad')?'POST':'GET',
+            method:path.endsWith('velocidad')?'POST':'GET', body:JSON.stringify(body),
             headers:{'content-type':'application/json',cookie:withDevice(session,device(who)),
                 'tailscale-user-login':who+'@example.org','x-forwarded-for':who==='owner'?'100.65.0.1':'100.65.0.2','x-forwarded-host':'test.ts.net'}});
     }
+    const ajuste = 'sistema/velocidad';
+    assert.equal((await request('member',ajuste,{activa:false})).status,403);
+    assert.equal((await request('owner',ajuste,{activa:'no'})).status,400);
+    assert.deepEqual(await (await request('owner',ajuste,{activa:false})).json(),{activa:false});
+    time += 3600000;
+    assert.equal(red.puedeMedir(),false);
+    await request('owner',ajuste,{activa:true});
+    time += 3599999;
+    assert.equal(red.puedeMedir(),false);
+    time++;
+    assert.equal(red.puedeMedir(),true);
     for(const path of ['sistema','red','red/eventos?dias=30','red/velocidad']){
         assert.equal((await request('member',path)).status,403);
         if(!path.endsWith('velocidad')) assert.equal((await request('owner',path)).status,200);
@@ -83,8 +113,15 @@ test('rutas privadas y prueba de velocidad exclusiva con límite de tráfico',as
     assert.equal((await request('owner','red/velocidad')).status,409);
     release();
     assert.equal((await pending).status,200);
-    assert.equal(bytes,25000000);
-    assert.equal(red.snapshot().speeds[0].latency,8);
+    // «Medir ahora» hace la prueba completa y respeta los topes de tráfico
+    // como mucho el tope más una petición en curso por conexión (con fetch real esas se cancelan)
+    assert.ok(bytes<=1e6+2*5e5+5e5+2*2.5e5,'tráfico '+bytes);
+    const hecha=red.snapshot().speeds[0];
+    assert.equal(hecha.completa,true);
+    assert.equal(hecha.conexiones,2);
+    assert.equal(hecha.latency,8);
+    assert.equal(hecha.latencyLoaded,8);
+    assert.equal(hecha.datosMB,2);
 });
 
 test('arranque, depuración a los 90 días y recuperación de un corte anterior', async t => {
@@ -120,4 +157,53 @@ test('se conservan solo las 30 últimas mediciones y se libera el bloqueo tras u
     await red.speed();
     assert.equal(red.snapshot().speeds.length,30);
     assert.equal(red.snapshot().speeds.at(-1).ts,-28);
+});
+
+test('historial de la red: resumen cada 5 minutos, cortes por día y patrón por hora', async t => {
+    const store = openStore(':memory:');
+    t.after(() => store.db.close());
+    const base = Date.UTC(2026, 11, 14, 15); // 10:00 en Panamá
+    let time = base, ms = 20;
+    const red = createRedMonitor({ store, now:()=>time, ping:async () => ms,
+        run:async () => JSON.stringify({ connected:true, gateway:'router', plugged:true }) });
+    for (let i = 0; i < 16; i++) { if (i === 8) ms = null; if (i === 13) ms = 30; await red.tick(); time += 60000; }
+    const h = red.historial('24h');
+    assert.equal(h.rango, '24h');
+    assert.ok(h.muestras >= 2);
+    assert.equal(h.puntos[0].internet, 20);
+    assert.ok(h.puntos.some(p => p.offline > 0));
+    const lunes10 = h.patron.internet.dias[0][10]; // lunes 14-dic, 10 a. m.
+    assert.ok(lunes10 >= 20 && lunes10 <= 30);
+    assert.equal(h.patron.internet.dias[0][9], null);
+    assert.equal(h.cortes.length, 1);
+    assert.equal(h.cortes[0].fecha, '2026-12-14');
+    assert.equal(h.cortes[0].internet, 1);
+    assert.equal(red.historial('otro').rango, '24h');
+});
+
+test('prueba completa: varias conexiones, sin contar el arranque y medida en el tiempo útil', async t => {
+    const store = openStore(':memory:');
+    t.after(() => store.db.close());
+    let time = 0, conexiones = 0, abiertas = 0;
+    const red = createRedMonitor({ store, now:()=>time, ping:async()=>5,
+        completaCfg:{ conexiones:3, ms:1000, calentamiento:500, bajadaMax:1e9, subidaMax:1e9, trozo:1e6, trozoSubida:4e4 },
+        fetchImpl:async (url, options) => {
+            if (options.method === 'POST') { time += 100; return { ok:true, arrayBuffer:async()=>new ArrayBuffer(0) }; }
+            conexiones++; abiertas++;
+            let quedan = 10;
+            return { ok:true, body:{ getReader:() => ({ read:async () => {
+                if (options.signal.aborted) { abiertas--; throw Object.assign(Error('abortado'),{ name:'AbortError' }); }
+                if (!quedan--) { abiertas--; return { done:true }; }
+                time += 100;
+                return { done:false, value:new Uint8Array(1e5) };
+            } }) } };
+        } });
+    const r = await red.speed({ completa:true });
+    assert.equal(r.completa, true);
+    assert.ok(conexiones >= 3);
+    // 3 conexiones; cada lectura avanza el reloj común 100 ms con 100 kB: 3 × 8 Mbps entre todas, contando solo después del arranque
+    assert.ok(r.down > 0 && r.down <= 8.1, 'bajada ' + r.down);
+    assert.ok(r.up > 0, 'subida ' + r.up);
+    assert.equal(red.busy(), false);
+    assert.equal(red.snapshot().speeds[0].ts, r.ts);
 });

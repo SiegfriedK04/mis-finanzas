@@ -20,13 +20,15 @@ test('El perfil acepta los bloques nuevos del Inicio y lo que se esconde del men
 test('El menú tiene 10 secciones y cada página antigua cae en una', () => {
     assert.equal(SECTIONS.length, 10);
     const pages = SECTIONS.flatMap(s => s.pages);
-    for (const page of ['resumen', 'ingresos', 'gastos', 'presupuesto', 'compras', 'proyectos', 'agenda', 'dispositivos', 'redes', 'asistente', 'equipo-ai', 'uso-ia', 'ajustes', 'administrador']) assert.ok(pages.includes(page), page);
-    assert.equal(sectionOf('ingresos').id, 'finanzas');
+    for (const page of ['resumen', 'gastos', 'compras', 'proyectos', 'agenda', 'dispositivos', 'redes', 'asistente', 'equipo-ai', 'uso-ia', 'ajustes', 'administrador']) assert.ok(pages.includes(page), page);
+    // Ingresos y Presupuesto ya no son pestañas: las direcciones y preferencias viejas caen en Finanzas
+    for (const viejo of ['ingresos', 'presupuesto', 'pagos']) assert.equal(sectionOf(viejo).id, 'finanzas', viejo);
+    assert.deepEqual(SECTIONS.find(s => s.id === 'finanzas').pages, ['gastos']);
     assert.deepEqual(menuOf({ admin: true }).slice(-2).map(s => s.id), ['ajustes', 'administrador']);
     // Stephany no ve Equipo AI ni Uso de IA; Inicio y Ajustes no se esconden
     assert.deepEqual(pagesOf(SECTIONS.find(s => s.id === 'ajustes'), { admin: false }), ['ajustes']);
     assert.deepEqual(menuOf({ menuHidden: ['compras', 'inicio', 'ajustes'] }).map(s => s.id), ['inicio', 'agenda', 'hogar', 'finanzas', 'entretenimiento', 'asistente', 'ajustes']);
-    assert.deepEqual(pagesOf(SECTIONS.find(s => s.id === 'finanzas'), { tabsHidden: ['presupuesto'] }), ['gastos', 'ingresos']);
+    assert.deepEqual(pagesOf(SECTIONS.find(s => s.id === 'finanzas'), { tabsHidden: ['presupuesto', 'ingresos'] }), ['gastos']);
 });
 
 test('Gastos de la semana: total, semana anterior y las categorías principales', async () => {

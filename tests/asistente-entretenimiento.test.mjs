@@ -30,7 +30,7 @@ function setup(t) {
     const router = createAiRouter({ store, assistant, providers: { fast: [external], cli: [external] } });
     const ask = async (question, profile = 'owner', mode = 'fast') => {
         const reply = await store.asProfile(profile, () => router.ask({ question, profile, mode }));
-        assert.equal(reply.provider, 'Reglas locales');
+        assert.equal(reply.provider, /sonando|suena/i.test(question) ? 'Casita · al instante' : 'Reglas locales');
         assert.equal(reply.route, 'local');
         return reply.answer;
     };
@@ -55,16 +55,16 @@ test('Listas en la TV y Alexa con el aparato y la cuenta solicitados', async t =
     const { ask, calls, spotify } = setup(t);
     for (const [question, term, device] of [
         ['pon mi lista de la mañana en la TV', 'mañana', 'tv'],
-        ['ponme Mañanas en la televisión', 'Mañanas', 'tv'],
-        ['pon Mañanas en la Alexa', 'Mañanas', 'echo'],
+        ['ponme la lista Mañanas en la televisión', 'Mañanas', 'tv'],
+        ['pon la lista Mañanas en la Alexa', 'Mañanas', 'echo'],
         ['ponme la playlist Mañanas en Alexa', 'Mañanas', 'echo'],
     ]) {
         assert.match(await ask(question, 'member'), /Mañanas/);
         assert.deepEqual(calls.splice(0), [['search', 'member', term], ['devices', 'member'], ['playlist', 'member', 'spotify:playlist:abc', device]]);
     }
     spotify.devices = async () => [{ id: 'pc', name: 'PC' }];
-    assert.match(await ask('pon Mañanas en la TV'), /Entretenimiento.*Poner.*TV/);
-    assert.match(await ask('pon Mañanas en Alexa'), /Vincula/);
+    assert.match(await ask('pon la lista Mañanas en la TV'), /Entretenimiento.*Poner.*TV/);
+    assert.match(await ask('pon la lista Mañanas en Alexa'), /Vincula/);
     assert.ok(calls.every(([key]) => key === 'search'));
 });
 

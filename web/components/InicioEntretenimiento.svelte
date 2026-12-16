@@ -9,22 +9,22 @@
     }
 
     export async function sonido(get, pausa) {
-        const pista = await get('/api/spotify/now-playing');
+        // Spotify y el estado de Alexa se piden a la vez; luego, todas las Echo en paralelo.
+        const [pista, alexa] = await Promise.all([get('/api/spotify/now-playing'), get('/api/alexa/status')]);
         const spotify = pista?.title ? {
             title: pista.title, artist: pista.artists?.join(', '), image: pista.image,
             device: pista.device?.name, playing: pista.playing, serial: pista.serial ?? null, shared:pista.shared, owner:pista.owner,
-            durationMs:pista.durationMs, progressMs:pista.progressMs
+            durationMs:pista.durationMs, progressMs:pista.progressMs, uri:pista.uri
         } : null;
         if (spotify?.playing) return spotify;
 
         // Solo mantenemos el botón de reanudar si la pausa se pidió desde Inicio.
         let detenida = spotify?.playing === false && pausa?.serial === null && pausa.title === spotify.title ? spotify : null;
-        if (!(await get('/api/alexa/status'))?.connected) return detenida;
-        const aparatos = await get('/api/alexa/devices');
-        for (const { serial, name, online } of aparatos || []) {
-            if (!online || !serial) continue;
+        if (!alexa?.connected) return detenida;
+        const aparatos = ((await get('/api/alexa/devices')) || []).filter(d => d.online && d.serial);
+        const lecturas = await Promise.all(aparatos.map(async ({ serial, name }) => {
             const info = await get('/api/alexa/now-playing?serial=' + encodeURIComponent(serial));
-            if (!info) continue;
+            if (!info) return null;
             const actual = { ...info, serial, device: name, playing: info.state === 'PLAYING' };
             // Por Spotify Connect, Alexa a veces no trae la canción ni la carátula: se buscan en Spotify por el nombre de la Echo.
             if (!info.title || !info.image) {
@@ -32,8 +32,12 @@
                 if (sp?.title) Object.assign(actual, { title: info.title || sp.title, artist: info.artist || sp.artists?.join(', '), image: info.image || sp.image,
                     durationMs: info.durationMs || sp.durationMs, progressMs: info.progressMs ?? sp.progressMs, playing: actual.playing || !!sp.playing });
             }
+            return actual;
+        }));
+        for (const actual of lecturas) {
+            if (!actual) continue;
             if (actual.playing) return actual;
-            if (info.state === 'PAUSED' && pausa?.serial === serial && pausa.title === info.title) detenida = actual;
+            if (actual.state === 'PAUSED' && pausa?.serial === actual.serial && pausa.title === actual.title) detenida = actual;
         }
         return detenida;
     }
@@ -48,12 +52,21 @@
         }
         cancion=true;
     }
-    import { api, post, ui, toast } from '../lib/api.svelte.js';
-    import { cuentaPista } from '../lib/spotify-destinos.js';
+    import { api, ui } from '../lib/api.svelte.js';
+    import { cargar } from '../lib/cargar.js';
+    import { hace } from '../lib/spotify-destinos.js';
+    import { musica, suscribirMusica, enviarMusica, refrescarMusica } from '../lib/musica.svelte.js';
+    import PonerEn from './musica/PonerEn.svelte';
+    import Esqueleto from './musica/Esqueleto.svelte';
     import { Speaker, ChevronRight, Music, Film, SkipBack, Pause, Play, SkipForward } from '@lucide/svelte';
 
     let { library=false, span=2, only=false } = $props();
-    let loaded=$state(false), progress=$state(0);
+    let progress=$state(0), poner=$state(null), titulos = $state([]);
+    // Lo que suena sale del almacén compartido: un solo sondeo para Inicio, Resumen y Entretenimiento.
+    const actual = $derived(musica.actual);
+    const ultima = $derived(musica.ultima);
+    const sinCuenta = $derived(!!musica.cuenta && musica.cuenta.connected === false);
+    const repetible = $derived(!!ultima && !!(ultima.uri || ultima.serial));
     function time(ms) {
         const seconds=Math.floor(ms/1000);
         return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
@@ -66,13 +79,11 @@
         const timer=setInterval(()=>progress=Math.min(track.durationMs,(track.progressMs||0)+Date.now()-start),1000);
         return ()=>clearInterval(timer);
     });
-    let actual = $state(null), titulos = $state([]), ocupado = $state(false);
-    let revision = $state(0), pausa = null;
 
+    $effect(() => { if (!library) return suscribirMusica(); });
     $effect(() => {
+        if (!library) return;
         ui.refresh;
-        if (!library) ui.topics.musica;
-        revision;
         let control;
         function cargar() {
             control?.abort();
@@ -80,12 +91,7 @@
             control = new AbortController();
             const { signal } = control;
             const get = path => signal.aborted ? null : api(path, { signal }).catch(() => null);
-            if (!library) sonido(get, pausa).catch(() => null).then(valor => {
-                if (signal.aborted) return;
-                actual = valor; loaded=true;
-                if (!valor || valor.serial !== pausa?.serial || valor.title !== pausa?.title) pausa = null;
-            });
-            else biblioteca(get).catch(() => []).then(lista => {
+            biblioteca(get).catch(() => []).then(lista => {
                 if (!signal.aborted) titulos = lista;
             });
         }
@@ -101,23 +107,9 @@
         };
     });
 
-    async function enviar(action) {
-        if (ocupado || !actual) return;
-        const pista = actual;
-        ocupado = true;
-        try {
-            if (pista.serial) await post('/api/alexa/command', { serial: pista.serial, action });
-            else await post('/api/spotify/' + action, cuentaPista(pista));
-            pausa = action === 'pause' ? pista : null;
-            // El reproductor puede tardar en reflejar la orden aunque ya la aceptó.
-            await new Promise(resolve => setTimeout(resolve, 700));
-            revision++;
-        } catch (error) {
-            toast(error.message,true);
-        } finally {
-            ocupado = false;
-        }
-    }
+    // «Ponerla otra vez»: el selector pone la canción directo en el último aparato si sigue disponible
+    const ponerOtraVez = () => poner = { ...ultima, kind: ultima.uri?.startsWith('spotify:playlist') ? 'playlist' : 'track' };
+    const donde = u => [u.device && 'en ' + u.device, u.at ? hace(u.at) : ''].filter(Boolean).join(' · ');
 </script>
 
 {#snippet portada(src, Icon)}
@@ -154,16 +146,49 @@
                         </div>
                     {/if}
                     <div class="controles">
-                        <button disabled={ocupado} aria-label="Anterior" onclick={() => enviar('previous')}><SkipBack size={18}/></button>
-                        <button disabled={ocupado} class="principal" aria-label={actual.playing ? 'Pausar' : 'Reproducir'} onclick={() => enviar(actual.playing ? 'pause' : 'play')}>
+                        <button disabled={musica.ocupado} aria-label="Anterior" onclick={() => enviarMusica('previous')}><SkipBack size={18}/></button>
+                        <button disabled={musica.ocupado} class="principal" aria-label={actual.playing ? 'Pausar' : 'Reproducir'} onclick={() => enviarMusica(actual.playing ? 'pause' : 'play')}>
                             {#if actual.playing}<Pause size={20} fill="currentColor"/>{:else}<Play size={20} fill="currentColor"/>{/if}
                         </button>
-                        <button disabled={ocupado} aria-label="Siguiente" onclick={() => enviar('next')}><SkipForward size={18}/></button>
+                        <button disabled={musica.ocupado} aria-label="Siguiente" onclick={() => enviarMusica('next')}><SkipForward size={18}/></button>
                         {#if !actual.serial}<button class="letter-link" onclick={abrirPista}>Letra y cola <ChevronRight size={14}/></button>{/if}
                     </div>
                 </div>
             {:else}
-                <a href="#entretenimiento" class="quiet"><Music size={24}/> {loaded?'Elige música en Entretenimiento':'Consultando la reproducción…'}</a>
+                {#if !musica.cargado}
+                    <div class="pista vacia"><Esqueleto variante="tarjeta" etiqueta="Consultando la reproducción"/></div>
+                {:else if sinCuenta}
+                    <div class="quiet aviso">
+                        <Music size={24}/>
+                        <span>Spotify no está conectado.</span>
+                        <a class="accion" href="#entretenimiento?vista=musica">Conectar Spotify <ChevronRight size={14}/></a>
+                    </div>
+                {:else if musica.error}
+                    <div class="quiet aviso" role="alert">
+                        <Music size={24}/>
+                        <span>No se pudo consultar la música.</span>
+                        <button class="accion" onclick={refrescarMusica}>Reintentar</button>
+                    </div>
+                {:else if ultima}
+                    <div class="pista ultima">
+                        <div class="fila">
+                            {@render portada(ultima.image, Music)}
+                            <span class="datos">
+                                <small class="etiqueta">Lo último que sonó</small>
+                                <b>{ultima.title}</b>
+                                {#if ultima.artists?.length}<small>{ultima.artists.join(', ')}</small>{/if}
+                                {#if donde(ultima)}<small class="device"><Speaker size={13}/>{donde(ultima)}</small>{/if}
+                            </span>
+                        </div>
+                        {#if repetible}
+                            <div class="controles">
+                                <button class="repetir" disabled={!!poner} onclick={ponerOtraVez}><Play size={16} fill="currentColor"/>Ponerla otra vez</button>
+                            </div>
+                        {/if}
+                    </div>
+                {:else}
+                    <a href="#entretenimiento" class="quiet"><Music size={24}/> Elige música en Entretenimiento</a>
+                {/if}
             {/if}
         {:else}
             <h2>Para ver</h2>
@@ -185,9 +210,15 @@
     </section>
 {/if}
 
+{#if poner}
+    <PonerEn item={poner} preferido={ultima} ahora={musica.spotify} onclose={() => poner = null} />
+{/if}
+
 {#if cancion}
-    {#await import('./PantallaCancion.svelte') then module}
+    {#await cargar(() => import('./PantallaCancion.svelte'), 'el reproductor', () => cancion = false)}
+    {:then module}
         <module.default onclose={() => cancion = false}/>
+    {:catch}
     {/await}
 {/if}
 
@@ -216,6 +247,14 @@
     .progress span { flex:1; height:4px; border-radius:2px; background:var(--surface-4); overflow:hidden; }
     i { display:block; height:100%; background:var(--brand-grad); }
     .quiet { flex:1; justify-content:center; gap:10px; min-height:78px; color:var(--ink-2); }
+    .aviso { display:flex; align-items:center; flex-wrap:wrap; text-align:center; font-size:13.5px; }
+    .accion { display:inline-flex; align-items:center; gap:2px; min-height:44px; padding:0 6px; color:var(--accent-ink); font-size:13.5px; font-weight:600; }
+    .vacia { margin-block:auto; padding-left:0; }
+    .vacia :global(.esq) { width:100%; }
+    /* lo último que sonó: la carátula se queda, más apagada */
+    .ultima .arte img { opacity:.65; filter:saturate(.75); }
+    .etiqueta { margin:0 0 2px; font-size:11px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--ink-3); }
+    .controles .repetir { width:auto; max-width:none; padding:0 20px; display:inline-flex; gap:8px; border-radius:999px; background:var(--brand-grad); color:var(--brand-ink); font-size:14px; font-weight:650; }
     .lista { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:10px 16px; margin-top:10px; }
     .fila:hover b { color:var(--accent-ink); }
     a.fila { font-size:14px; }

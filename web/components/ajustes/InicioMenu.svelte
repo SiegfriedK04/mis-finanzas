@@ -9,7 +9,7 @@
     const HINTS = { proximo:'El evento o pago que sigue', casa:'TV, aires y Echo', sonando:'Carátula y controles de Spotify', hoy:'Agenda y tareas del día',
         pagos:'Pagos fijos que vienen', semana:'Total y barras por día', lista:'Artículos pendientes', atender:'Lo que necesita tu atención',
         meta:'Avance de una meta', adguard:'Resumen de la red', equipo:'Equipos que piden entrar', biblioteca:'Lo que tienes para ver' };
-    const titles={resumen:'Inicio',ingresos:'Ingresos',gastos:'Gastos',presupuesto:'Presupuesto',agenda:'Agenda',compras:'Listas de compra',proyectos:'Proyectos',dispositivos:'Dispositivos',redes:'Red y privacidad',asistente:'Casita',ajustes:'Ajustes'};
+    const titles={resumen:'Inicio',gastos:'Finanzas',agenda:'Agenda',compras:'Listas de compra',proyectos:'Proyectos',dispositivos:'Dispositivos',redes:'Red y privacidad',asistente:'Casita',ajustes:'Ajustes'};
 
     let target = $state(isPhone() ? 'telefono' : 'computadora');
     const tel = $derived(target === 'telefono');

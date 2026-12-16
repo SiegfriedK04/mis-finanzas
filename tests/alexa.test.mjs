@@ -134,3 +134,28 @@ test('si Amazon cierra la sesión (401), deja de decir «conectada» y pide volv
     assert.match(alexa.status().problem, /Vuelve a entrar/);
     await assert.rejects(alexa.devices(), /no está conectada/);
 });
+
+test('Alexa reintenta el arranque por red, reconecta al pedir equipos y respeta el 401', async t => {
+    const {store,alexa} = setup(t);
+    await alexa.login();
+    const pendientes = [];
+    let error = 'red';
+    const crear = () => createAlexa({store, secret:'clave-de-prueba', env:{},
+        programar:(fn,ms)=>{ pendientes.push({fn,ms}); },
+        createRemote:()=>error ? {init:(_,cb)=>cb(new Error(error))} : fakeRemote([])});
+    const otra = crear();
+    await otra.boot();
+    for (const espera of [15000,60000,300000]) {
+        assert.match(otra.status().problem,/red/);
+        const {fn,ms} = pendientes.shift();
+        assert.equal(ms,espera);
+        await fn();
+    }
+    error = null;
+    assert.ok((await otra.devices()).length);
+    error = '401';
+    const vencida = crear();
+    await vencida.boot();
+    assert.match(vencida.status().problem,/sesión/);
+    assert.equal(pendientes.length,0);
+});

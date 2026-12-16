@@ -12,7 +12,7 @@ const PRIVATE_V4 = /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)\d{1,3}\.\d{
 const PERMISSIONS = [
     'LAUNCH', 'LAUNCH_WEBAPP', 'APP_TO_APP', 'CLOSE', 'CONTROL_AUDIO', 'CONTROL_POWER',
     'READ_APP_STATUS', 'READ_INSTALLED_APPS', 'READ_RUNNING_APPS', 'READ_POWER_STATE',
-    'WRITE_NOTIFICATION_TOAST',
+    'WRITE_NOTIFICATION_TOAST', 'READ_INPUT_DEVICE_LIST', 'CONTROL_INPUT_TV',
 ];
 const REGISTER = {
     type: 'register',
@@ -96,7 +96,7 @@ export async function readTvIcon(address, rawUrl, fingerprint) {
         req.on('error',()=>finish(null));req.on('timeout',()=>{req.destroy();finish(null)});
     });
 }
-export function createWebOsRemote({ store, secret, WebSocketImpl = WebSocket, timeout = 45000 } = {}) {
+export function createWebOsRemote({ store, secret, WebSocketImpl = WebSocket, timeout = 45000, requestTimeout = 9000 } = {}) {
     const sessions = new Map(), waiters = new Map(), volumeQueues = new Map(), box = sealer(secret);
     const keys = () => store.getSetting('webOsClientKeys', {});
     // Una TV puede ofrecer TLS incluso si aún no se autorizó el emparejamiento.
@@ -106,7 +106,19 @@ export function createWebOsRemote({ store, secret, WebSocketImpl = WebSocket, ti
         if (!isIPv4(value) || !PRIVATE_V4.test(value)) throw new Error('La dirección del televisor no pertenece a la red local');
         return value;
     };
+    function mantener(socket, encendida) {
+        if (!socket) return;
+        clearInterval(socket.latido);
+        if (!encendida || !socket.ping) return;
+        socket.latido = setInterval(() => {
+            if (socket.readyState !== 1) return mantener(socket, false);
+            try { socket.ping(); } catch { close(socket); }
+        }, 25000);
+        socket.latido.unref?.();
+    }
+    const transporte = mensaje => Object.assign(new Error(mensaje), { transporte:true });
     function close(socket) {
+        mantener(socket, false);
         try { socket?.close(); } catch { /* already closed */ }
     }
     function attempt(address, secure, force = false, background = false) {
@@ -162,8 +174,12 @@ export function createWebOsRemote({ store, secret, WebSocketImpl = WebSocket, ti
             });
             socket.on('error', () => fail(`No se pudo conectar al puerto ${secure ? 3001 : 3000} de la TV`));
             socket.on('close', () => {
+                mantener(socket, false);
                 if (sessions.get(address) === socket) sessions.delete(address);
-                for (const request of socket.requests?.values() || []) request.reject(new Error('La TV cerró la conexión'));
+                for (const request of socket.requests?.values() || []) {
+                    if (request.apagadoEnviado) request.resolve({ returnValue:true });
+                    else request.reject(transporte('La TV cerró la conexión'));
+                }
                 socket.requests?.clear();
                 fail('La TV cerró la conexión antes de autorizar el control');
             });
@@ -188,14 +204,34 @@ export function createWebOsRemote({ store, secret, WebSocketImpl = WebSocket, ti
         waiters.set(address, pending);
         return pending;
     }
-    async function request(address, uri, payload = {}, background = false) {
+    async function request(rawAddress, uri, payload = {}, background = false, reintentar = true) {
+        const address = validAddress(rawAddress);
         const socket = await connect(address, false, background), id = `req_${randomUUID()}`;
         socket.requests ||= new Map();
-        return await new Promise((resolve, reject) => {
-            const timer = setTimeout(() => { socket.requests.delete(id); reject(new Error('La TV tardó demasiado en responder')); }, background ? 3000 : 9000);
-            socket.requests.set(id, { resolve: value => { clearTimeout(timer); resolve(value); }, reject: error => { clearTimeout(timer); reject(error); } });
-            socket.send(JSON.stringify({ id, type: 'request', uri, payload }), error => { if (error && socket.requests.has(id)) { const request=socket.requests.get(id); socket.requests.delete(id); request.reject(new Error('No se pudo enviar la acción a la TV')); } });
-        });
+        try {
+            return await new Promise((resolve, reject) => {
+                const timer = setTimeout(() => { socket.requests.delete(id); reject(transporte('La TV tardó demasiado en responder')); }, background ? Math.min(3000, requestTimeout) : requestTimeout);
+                socket.requests.set(id, { resolve: value => { clearTimeout(timer); resolve(value); }, reject: error => { clearTimeout(timer); reject(error); } });
+                const fallo = error => {
+                    if (!socket.requests.has(id)) return;
+                    if (!error) {
+                        if (uri === 'ssap://system/turnOff') socket.requests.get(id).apagadoEnviado = true;
+                        return;
+                    }
+                    const solicitud = socket.requests.get(id);
+                    socket.requests.delete(id);
+                    solicitud.reject(transporte('No se pudo enviar la acción a la TV'));
+                };
+                try { socket.send(JSON.stringify({ id, type:'request', uri, payload }), fallo); }
+                catch (error) { fallo(error); }
+            });
+        } catch (error) {
+            if (!error.transporte) throw error;
+            if (sessions.get(address) === socket) sessions.delete(address);
+            close(socket);
+            if (!reintentar) throw error;
+            return request(address, uri, payload, background, false);
+        }
     }
     async function powerState(rawAddress) {
         const address=validAddress(rawAddress), saved=keys()[address];
@@ -213,13 +249,15 @@ export function createWebOsRemote({ store, secret, WebSocketImpl = WebSocket, ti
         try {
             const result=await request(address,'ssap://com.webos.service.tvpower/power/getPowerState',{},true);
             const state=String(result.state||'').trim().toLowerCase();
+            mantener(sessions.get(address), ['active','screen on','on','power on'].includes(state));
             if(['suspend','active standby','power off','off','standby'].includes(state))return 'off';
-            if(['active','screen on'].includes(state))return 'on';
+            if(['active','screen on','on','power on'].includes(state))return 'on';
             // Reachable for controls, but not an off-on transition for the launcher.
             if(['screen off','screen saver','screensaver'].includes(state))return 'awake';
-            return 'unknown';
+            // webOS contestó por la sesión registrada aunque el firmware no indique el modo.
+            return result.returnValue===true ? 'awake' : 'unknown';
         } catch(error) {
-            if(/tardó demasiado|cerró la conexión/.test(error.message)){close(sessions.get(address));sessions.delete(address)}
+            mantener(sessions.get(address), false);
             return 'unknown';
         }
     }
@@ -241,13 +279,14 @@ export function createWebOsRemote({ store, secret, WebSocketImpl = WebSocket, ti
         return { id, name: cached.names.get(id) || fallback };
     }
     async function launchCasita(address){return request(address,'ssap://system.launcher/launch',{id:'com.casita.hub.launcher'},true)}
-    async function apps(address) {
+    async function apps(address, { iconos = true } = {}) {
         let result;
         try { result = await request(address, 'ssap://com.webos.applicationManager/listLaunchPoints'); }
         catch { result = await request(address, 'ssap://com.webos.applicationManager/listApps'); }
         const list = [...new Map((result.launchPoints || result.apps || []).filter(app => app.id && app.title && !app.systemApp && app.visible !== false).map(app => [app.id, app])).values()]
             .map(app => ({ id: app.id, name: app.title, icons:[app.extraLargeIcon,app.largeIcon,app.mediumLargeIcon,app.icon].filter(Boolean) }))
             .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+        if (!iconos) return list.map(({id,name}) => ({id,name}));
         return Promise.all(list.map(async ({id,name,icons})=>{
             let best=null,score=0;
             for(const url of [...new Set(icons)]){
@@ -278,7 +317,15 @@ export function createWebOsRemote({ store, secret, WebSocketImpl = WebSocket, ti
             try{return await next;}finally{if(volumeQueues.get(address)===next)volumeQueues.delete(address);}
         }
         if (action === 'mute') return request(address, 'ssap://audio/setMute', { mute: !!value });
-        if (action === 'power_off') return request(address, 'ssap://system/turnOff');
+        if (action === 'power_off') {
+            mantener(sessions.get(validAddress(address)), false);
+            return request(address, 'ssap://system/turnOff');
+        }
+        if (action === 'inputs') return request(address, 'ssap://tv/getExternalInputList');
+        if (action === 'switch_input') {
+            if (!/^HDMI_[1-9]\d?$/.test(String(value))) throw new Error('Entrada HDMI no válida');
+            return request(address, 'ssap://tv/switchInput', { inputId: String(value) });
+        }
         if (action === 'launch') {
             if (!String(value || '').trim()) throw new Error('Selecciona una aplicación de la TV');
             return request(address, 'ssap://system.launcher/launch', { id: String(value) });
@@ -291,5 +338,13 @@ export function createWebOsRemote({ store, secret, WebSocketImpl = WebSocket, ti
         }
         throw new Error('Ese control no está disponible para el televisor');
     }
-    return { connect, apps, act, powerState, launchCasita, foreground };
+    async function volumen(address,n) {
+        if (n===undefined) {
+            const r=await request(address,'ssap://audio/getVolume');
+            return r.volume ?? r.volumeStatus?.volume;
+        }
+        if (!Number.isInteger(n) || n<0 || n>100) throw Error('Volumen inválido');
+        return request(address,'ssap://audio/setVolume',{volume:n});
+    }
+    return { volumen, connect, apps, act, powerState, launchCasita, foreground };
 }

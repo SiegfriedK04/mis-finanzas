@@ -8,7 +8,7 @@ import { createMediaGate } from '../server/media-gate.mjs';
 import { createMediaGuard, minimumVideo } from '../server/media-guard.mjs';
 import { createMediaServices } from '../server/media-services.mjs';
 
-async function fixture(t, names = ['pelicula.mkv']) {
+async function fixture(t, names = ['pelicula.mkv'], onEvent) {
     const base = await fs.mkdtemp(path.join(tmpdir(), 'puerta-'));
     t.after(() => fs.rm(base, { recursive: true, force: true }));
     const downloadsDir = path.join(base, 'descargas'), libraryDir = path.join(base, 'biblioteca');
@@ -54,9 +54,20 @@ async function fixture(t, names = ['pelicula.mkv']) {
         await fs.writeFile(path.join(root, 'pelicula.mkv'), Buffer.from('1a45dfa3', 'hex'));
         await fs.truncate(path.join(root, 'pelicula.mkv'), minimumVideo);
     }
-    const restart = () => createMediaGate({ media, guard, store });
+    const restart = () => createMediaGate({ media, guard, store, onEvent });
     return { ...restart(), media, restart, complete, files, torrent, all, calls, scans, defender, root, guard, libraryDir };
 }
+
+test('Un aviso rechazado no interrumpe la revisión de descargas', async t => {
+    const notifier = { notify: t.mock.fn(async () => { throw new Error('Fallo simulado'); }) };
+    const f = await fixture(t, undefined, e => notifier.notify(e));
+    await f.complete();
+    await f.tick();
+    await f.tick();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(notifier.notify.mock.callCount(), 1);
+    assert.equal(f.status().items[0].state, 'importado');
+});
 
 test('confirma exclusiones antes de arrancar y no repite la selección', async t => {
     const f = await fixture(t, ['pelicula.mkv', 'Leeme.txt', 'portada.jpg', 'es.srt']);

@@ -1,3 +1,5 @@
+import { round2 } from './dinero.mjs';
+import { panamaToday } from './fechas.mjs';
 // Resumen de la mañana en la Echo Dot, distinto para cada perfil.
 // Cada persona elige si lo quiere, a qué hora, en qué Echo y qué secciones; los montos van apagados por defecto
 // porque la Echo se oye en toda la casa.
@@ -31,10 +33,10 @@ export function defaultBriefing() {
 
 const hhmm = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const panama = at => new Date(at - 5 * 3600000);
-export const panamaDay = at => panama(at).toISOString().slice(0, 10);
+export { panamaToday as panamaDay };
 const addDays = (day, n) => new Date(Date.parse(day + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 const money = n => {
-    const v = Math.round(Number(n) * 100) / 100;
+    const v = round2(Number(n));
     return Number.isInteger(v) ? v + ' dólares' : v.toFixed(2).replace('.', ' con ') + ' dólares';
 };
 const time12 = t => {
@@ -85,7 +87,7 @@ export function createBriefing({ store, reminders, alexa = null, gate = null, me
     }
 
     async function compose(profile) {
-        const s = settings(profile), at = now(), today = panamaDay(at), tomorrow = addDays(today, 1);
+        const s = settings(profile), at = now(), today = panamaToday(at), tomorrow = addDays(today, 1);
         const prefs = store.getSetting('profile:' + profile, {}) || {};
         const name = s.greeting || prefs.callMe || prefs.name || names[profile];
         const hour = panama(at).getUTCHours();
@@ -146,7 +148,7 @@ export function createBriefing({ store, reminders, alexa = null, gate = null, me
     // Un recorrido por minuto: cada perfil a su hora, una sola vez por día.
     let timer;
     async function tick() {
-        const at = now(), day = panamaDay(at), hm = panama(at).toISOString().slice(11, 16), dow = panama(at).getUTCDay();
+        const at = now(), day = panamaToday(at), hm = panama(at).toISOString().slice(11, 16), dow = panama(at).getUTCDay();
         for (const profile of ['owner', 'member']) {
             const s = settings(profile);
             if (!s.enabled || !s.echo || !s.days.includes(dow) || s.time > hm) continue;
@@ -159,7 +161,7 @@ export function createBriefing({ store, reminders, alexa = null, gate = null, me
             try { await speak(profile); } catch { log.error('No se pudo decir el resumen de la mañana.'); }
         }
     }
-    function start() { if (!timer) timer = setInterval(() => void tick(), 60000).unref(); }
+    function start() { if (!timer) timer = setInterval(() => tick().catch(() => log.error('No se pudo preparar el resumen de la mañana.')), 60000).unref(); }
 
     return { settings, save, compose, speak, tick, start, sections: SECTIONS, texts: TEXTS };
 }

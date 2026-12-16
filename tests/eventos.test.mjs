@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { openStore } from '../server/db.mjs';
-import { createApp } from '../server/api.mjs';
+import { createApp, anunciaCambio } from '../server/api.mjs';
 
 async function boot(extra = {}) {
     const store = openStore(':memory:');
@@ -100,12 +100,23 @@ test('El sondeo se comparte, ignora el progreso y se detiene con la última pant
     assert.deepEqual([music, devices], [0, 0]);
     const a = await app.listen(), b = await app.listen();
     await tick(15000);
-    assert.deepEqual([music, devices], [2, 2]);
+    assert.deepEqual([music, devices], [2, 0]); // solo eventos, sin señal de visibilidad
+    let ahora = Date.now();
+    t.mock.method(Date, 'now', () => ahora);
+    await app.call('/api/auth/state');
+    await app.call('/api/auth/state');
+    assert.equal(devices, 1);
     assert.deepEqual(a.seen, []);
     playing = false;
     await tick(5000);
     assert.deepEqual(a.seen, ['musica']);
     input = 'HDMI';
+    ahora += 59999;
+    await app.call('/api/auth/state');
+    assert.equal(devices, 1);
+    ahora++;
+    await app.call('/api/auth/state');
+    assert.equal(devices, 2);
     await tick(10000);
     assert.deepEqual(b.seen, ['musica', 'equipos']);
     a.stop();
@@ -130,4 +141,40 @@ test('Un cambio rechazado no avisa', async () => {
         assert.deepEqual(events.seen, []);
         events.stop();
     } finally { t.close(); }
+});
+
+test('Las rutas de música y voz no anuncian cambios generales', () => {
+    for (const ruta of ['assistant/warm','assistant/ask','assistant/feedback','alexa/command','spotify/play','voz/decir'])
+        assert.equal(anunciaCambio('/api/' + ruta), false);
+    assert.equal(anunciaCambio('/api/assistant/actions/confirm'), true);
+});
+
+test('Un equipo que rechaza la orden responde 502 desde la tarjeta y el chat', async t => {
+    const app = await boot({devices:{act:async () => ({ok:false,detalle:'Sin conexión'})}});
+    t.after(app.close);
+    await app.call('/api/auth/setup', {method:'POST', body:{user:'local',password:crypto.randomUUID()}});
+    for (const ruta of ['devices/action','assistant/actions/confirm']) {
+        const r = await app.call('/api/'+ruta, {method:'POST',body:{type:'device_action',confirmed:true}});
+        assert.equal(r.status,502);
+        assert.match(r.body.error,/Sin conexión/);
+        assert.equal(r.body.detalle,'Sin conexión');
+    }
+});
+
+test('Inicio y resumen comparten la foto y el aviso de LG sin volver a consultar', async t => {
+    let llamadas = 0;
+    const app = await boot({devices:{
+        publicConfig:()=>({connected:true}),
+        overview:async()=>{ llamadas++; return {devices:[{id:'a'}],stale:true,aviso:'LG está saturado'}; },
+    }});
+    t.after(app.close);
+    await app.call('/api/auth/setup', {method:'POST',body:{user:'local',password:crypto.randomUUID()}});
+    for (const ruta of ['devices/overview?mode=snapshot','home/devices']) {
+        const r = await app.call('/api/'+ruta);
+        assert.equal(r.status,200);
+        assert.equal(r.body.stale,true);
+        assert.match(r.body.aviso,/LG/);
+        assert.equal((r.body.items || r.body.devices)[0].id,'a');
+    }
+    assert.equal(llamadas,1);
 });
