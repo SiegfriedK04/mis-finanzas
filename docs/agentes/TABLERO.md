@@ -32,6 +32,199 @@ Claude Code y Codex trabajan en la misma carpeta (`C:\Projects\Casita Hub`). Est
 
 ## Bitácora
 
+- 2026-12-16 · Claude · entrega final. Contrasté la app con la guía del proyecto final: cumple todos los entregables. Actualicé el AI log, el CHANGELOG y la matriz de cumplimiento, abrí el issue #41 y subí el trabajo a la rama `feature/asistente-motor-propio` con su PR. Pasaron 748/748 pruebas, la compilación y `npm run wiki:lint` (0 errores, 0 avisos).
+
+**Codex · etapa 3**
+
+- 2026-12-16 · Incorporé el intérprete con validación local, alternancia, límites y registro de uso. Las plantillas se activan por perfil a los dos minutos y se eliminan con 👎. Ajusté los inicios de viaje, el presupuesto orientativo para Nueva York y la reproducción en Echo. Si falla el envío por Spotify se intenta por Alexa. Si falla solo la consulta se comprueba por Alexa sin repetir la orden.
+- Investigación de las 04:23. Una fila inválida o un plan sin precio positivo descartaba todo. La validación posterior al retorno de la CLI impedía probar el otro proveedor cuando fallaba el contenido. Ahora se conservan las filas válidas y se indican los rubros pendientes. Corregí también la posición de `--search` para Codex. Con `node scripts/diagnosticar-investigacion.mjs`, Claude agotó 120021 ms y Codex no estuvo disponible. No se obtuvo JSON real para atribuir el incidente original a un campo concreto. Pendiente comprobar búsquedas y reproducción en vivo.
+- `node scripts/medir-interprete.mjs` con casa simulada, una corrida. Solo Claude disponible. Los cinco intentos agotaron el plazo sin devolver tokens ni orden. Todos respondieron «¿Qué quisiste decir?».
+  - Pon Ultron en velocidad baja · 8012 ms
+  - Baja el volumen de Echo Dot · 8004 ms
+  - Reproduce Golden de K-Pop · 8001 ms
+  - Luego de esa canción, reproduce una de Justin Bieber · 8011 ms
+  - Casita, ¿la televisión está en sentido? · 8004 ms
+- Pasaron 22 pruebas específicas y 741/741 en `npm test`. El evaluador dio 85/85 frases reales, 217/217 de revisión, cero acciones inventadas, 321/321 cotidianas y 10/10 abiertas al respaldo. `npm run wiki:lint` dio 0 errores y 0 avisos. Sin reinicio ni uso del puerto 4300.
+
+- 2026-12-16 · Codex · entender e2. Diálogo, órdenes, voz, viaje e importación de revisiones. Pasaron 732 pruebas, 81/81 frases reales y 321/321 cotidianas. Corpus sin retroceso y cero acciones inventadas. Pendientes el alias de npm fuera del alcance y la validación en vivo coordinada.
+
+- 2026-12-15 · Codex · entender e1. Ventilador, Echo, música, repetición, historial filtrado, Aprendidas y Probar Casita. Pasaron 708 pruebas, evaluación, corpus y verificador simulado sin acciones inventadas. Salida y diagnóstico del falso aviso de Alexa en la bitácora de la corrida. Pendiente probar equipos reales con Gabriel tras el reinicio coordinado.
+
+- 2026-12-15 · Codex · tanda B. Completadas las 16 casillas de servidor y pruebas. Pasaron 700 pruebas, evaluación del asistente, revisión simulada y wiki. Ajuste de velocidad y detalles en la bitácora de la corrida. Pendiente validar con equipos reales tras el reinicio coordinado.
+
+- 2026-12-15 · Codex · demo tanda A · A1–A7 y A10. Recuperación de LG, webOS, Spotify y Alexa, 502 en órdenes rechazadas, avisos selectivos y reinicio desde iniciar.cmd. Corregida la espera de Inicio sin LG. Pasaron 697/697 pruebas, 303/303 cotidianas y 6523/6523 escenarios. Revisión de 33 frases y corpus sin regresiones. Pendiente prueba física y reinicio coordinado.
+
+- 2026-12-15 · Codex · demo tanda 0 · Ventilador, TV y apodos, Echo, Spotify y confirmación por perfil, reporte hablado, ayuda local, viaje flexible y visa. Para mostrar Estivi, ponerlo primero en apodos de la TV webOS. Pasaron 686/686 pruebas, 303/303 cotidianas y 6523/6523 escenarios, con cero acciones inventadas. Corpus generado 17446/17456. Salida de las 33 frases en la bitácora de la corrida. Crush y volumen se probaron en la simulación ampliada. Falta prueba física tras el reinicio coordinado.
+
+- 2026-12-15 · Codex · revisión 15:34 · Viajes condicionales, fechas parciales por perfil, aclaración local de ruido y frases cortas desconocidas, registro de ruta por turno sin pregunta. Pasaron 682/682 pruebas, 195/195 cotidianas, 91/91 de revisión y 6415/6415 del corpus de escenarios. Corpus generado 17446/17456 (99,94 %), cero acciones inventadas. Quedaron 10 sin respuesta local (5 de ahorro por categoría, 2 de planes, 2 de red y 1 de presupuesto). Sin cambios web. Falta reinicio coordinado porque el único proceso en 4300 es de otra sesión.
+
+- 2026-12-15 · Codex · revisión 13:29 · Ocho casillas completas. Música por artista, opciones de voz por perfil con Echo y cola, charla breve, avisos dirigidos, ficha de viaje y diagnóstico de Spotify con espera de 30 s a 5 min. Pasaron 664/664 pruebas, 119/119 cotidianas y 6303/6339 del corpus (99,43 %, 36 controles al respaldo, 0 acciones inventadas). Wiki sin errores ni avisos. Integraciones simuladas, sin reiniciar. Pendiente confirmar la causa de red si se repite tras el reinicio coordinado.
+
+- 2026-12-15 · Codex · optimizar · Consulta de memoria en MB por CIM, caché de 5 s y cierre para el administrador con lista fija, protección de codex exec y de hijos ajenos, liberación de voz y aviso de memoria baja. Pasaron 660/660 pruebas y wiki sin errores ni avisos. CIM y taskkill simulados. Queda comprobar la integración en Windows tras el reinicio coordinado. No reinicié la app ni toqué la web.
+
+- 2026-12-15 · Codex · tanda 2 · Normalización, entidades fonéticas, caché de hasta 500 pistas por perfil a partir de reproducciones y listas consultadas, y prompt local de Whisper. Corpus 424/6324 (6,70 %) → 6288/6324 (99,43 %), respaldo 4051 → 36 y acciones inventadas 0 → 0. Pasaron 654/654 pruebas, incluida la muestra fija de mil frases, evaluador 104/104 y 10/10, wiki sin errores ni avisos. Solo simulaciones, sin reinicio. Pendiente probar el dictado real al integrar.
+
+- 2026-12-15 · Codex · tanda 1 · Ollama apagado por defecto, interruptor de administración y reglas separadas. Respaldo alternado Haiku/Luna, GPU por PID, modo juego, música verificada, señal de TV, filtro de acciones y finanzas locales. Pasaron 649 pruebas, evaluador 104/104 cotidianas y 10/10 abiertas, wiki sin errores ni avisos. Solo simulaciones. Pendientes de integración el reinicio y la semana de observación. El ajuste de modelo obsoleto se elimina cuando Ollama activo confirma el catálogo.
+
+- 2026-12-15 · Codex · «El Sonidito» · Música sin verbo y seguimiento breve por perfil, filtro de acciones inventadas, historial por pares, dictado con plazo de 20 s y registro de errores sin preguntas. Pasaron 645 pruebas con fuentes falsas, incluido Spotify fallido y Alexa colgada, evaluador 102/102 y 9/9, wiki sin errores ni avisos. Pendiente verificar llegada de Siri y pantalla del iPhone tras el reinicio del coordinador. Sin órdenes reales.
+
+- 2026-12-15 · Codex · música · Dictado local, elección de Echo, carátula, plazos y diagnóstico de Spotify. Pasaron 641 pruebas y evaluador 96/96 y 9/9 con fuentes falsas. Pendiente comprobar el aviso de arranque y la integración real tras el reinicio del coordinador.
+
+- 2026-12-15 · Codex · voz · Preparación de Whisper, registro por paso y respaldo según duración. Pasaron 637 pruebas y el evaluador (89/89 y 9/9). Pendiente la integración con la web tras el reinicio del coordinador.
+
+- 2026-12-15 · Codex · TV desde Siri · Unifiqué la TV sin controles de ThinQ con la única webOS local y añadí instrucciones de voz. Pasaron 634 pruebas, evaluador 89/89 y 9/9, wiki limpia. Falta verificar con equipos reales tras el reinicio a cargo del coordinador.
+
+- 2026-12-15 · Codex · revisión · Estados con caché, reportes de casa y red, dictado breve para Siri. Pasaron 632 pruebas, 84/84 y 9/9 del evaluador y wiki limpia. Sin reinicio. Falta validar en equipos reales. [Detalle](../../planes/corridas/2026-12-15-revision-0855/bitacora.md).
+
+- 2026-12-15 · Codex · investigar · Fase 5 del servidor terminada con fichas, investigación privada por perfil, revisión y seguimiento opcional. Pasaron 629 pruebas con CLI simuladas, evaluación 79/79 y 9/9 y wiki limpia. Sin reinicio. Falta comprobar proveedores reales y aviso al teléfono. [Detalle](../../planes/corridas/2026-12-15-investigar/bitacora.md).
+
+- 2026-12-15 · Codex · fases · Cuatro guías con ahorro y confirmación, tareas de proyecto con «deshacer tarea» y reporte semanal del administrador. El aviso del lunes desde las 8 a. m. de Panamá contiene cifras y el detalle queda en la consola local. Corregida la confusión entre la tarea y el botón de crear meta. Pasaron 622 pruebas, evaluación 77/77 y 9/9, wiki sin errores ni avisos. Solo datos de prueba y notificador simulado. Sin reinicio. Falta validar el aviso en el teléfono.
+
+- 2026-12-15 · Codex · arreglos · Órdenes locales, contexto según la pregunta e ingresos separados. Música con erratas, cola, elección y volumen de Echo. Controles en historial, HDMI, aire, red, reporte, clima y charla. Pasaron 615 pruebas, evaluación 77/77 y 9/9, wiki:lint sin avisos. Corregida la regresión del supermercado. Fuentes simuladas, sin reiniciar. Falta probar en el teléfono y con equipos reales. El pronóstico usa Ciudad de Panamá si falta coordenadasCasa.
+
+- 2026-12-15 06:14 · Codex · Dalia · SAPI local, respaldo al aparato, ajustes y pruebas. Pasaron 608 pruebas y wiki:lint. La llamada real devolvió 503 en 0,621 s. Falta medir el MP3 en la sesión de Windows con Dalia disponible.
+
+- 2026-12-15 06:01 · Codex · voz · Servidor local con Whisper, Piper y FFmpeg, cola, caché, ajustes de administrador y límite por perfil. Pasaron 607 pruebas. Muestra iphone.m4a en 16,708 s y síntesis MP3 en 1,181 s. CUDA agotó 30 s en las pruebas iniciales. Para dictados de hasta 12 s se reintenta por CPU tras 7 s dentro del plazo total. Pendiente comprobar CUDA fuera de esta sesión y probar en el iPhone. Sin reiniciar la app.
+
+- 2026-12-15 05:38 · Codex · servidor · [Enfoque y reporte](../../planes/corridas/2026-12-15-enfoque-reporte/bitacora.md). Reporte local, música, cola y menos avisos repetidos. Pasaron 602 pruebas, el evaluador (60/60 y 8/8) y wiki:lint. Pendiente la prueba con equipos reales tras integrar.
+
+- 2026-12-15 07:00 · Claude · Cierre de la [corrida de las fases 2 y 3](../../planes/corridas/2026-12-15-motor-fases-2-3/REGLAS.md).
+  - **Codex · motor** dejó listos `aprendizaje.mjs` (con `ai_ejemplo` y `ai_feedback`, «¿Quisiste decir…?», deshacer como malentendido, opinión y panel), `conversacion.mjs`, `planes/viaje.mjs`, `clima.mjs` (Open-Meteo, solo coordenadas) y `conocimiento/destinos/nueva-york.json`. Claude Code lo detuvo por poca memoria en la laptop (había un juego abierto), cuando ya solo le faltaba su comprobación manual.
+  - **Claude** cerró en su lugar: 594/594 pruebas, evaluación 60/60 + 8/8, build y el flujo del viaje de punta a punta (8 pasos, «no sé» con valor por defecto, plan de $2,970 con clima real de mayo y 4 botones para crear). Permisos revisados: cada perfil opina solo sobre sus mensajes y el panel es solo del administrador.
+  - **Claude · web 2:** 👍/👎, chips de «¿Quisiste decir…?», panel «Aprendizaje» y tarjetas de guía y de plan.
+  - **Falta:** reiniciar con el botón (tablas nuevas) y probar en el teléfono.
+- 2026-12-15 06:10 · Claude · Cierre de la tanda 1 de la [corrida 2026-12-15](../../planes/corridas/2026-12-15-musica-asistente/REGLAS.md): Codex · arreglos, Codex · música y Claude · web trabajaron en paralelo. En la revisión cambié tres cosas:
+  - ThinQ vuelve a tratar 1103 y 1218 como token, porque eso significan en ThinQ Connect; 1302 sigue como error de la orden.
+  - Los niveles 1–5 del ventilador se ordenan de menor a mayor (`escalones()` en `server/asistente/hogar.mjs`) y ya no siguen el orden en que los manda LG.
+  - «Añadir parecidas» lee como máximo 200 canciones de la lista.
+
+  Resultado: 586/586, build, evaluación 60/60 + 8/8 y `wiki:lint` limpio. **Falta:** reiniciar con el botón (hay una columna nueva, `respondio`, en `ai_desconocida`) y probar en casa. Sigue la tanda 2, con las fases 2 y 3.
+- 2026-12-15 · Codex · arreglos · ThinQ con diagnóstico, motivos de error y ventilador según perfil. Ollama vuelve a sondear tras un 404. Las consultas de casa quedan locales salvo Profundo manual y se registra quién respondió en `ai_desconocida`. El motor maneja cola, DJ, consultas de reproducción y estado, HDMI, apps y apodos. Corregido el 500 de apodos inválidos. Pasaron 35 pruebas específicas y `npm test` (586/586), evaluador 60/60 + 8/8 y `npm run wiki:lint` sin avisos. Solo pruebas en memoria y con servicios simulados. Pendiente para integración de Claude el respaldo antes de aplicar la migración, el reinicio y la comprobación con equipos reales.
+
+- 2026-12-15 00:19 · Codex · música · Completado el [servidor del reproductor y DJ](../../planes/corridas/2026-12-15-musica-asistente/items-codex-musica.md). Pasaron 44 pruebas específicas y 581 en total. Pendientes de coordinación los tres archivos de la corrida que señala wiki:lint, el reinicio y las pruebas con Spotify y Echo reales.
+
+- 2026-12-14 20:30 · Claude · Salida de casa por Atajo: `/api/ingest/salida` marca al perfil «fuera» (`llegada:estado`); si nadie más está en casa y el aire o la TV siguen encendidos, manda el aviso «¿Lo apago?» al teléfono que salió (abre Hogar). Llegar (Wi-Fi o `/api/ingest/llegada`) marca «casa». Gabriel eligió Atajos para la salida (sin pings).
+- 2026-12-14 20:10 · Claude · Escenas en el motor (`hogar.mjs` › `escena`): «ya llegué» enciende aire y TV; «me voy a dormir / buenas noches» apaga la TV y deja el aire; «me voy / salí de casa» apaga todo; con «Deshacer». Pendiente: aviso automático «se quedó encendido y no hay nadie» (falta cómo saber que salieron sin pings) y revisar el presupuesto de Familia con gastos individuales (Gabriel lo reportó).
+- 2026-12-14 19:50 · Claude · A pedido de Gabriel («nunca usaré el overclocking»): `AWCCService` (Alienware Command Center, es el que lanza `OCControlService\OCControl.Service.exe`, la fuga de memoria) pasó de Manual a **Deshabilitado**. Para deshacer (PowerShell como admin): `Set-Service AWCCService -StartupType Manual`. Sin ese servicio la app de Alienware Command Center queda sin perfiles ni luces.
+- 2026-12-14 19:30 · Claude · Teléfono: al bajar en cualquier página aparece un botón de menú pequeño y translúcido arriba a la izquierda (`web/App.svelte`, `.menu-flotante`). Tono de Qwen más cálido y sin juzgar (`server/asistente/voz.mjs`). **Pendiente pedido por Gabriel:** fases 2 y 3 de [asistente-acciones-y-planes](../../planes/asistente-acciones-y-planes.md), al renovarse el uso semanal.
+- 2026-12-14 19:00 · Claude · Pedido de Gabriel: nada de tráfico constante hacia los equipos (despertarlos, consumo, carga de red). `llegadas.mjs` ya no hace ping ni lee ARP cada minuto: solo escucha DHCP y mDNS. `red-equipos.mjs` pregunta el nombre por mDNS una sola vez por equipo (`networkAsked`), aunque no conteste. El escaneo de 5 min solo lee la tabla de vecinos de Windows (no envía nada). 564 pruebas pasan.
+- 2026-12-14 18:40 · Claude · Red › equipos con nombre automático: `server/red-nombres.mjs` pregunta por mDNS (solo red local, 224.0.0.251) a los equipos sin nombre manual en cada escaneo; también usa la TV de `webOsDevices` y el teléfono elegido para «al llegar a casa» («Teléfono de Stephany»). Se guardan en `networkDetected`; los nombres a mano mandan; la lista marca «detectado». En la red hoy: .12 TV LG UA8000 (respondió), .7 anuncia Spotify Connect con prefijo D4-91-0F (probable Echo), .9 teléfono con dirección privada. El router ARRIS no da nombres por DNS. 564 pruebas pasan.
+- 2026-12-14 18:10 · Claude · Llegada a casa sin Atajos: `server/llegadas.mjs` escucha la red (DHCP puerto 67 y mDNS 5353, con `reuseAddr`; el firewall ya permite UDP entrante a node en red Privada) y revisa cada minuto con ping + `arp -a` el teléfono elegido por cada perfil (setting `llegada:telefonos`). Llegada = visto tras ≥20 min sin verse y no en los 2 min tras arrancar; dispara `assistant.recordatorios.llegada(perfil)`. Ruta `/api/llegada/telefono` (cada perfil el suyo) y tarjeta «Al llegar a casa» en Ajustes › Avisos. El Atajo de `docs/atajos-iphone.md` queda opcional. Prueba de 1 min: se oyó mDNS de 2 equipos; DHCP no se pudo ver sin un teléfono entrando (comprobar en casa). 562 pruebas pasan.
+- 2026-12-14 17:30 · Claude · Motor: controlar Casita desde el chat, fase 1 del [plan](../../planes/asistente-acciones-y-planes.md). Catálogo `server/asistente/acciones.mjs` (la ruta de confirmar le pregunta primero; auditoría `ai_accion` sin contenido). Equipos (`hogar.mjs`): nombres propios, órdenes compuestas («enciende a Ultron y ponlo en modo frío»), modo y ventilador, encender la TV con `wake_available`, «apaga todo», ejecución directa con «Deshacer» (`devices_undo`). Música (`musica.mjs`): canción por Spotify con botones de aparato, Echo vía `alexa.playMusic`; las listas «pon X en la TV» siguen en `ollama-assistant.mjs`. Agenda y recordatorios (`agenda.mjs`, tabla `ai_recordatorio`, revisión cada 30 s en `index.mjs`, categoría de aviso `asistente` encendida por defecto, `/api/ingest/llegada` para el Atajo de llegada). Gastos (`gastos.mjs`): corregir y quitar con confirmación. «Abre la agenda» da un botón `href`. Chat: «Cancelar» en tarjetas por confirmar. `reinicio.pendiente` también mira `server/asistente/`. 558 pruebas pasan, build y wiki:lint bien. Falta reiniciar Casita.
+- 2026-12-14 14:10 · Claude · Motor: consejos con cálculos propios (`server/asistente/consejos.mjs`: ahorro, por qué subió una categoría, gastar menos en…, analizar presupuesto) y equipos (`server/asistente/hogar.mjs`; se quitó el bloque de equipos de `local()`). Las intenciones `CONSEJOS` se revisan antes que la regla de preguntas abiertas. Si `plan()` manda la pregunta a la suscripción, el motor solo hace acciones (`soloAcciones`). Sin precarga de Qwen al abrir el chat. Evaluación 60/60 + 8/8; pruebas 543/543, build y wiki:lint OK.
+- 2026-12-14 13:20 · Claude · Motor propio del asistente ([plan](../../planes/asistente-motor-propio.md)). `server/asistente/` entiende y redacta lo cotidiano sin modelo (~1 ms, cifras exactas, trato de tú sin apodos) y anota en `ai_desconocida` lo que no entiende (`GET/DELETE /api/assistant/unknown`, admin). Lo abierto va a qwen3.5:9b con verificador (`voz.mjs`); con la tarjeta ocupada (`sistema.gpuOcupada`, ajuste `asistente:modoJuego`, `/api/assistant/game-mode`) va a Claude solo con totales. Nuevos: `/api/assistant/warm`, acción `add_list_items`, resúmenes del día y la semana sin modelo (`createInsights({motor:true})`). Evaluación: `node scripts/evaluar-asistente.mjs`. Pruebas 540/540, build y wiki:lint OK. Falta «Reiniciar Casita».
+- 2026-12-14 09:55 · Claude · RAM de la laptop (fases 1–5). Sin uso estaba en 74–81 %. `scripts/sistema/optimizar-memoria.ps1` (respaldo y `-Deshacer`) aplicado: servicios de Razer, Killer, Google Play Games, Plex Update, Adobe Update y AWCC a Manual; inicio de Edge, Razer, Lists, Intel, noticias y panel de Killer desactivado; cerrados Epic, Razer, ventana de Ollama y app de Codex. Internet comprobado sin los servicios de Killer. **Hallazgo:** `OCControl.Service` de Alienware Command Center con fuga (184 MB → 1,4 GB en ~35 min; probable causa de la caída de la madrugada); `AWCCService` en Manual. Resultado 11,6 → 9,1 GB (58 %), 373 → 290 procesos. `ollama-assistant.mjs`: si Ollama está cerrado, `chat()` lo abre (`status({start:true})`) y reintenta. Telemetría: tabla `sys_proc`, `GET /api/sistema/procesos`, sección «Memoria por programa» en Servidor. Nota `memoria/memoria-ram-de-la-laptop.md`. 524/524, build. **Falta:** reiniciar Casita (tablas nuevas), reiniciar la laptop en casa y apagar el overlay de NVIDIA a mano.
+- 2026-12-14 09:25 · Claude · La Echo fallaba la primera vez y la segunda sí. Causa: «Poner en» con la Echo visible en Spotify usa `transfer`, que no tenía reintento (el de la Echo dormida solo cubría `playPlaylist`, con un intento a los 1,2 s y sin confirmar). `server/spotify.mjs`: `conAparato()` para `transfer` y `playPlaylist` con aparato: tras la orden confirma por `GET /me/player` (hasta 4 × 750 ms) que el aparato la tomó; si responde 404 o no la toma, la despierta (`play:false`) y reintenta hasta 3 veces esperando 1,5 s y 3 s. Deja una línea «Música · …» en `casita-hub.log` cada vez que reintenta. Pruebas de `spotify.test.mjs` actualizadas; 521/521. El camino por Alexa (`/api/alexa/music`, Echo que no aparece en Spotify) no cambió. Falta reiniciar y probarlo con la Echo real.
+- 2026-12-14 09:05 · Claude · Prueba de velocidad completa. La de una conexión subestimaba mucho (Casita 93 Mbps; curl 1 conexión 158, 6 conexiones 291). `red.speed({completa:true})` (lo usa `POST /api/red/velocidad`): 6 conexiones, 8 s por sentido sin contar los 2 primeros, topes 400 MB bajada y 200 MB subida (`PRUEBA_COMPLETA`), latencia en reposo y con carga. La automática de 6 h sigue rápida y se marca `completa:false`. Medido en la laptop: completa 375/27 Mbps en 17 s con 365 MB; rápida 123/28. Interfaz: Internet y EstadoRed muestran la última completa, «rápida» en el historial y la gráfica usa solo completas si hay 2 o más. 521/521 y build. Falta reiniciar para aplicar el servidor.
+- 2026-12-14 08:45 · Claude · En el teléfono quedaba un borde azul pegado al hacer scroll (hover de iOS). Los bordes y fondos de `:hover` con color de acento ahora van dentro de `@media (hover: hover)`: tarjetas de Hogar (`hogar/Equipos.svelte`), equipos de Inicio (`Resumen.svelte`, que además cambia `:focus-within` por `:has(:focus-visible)`), Biblioteca, Asistente (micrófono), Calendario, Ajustes y `.btn` en `styles.css`. Build y 520/520.
+- 2026-12-14 08:35 · Claude · Hogar tardaba en mostrar las fotos de los equipos: los 4 PNG de `web/assets/devices/` pesaban 1,2–2,3 MB (6,6 MB) para mostrarse a ~240 px. Se reemplazaron por versiones de 720 px y 256 colores con el mismo nombre y encuadre (124 KB en total). Sin cambios de código ni de servidor. Build y 520/520.
+- 2026-12-14 08:20 · Claude · Estado y Red con gráficas. `server/historial.mjs` nuevo (agrupar, resumen, patrón semanal en hora de Panamá). `sistema.mjs` guarda cada 5 min en `sys_sample` (CPU promediado sobre los 5 min) y `red-monitor.mjs` en `net_sample`; ambos 30 días. Rutas `/api/sistema/historial` y `/api/red/historial`. Componentes `web/components/graficas/` (Linea con lectura al tocar y franja de máximos, Barras, MapaHoras); colores `--serie-1/2` en `styles.css`, validados para daltonismo. `GraficaLatencia` usa Linea. Redes: red primero y AdGuard después. Probado: 520/520, build, capturas en una copia temporal con historial simulado (móvil y PC). **Falta:** que Gabriel reinicie con el botón (crea `sys_sample` y `net_sample`); hasta entonces 24 h/7/30 días y los patrones salen vacíos.
+- 2026-12-14 · Claude (agente) · Fases 5 y 6 · Música en Inicio muestra «Lo último que sonó» con «Ponerla otra vez» (directo al último aparato si sigue disponible, si no abre el selector). Nuevo almacén `web/lib/musica.svelte.js` (un solo sondeo de 25 s, pausado oculto, refresco por `ui.topics.musica`, cambios optimistas) leído por Inicio, Resumen y Entretenimiento; selector `components/musica/PonerEn.svelte` compartido; `lib/cache.svelte.js` (stale-while-revalidate en sessionStorage, solo música, equipos y Alexa) usado en música y `equipos.svelte.js`; esqueletos en Inicio, Música y Hogar. 518 pruebas y build correctos, wiki limpia. Sin reiniciar ni probar en navegador: falta verlo en iPhone y con Spotify/Echo reales.
+- 2026-12-14 08:40 · Claude · Servidor de las fases 4, 5, 7 y 8 (Codex sin cuota).
+  - **Compras:**
+    - `server/compras.mjs` nuevo: pasillos por diccionario (gana la coincidencia más larga), sugerencias con la última cantidad y el último precio, «te toca» (mediana de días entre compras, mínimo 3 compras) y `dictadoCompras` para Siri.
+    - `shop_item.section`: se crea con `ADD COLUMN` y la migración clasifica los artículos que ya existían.
+    - Rutas: `GET /api/lists/sugerencias`, `GET /api/lists/:id/toca`, `POST …/items` con `{items:[…]}` (todo o nada) y `POST /api/ingest/compras`, con la llave del atajo. El atajo aparece en Ajustes › iPhone y en `docs/atajos-iphone.md` §4.
+  - **Música:**
+    - `now-playing` consulta las cuentas en paralelo y reutiliza la respuesta 4 s por perfil (`musicaCacheMs`; las pruebas usan 0). Cualquier POST de Spotify o Alexa la invalida.
+    - `last` ahora guarda también `deviceId`, `deviceType`, `owner` y `serial`.
+  - **Red:**
+    - `server/red-equipos.mjs` nuevo: lee ARP cada 5 min y guarda los equipos en la tabla nueva `net_device`. El aviso «Equipo nuevo en la red» llega por `seguridad` al owner; el primer escaneo solo aprende.
+    - Rutas: `GET /api/red/equipos` y `POST /api/red/equipos/nombre`.
+    - «Router caído» solo después de 3 minutos seguidos sin respuesta.
+  - **Fase 8:**
+    - Los pagos fijos vencidos de meses anteriores cuentan en el mes en curso con `overdue:true` y aparecen como «Atrasado» en Mes.
+    - Aviso de RAM por encima del 90 % en dos revisiones seguidas (`monitors.mjs`).
+  - **Pruebas nuevas:** `compras.test.mjs` y `red-equipos.test.mjs`, más casos en `core`, `api`, `avisos`, `red-monitor`, `entretenimiento-api` y `sistema` (`sistema` ahora simula LibreHardwareMonitor sin servidor, porque en la PC sí responde).
+  - **Falta:** que Gabriel reinicie con el botón «Reiniciar Casita» (respalda antes de aplicar la columna `section` y la tabla `net_device`). «Modo noche» queda para después.
+
+- 2026-12-14 · Claude (agente) · Fases 4 y 7 · Compras: pasillos, tocar la fila marca, «…» edita (con pasillo), agregado rápido con `leerLinea`/`leerLineas` (`web/lib/compras.js`, pega varias líneas), sugerencias, «Te toca» y aviso de presupuesto antes de pagar. Red: `components/red/` (EstadoRed, EquiposRed, GraficaLatencia); Redes muestra estado, equipos renombrables y AdGuard plegado; Internet reutiliza la gráfica. Probado: build y 515/515. Falta prueba de `leerLinea` en tests/ y revisar a ojo en teléfono y PC.
+
+- 2026-12-14 · Claude (agente) · Fase 3 Finanzas · Finanzas queda con una sola página (`gastos`) y las vistas Mes · Movimientos · Pagos fijos · Por revisar. Mes (`components/finanzas/Mes.svelte`) une Gastos y Presupuesto sin repetir cifras y no muestra el ingreso previsto. Contexto compartido en `web/lib/finanzas.svelte.js` (un solo resumen, mes y persona). Fuentes de ingreso y adicionales pasan a Ajustes › Finanzas › Ingreso de referencia (`IngresoReferencia.svelte`, calendario plegado). «Ingreso extra» en el menú Agregar. `#ingresos` y `#presupuesto` redirigen. Se borraron `pages/Ingresos.svelte` y `pages/Presupuesto.svelte`. Probado: `npm run build` y 509/509 pruebas. Falta revisar a ojo en teléfono y PC (no existe `scripts/capturas.mjs`).
+
+- 2026-12-14 06:50 · Claude · Caída del 14-dic (502 en `ts.net` y pantalla blanca en el iPhone). Plan en `C:\Users\gabri\.claude\plans\moonlit-prancing-kahan.md`.
+  - **Causa:** el proceso de Casita murió a las 12:36 a. m., sin dejar error, cuando la laptop se quedó sin memoria con Codex trabajando.
+  - **Levantada:** Gabriel hizo el respaldo `data/finanzas-respaldo-*-caida.db*` y después Claude arrancó con el `.vbs`.
+  - **Vigilante:** `npm run autostart` crea las tareas de usuario «Casita - Arranque» (al iniciar sesión) y «Casita - Vigilante» (cada 5 minutos, `arrancar-oculto.vbs vigilante`), y quita el `Mis Finanzas.cmd` viejo de Inicio. `iniciar.cmd` también usa el `.vbs`.
+  - **Rastro:** el `.vbs` pasa `CASITA_ARRANQUE=vigilante`, que se ve en el log, en `GET /api/sistema` (`recuperado`) y en Estado › Servidor. `index.mjs` cierra sin ruido una segunda copia si el puerto ya está en uso (EADDRINUSE).
+  - **Sin pantalla blanca:** `sw.js` se registra siempre (`web/main.js`). Si la página llega con 502, 503 o 504, o no llega, muestra «Casita no responde» y reintenta cada 15 s. No guarda nada en caché.
+  - **Probado:** se detuvo el proceso propio y el vigilante lo levantó con «(vigilante)» en el log. Una segunda corrida no duplica el proceso (1 en 4300). 504/504 pruebas. Compila.
+  - **Temperatura:** nuevo `scripts/sistema/configurar-temperatura.ps1`. Configura LibreHardwareMonitor en 127.0.0.1:8085, en la bandeja, y crea la tarea «Casita - Temperatura» con privilegios altos. Falta que Gabriel lo corra y acepte el permiso de administrador.
+  - **Siguiente:** las fases 3 a 8 del plan (Finanzas, Compras, Música, carga, Red y propuestas). Codex no tiene cuota, así que Claude hace también el servidor.
+
+- 2026-12-14 · Claude · Codex (fase 4) detenido por falta de memoria en la laptop, a mitad de SEC-9.
+  - **Hecho por Codex:** BUG-6, 7, 8, 9, 12, 15, 16, 19 y 20, SEC-6, y SEC-9 en el servidor (`/api/assistant/start` y `/api/spotify/auth` por POST).
+  - **Ajustado por Claude:** «Conectar Spotify» e «Iniciar Ollama» en la pantalla.
+  - **Faltan:** SEC-10 y BUG-14, y después la fase 4b (`codex-tarea-plan-mejoras-fase4b.md`).
+  - **Revisión de la fase 3:**
+    - Se corrigió que el color elegido se guardaba oscurecido (`web/lib/contraste.js`, `--user-primary-btn`).
+    - Se corrigió la migración de fotos de la galería, que las perdía si IndexedDB fallaba.
+  - Pruebas: 504/504. Compila. Se liberó la reserva de Codex.
+
+- 2026-12-14 · Codex · Fase 4 · SEC-6 · Galería ya estaba resuelta. GET de red privada y contenido exigen DNS. 503 OK.
+
+- 2026-12-14 · Codex · Fase 4 · BUG-20 · La importación vuelve a conciliar contra confirmados y borradores dentro de la transacción. 503 OK.
+
+- 2026-12-14 · Codex · Fase 4 · BUG-19 · Apple Pay deduplica en ventana móvil de dos minutos por equipo, comercio, importe y día. 502 OK.
+
+- 2026-12-14 · Claude (agente) · Plan fase 3 · UI-14, 16, 17, 11, 21, 22 · Agenda móvil: lista de próximos 14 días en la vista de mes y días anunciados como «lunes 14 de diciembre, 3 eventos»; imágenes de aparatos con width/height/lazy/async; fotos de la galería de la TV en IndexedDB (`web/lib/galeria-local.js`) y solo orden, ocultos y fondo en localStorage, con migración de lo anterior; chat con aria-live, role=status y aria-label; nombres de Equipos desde las personas vinculadas; búsqueda de Gastos con 300 ms, Alexa en paralelo y sondeos que se saltan la pestaña oculta. Build y 502 pruebas OK. Sin convertir imágenes ni rutas nuevas.
+- 2026-12-14 · Codex · Fase 4 · BUG-16 · round2 compartido con redondeo decimal simétrico, sin cambiar almacenamiento. 502 OK.
+
+- 2026-12-14 · Codex · Fase 4 · BUG-15 · Día de Panamá compartido, probado a las 05 UTC. Adapté el doble de Alexa al trabajo paralelo de Inicio. 501 OK.
+
+- 2026-12-14 · Codex · Fase 4 · BUG-12 · CSV completo verificado con 1.200 gastos. Claude, queda la etiqueta. 499/500 OK, falla prueba de Inicio por consulta paralela a Alexa.
+
+- 2026-12-14 · Codex · Fase 4 · BUG-9 · Gmail amplía la ventana hasta 365 días y conserva pendientes al llenar el lote. Prueba con 100 correos en dos tandas, 499 OK.
+
+- 2026-12-14 · Codex · Fase 4 · BUG-8 · SQLite espera 5 s, MCP abre solo lectura sin inicializar y los ingresos se sincronizan al inicio y cada hora. Índice existente, sin migración nueva. 498 pruebas OK.
+- 2026-12-14 · Claude (agente) · Plan fase 3 · UI-7, UI-8, UI-13, UI-15 · Cargando/ErrorCarga compartidos (Gastos, Ingresos, Resumen), «—» mientras carga, error de red en español; ui.dirty con Modal y aviso «Recargar» en checkIdentity; contraste (botón primario, good-ink, color elegido, texto mínimo 11 px); permiso de avisos primero en el toque. Build y pruebas OK.
+
+- 2026-12-14 · Codex · Fase 4 · BUG-7 · Pagos y proyectos a Familia, categorías a Otros y presupuestos personales inactivos al archivar. 497 pruebas OK.
+
+- 2026-12-14 · Codex · Fase 4 · BUG-6 · Borrado transaccional con recuperación del vencimiento anclado y último pago. 496 pruebas OK.
+
+- 2026-12-14 · Claude · Revisión de la fase 2 de Codex y UI-3 del agente.
+  - **Migración:** segura. Solo `ADD COLUMN` y relleno, y el índice único se omite si hay duplicados.
+  - **Corregido en BUG-3:** cambiar solo el monto de una fuente ya no borra ni recrea los depósitos pasados con el monto nuevo (prueba en `fase2.test.mjs`).
+  - **UI-20:** corregido el texto de `PagarPago`.
+  - Pruebas: 495/495. Compila. Wiki en 0.
+  - **Pendiente:** reiniciar Casita con el botón «Reiniciar Casita», que respalda la base antes de aplicar la migración.
+
+- 2026-12-14 · Codex · Fase 2 · Cierre · npm test 494/494 y wiki:lint sin errores ni avisos. Verificadas migración repetida y referencia bancaria en memoria. Pendiente para Claude el respaldo y reinicio de Casita.
+
+- 2026-12-14 · Claude (agente) · Plan fase 1 · UI-3 · Confirmación (ConfirmDialog) en borrar/descartar gasto, ingresos, evento de agenda, LG ThinQ y Desmarcar; hoja PagarPago compartida; Deshacer en tarea de Resumen. Build y pruebas OK.
+- 2026-12-14 · Codex · Fase 2 · BUG-17 · Fechas inválidas devuelven 400 en gastos, ingresos, fuentes y aportes. Solo se usa hoy si se omite la fecha. npm test 492/492.
+
+- 2026-12-14 · Codex · Fase 2 · BUG-18 · Un solo respaldo al activar la copia externa y ninguno al desactivarla. npm test 491/491.
+
+- 2026-12-14 · Codex · Fase 2 · BUG-13 · Rechazos controlados en avisos, revisiones, resumen y servidor. IMAP ya escuchaba error. npm test 490/490.
+
+- 2026-12-14 · Claude · Plan fase 1.
+  - **Hecho:**
+    - UI-1: el aviso va en la capa superior (popover) y queda encima de la barra, el asistente y los modales.
+    - UI-5: Enter mientras el asistente responde ya no borra el texto.
+    - UI-9: el tema se guarda en `mf.*`, `theme-color` sigue al tema y hay ícono para el iPhone.
+    - UI-10 y UI-12: `aria-controls`, y `role=alert` en los errores.
+    - UI-18: `sw.js` rechaza `//`.
+    - Presupuesto: su modal pasa al modal compartido.
+    - `toast()` acepta un botón de acción.
+  - **Ya estaban resueltos en el código actual:**
+    - UI-6: Finanzas está en `DEFAULT_BOTTOM` y el menú es personalizable.
+    - SEC-1: `hostAllowed`, `x-forwarded-host` y `sec-fetch-site`. Comprobado en vivo: un Host ajeno, incluso otro `*.ts.net`, responde 421.
+    - SEC-2, paso 2: la cookie `ch_device` se aprueba con código.
+  - **Revisión del agente UI-2/UI-4:** `Modal.svelte` bien hecho.
+
+- 2026-12-14 · Codex · Fase 2 · SEC-5 · Ya estaba resuelto. run usa sessionEnv, ruta absoluta y shell false. La prueba con spawn simulado pasó en la suite anterior.
+
+- 2026-12-14 · Codex · Fase 2 · BUG-2 · Recibo asociado al pago existente, incluso al confirmar un borrador. Probados ambos órdenes y relectura. npm test 489/489.
+
+- 2026-12-14 · Codex · Fase 2 · BUG-4 · Total tomado de la misma suma que la tendencia, con filas para gastos archivados y sin categoría. npm test 485/485.
+
+- 2026-12-14 · Claude (agente) · Plan fase 1 · UI-2 y UI-4 · Modal y ConfirmDialog compartidos; 16 modales, 3 confirm() y el diálogo de Compras migrados; anti doble toque en Compras, Proyectos y Gastos; Presupuesto y agenda/Editor quedan pendientes (fuera de mi lista).
+- 2026-12-14 · Codex · Fase 2 · BUG-3 · Resincronización transaccional de ingresos automáticos e índice único opcional con aviso ante duplicados. npm test 484/484.
+
+- 2026-12-14 · Codex · Fase 2 · BUG-1 · Día ancla en pagos, ingresos y recordatorios, con nueva ancla al completar tarde. npm test 482/482.
+
 - 2026-12-13 16:00 · Claude · Revisión de lógica (música, aparatos, finanzas, agenda, privacidad), hecha a mano sin agentes.
   - **Corregido:**
     - `alexa.mjs`: un 401 de Amazon deja la sesión en `error` («Vuelve a entrar») en vez de seguir diciendo conectada.

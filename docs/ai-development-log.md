@@ -1,5 +1,24 @@
 # AI Development Log
 
+## 2026-12-13 a 2026-12-16 — Motor propio del asistente con corridas multiagente (#41)
+
+Gabriel probó el asistente en casa, por voz, y dictó lo que esperaba en cada respuesta. Esas revisiones (`tests/frases-reales.mjs`) guiaron el trabajo de estos días.
+
+- **Corridas multiagente:** 12 corridas en `planes/corridas/`, cada una con `PLAN.md`, sus reglas, un brief y una lista de casillas por agente, y una bitácora común. En la última (`2026-12-16-entender`) trabajaron a la vez Codex por etapas sobre el servidor, Claude sobre la web y Claude sobre música y Estado.
+- **Roles:** Claude Code (Opus) diseñó el motor, escribió los briefs, revisó e integró. Codex CLI implementó etapas completas con sus pruebas. Gabriel decidió el alcance y los límites, como no generar tráfico constante en la red ni hacer pruebas con equipos reales fuera de una sesión acordada.
+- **IA local y en la nube:** el motor propio (`server/asistente/`) responde lo cotidiano sin modelo. Ollama (qwen3.5:9b) quedó apagado por defecto y solo como respaldo. Lo abierto va a la suscripción (Claude o Codex) solo con totales. La voz es local: Whisper para dictar y Dalia (SAPI) para leer.
+
+Lo construido: motor que entiende intenciones, fechas relativas y seguimientos; acciones desde el chat (equipos, música, gastos, agenda, recordatorios y alarmas) con confirmación o «Deshacer»; planes guiados de viaje con investigación de precios; aprendizaje de frases por perfil; llegadas a casa oyendo la red de forma pasiva; sección Estado del servidor con reinicio desde la app; LG ThinQ y nombres de equipos de la red.
+
+Errores que encontró la revisión:
+
+- La investigación de viajes descartaba todo el plan si una sola fila traía un precio inválido; ahora conserva las filas válidas y marca los rubros pendientes.
+- La opción `--search` de Codex iba en una posición que la CLI ignoraba.
+- La Agenda se quedaba en «Cargando…» porque un nombre chocaba con `$state` de Svelte.
+- Al presionar el orbe y minimizar la app, el micrófono seguía escuchando y transcribió una conversación ajena. Ahora la grabación se descarta en cuanto la app se oculta.
+
+Verificación: 748 pruebas automatizadas, un evaluador propio del asistente (321/321 frases cotidianas, 85/85 frases reales, 217/217 de revisión y cero acciones inventadas), un corpus generado de más de 17 000 frases, la compilación de producción y `npm run wiki:lint` sin errores.
+
 ## 2026-12-11 a 2026-12-12 — Casita Hub con un equipo de dos agentes
 
 Desde el 11 de diciembre el desarrollo se hizo con dos agentes coordinados y Gabriel como director:
@@ -116,5 +135,6 @@ Registro verificable del uso de agentes durante el proyecto. No incluye prompts 
 - PR #15: proyectos, tareas, agenda, avisos internos y gastos vinculados.
 - Historias y tareas de Casita Hub: #30 a #39 (perfiles, asistente enrutado, entretenimiento, puerta de seguridad, Alexa, avisos, recordatorios, respaldos, confirmación y documentación).
 - PR #29: perfiles, ingresos, balance, hogar, red y asistente enrutado.
-- Rama `feature/entretenimiento-seguridad-alexa`: entretenimiento, seguridad, avisos y documentación final, con su propio PR.
+- PR #40 (`feature/entretenimiento-seguridad-alexa`): entretenimiento, seguridad, avisos y documentación final.
+- Issue #41 y rama `feature/asistente-motor-propio`: motor propio del asistente, voz local y corridas multiagente, con su propio PR.
 - Todos los PR fueron revisados mediante diff, pruebas locales y estado de integración antes del merge.
