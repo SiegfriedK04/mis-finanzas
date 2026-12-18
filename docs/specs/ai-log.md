@@ -15,7 +15,7 @@ El registro completo está en [AI Development Log](../ai-development-log.md). Aq
 ## Cómo se coordinan
 
 - Reglas únicas en [`docs/agentes/REGLAS.md`](../agentes/REGLAS.md) y reservas de archivos en [`docs/agentes/TABLERO.md`](../agentes/TABLERO.md).
-- 12 corridas multiagente en [`planes/corridas/`](../../planes/corridas/). Cada corrida tiene un `PLAN.md`, un brief y una lista de casillas por agente, y una bitácora común.
+- 12 corridas multiagente; sus carpetas se mantienen en el entorno local de trabajo. Cada corrida tiene un `PLAN.md`, un brief y una lista de casillas por agente, y una bitácora común.
 - Cada entrega pasa `npm test`, `npm run build` y `npm run wiki:lint` antes de integrarse, y se revisa por diff en un PR.
 
 ## Etapas

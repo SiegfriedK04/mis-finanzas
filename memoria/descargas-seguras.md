@@ -15,4 +15,3 @@ Desde la sesión de Gabriel, en PowerShell como administrador, con qBittorrent y
 
 Para deshacer la migración usar `npm run entretenimiento:usuario-limitado -- -Deshacer`. Se conservan el perfil copiado y el respaldo fechado en la carpeta local de Gabriel. No se sincronizan los cambios posteriores con el perfil original. La denegación de ejecución es independiente.
 
-Relacionado con [[acceso-tailscale]].

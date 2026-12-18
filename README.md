@@ -1,5 +1,10 @@
 # Casita Hub (antes Mis Finanzas)
 
+> **Nota (diciembre de 2026):** el repositorio pasó a ser público al cierre del curso. Como es una aplicación de uso
+> doméstico, algunas notas internas de trabajo se mantienen fuera del repositorio y ciertos datos de configuración
+> usan valores genéricos. El código, las pruebas y la documentación de la entrega no cambian; los identificadores de
+> algunos commits pueden diferir de los que muestran los PR.
+
 [![Pruebas y compilación](https://github.com/SiegfriedK04/mis-finanzas/actions/workflows/ci.yml/badge.svg)](https://github.com/SiegfriedK04/mis-finanzas/actions/workflows/ci.yml)
 
 Ingresos, presupuesto, gastos, pagos fijos, listas de compra y proyectos familiares, en español y en dólares (Panamá). Los recibos que te llegan a

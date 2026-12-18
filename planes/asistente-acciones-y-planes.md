@@ -53,7 +53,7 @@ Continúa [Motor propio del asistente](asistente-motor-propio.md). Plan aprobado
 ## Fase 5 · Investigación en vivo con Claude o Codex
 - [x] Pregunta genérica sin datos de la casa, respuesta en JSON con esquema fijo, validada antes de guardarse.
 
-- [x] Ficha de viaje o compra, permiso para buscar, planes por perfil, revisión y seguimiento semanal opcional de precios. [Pruebas y alcance de la corrida](corridas/2026-12-15-investigar/bitacora.md).
+- [x] Ficha de viaje o compra, permiso para buscar, planes por perfil, revisión y seguimiento semanal opcional de precios.
 
 ## Fase 6 · Reporte semanal y clasificador
 - [x] `scripts/reporte-asistente.mjs`, pruebas de regresión con frases reales anonimizadas.

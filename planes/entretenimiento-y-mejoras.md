@@ -139,7 +139,7 @@ Ordenadas por impacto:
 3. **Cola de pedidos de cambios:** pedirle mejoras a la app desde el chat, implementarlas en una copia y aprobarlas desde Equipo AI.
 4. **Respaldos automáticos** diarios de la base, conservando 14 días, con aviso si alguno falla.
 5. **Notificaciones al iPhone** (PWA con push): un pago fijo que vence, una descarga lista, Codex con cuota por perder.
-6. **Banco General:** la regla exacta para sus correos (falta un correo de muestra) y el ajuste del importador con un estado de cuenta real.
+6. **el banco:** la regla exacta para sus correos (falta un correo de muestra) y el ajuste del importador con un estado de cuenta real.
 7. **Wallet:** investigar por qué no se disparó (registro detallado ya activo); alternativa con "Atajo personal" al tocar la notificación.
 8. **Mantenimiento del hogar:** recordatorios repetidos (filtro del aire cada 3 meses, pago del agua, vacunas de la mascota) en la Agenda.
 9. **Pruebas visuales automáticas:** convertir el guion de capturas con datos inventados (usado hoy) en una prueba que compare pantallas antes y después de cada cambio.

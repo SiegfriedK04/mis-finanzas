@@ -4,7 +4,7 @@
 
 Gabriel probó el asistente en casa, por voz, y dictó lo que esperaba en cada respuesta. Esas revisiones (`tests/frases-reales.mjs`) guiaron el trabajo de estos días.
 
-- **Corridas multiagente:** 12 corridas en `planes/corridas/`, cada una con `PLAN.md`, sus reglas, un brief y una lista de casillas por agente, y una bitácora común. En la última (`2026-12-16-entender`) trabajaron a la vez Codex por etapas sobre el servidor, Claude sobre la web y Claude sobre música y Estado.
+- **Corridas multiagente:** 12 corridas (sus carpetas se mantienen en el entorno local de trabajo), cada una con `PLAN.md`, sus reglas, un brief y una lista de casillas por agente, y una bitácora común. En la última (`2026-12-16-entender`) trabajaron a la vez Codex por etapas sobre el servidor, Claude sobre la web y Claude sobre música y Estado.
 - **Roles:** Claude Code (Opus) diseñó el motor, escribió los briefs, revisó e integró. Codex CLI implementó etapas completas con sus pruebas. Gabriel decidió el alcance y los límites, como no generar tráfico constante en la red ni hacer pruebas con equipos reales fuera de una sesión acordada.
 - **IA local y en la nube:** el motor propio (`server/asistente/`) responde lo cotidiano sin modelo. Ollama (qwen3.5:9b) quedó apagado por defecto y solo como respaldo. Lo abierto va a la suscripción (Claude o Codex) solo con totales. La voz es local: Whisper para dictar y Dalia (SAPI) para leer.
 

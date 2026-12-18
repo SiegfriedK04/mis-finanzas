@@ -9,7 +9,7 @@ responsable: Claude (coordina), Codex (módulos)
 
 Un asistente tipo mayordomo, disponible desde cualquier pantalla. Responde rápido y preciso, enruta con privacidad y muestra cuántas llamadas hace cada módulo.
 
-Decisiones: [[ruta-rapida-sin-datos]], [[privacidad-por-perfil]], [[solo-espanol]], [[secretos-en-dot-secrets]].
+Decisiones: [[ruta-rapida-sin-datos]], [[solo-espanol]], [[secretos-en-dot-secrets]].
 
 ## Bloque 1 · Base
 - [x] Enrutador con reglas fijas: local, suscripción (Claude o Codex) y rápido sin datos de la app (`server/ai-router.mjs`)
@@ -45,7 +45,7 @@ Decisiones: [[ruta-rapida-sin-datos]], [[privacidad-por-perfil]], [[solo-espanol
 - [x] Atajo de Siri "Anota un gasto" con llave por dispositivo (servidor y Ajustes; falta probar en iPhone, guía en `docs/atajos-iphone.md`)
 
 ## Bloque 7 · Captura automática de pagos
-Decisión: en iPhone ninguna app puede leer las notificaciones de la app de Banco General. Ver [[importacion-bancaria]].
+Decisión: en iPhone ninguna app puede leer las notificaciones de la app del banco.
 - [x] Pagos fijos con "cobro automático": se registran solos en su fecha (suscripciones)
 - [ ] Compras en línea por los recibos que envían los comercios a Gmail (reenvío desde el correo de Stephany)
 - [x] Automatización "Transacción" de Wallet → gasto (servidor listo; falta crear el atajo en los iPhone)

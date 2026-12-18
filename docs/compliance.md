@@ -24,7 +24,7 @@ Estado comprobado el 16 de diciembre de 2026 contra la guía «Proyecto Final �
 
 | Requisito | Estado | Evidencia |
 | --- | --- | --- |
-| Multiagentes con un rol cada uno | Cumple | Claude Code (arquitectura, integración, seguridad, revisión) y Codex CLI (implementación); roles en `docs/agents.md` y coordinación en `docs/agentes/TABLERO.md`; 12 corridas multiagente con brief, casillas y bitácora por agente en `planes/corridas/`. |
+| Multiagentes con un rol cada uno | Cumple | Claude Code (arquitectura, integración, seguridad, revisión) y Codex CLI (implementación); roles en `docs/agents.md` y coordinación en `docs/agentes/TABLERO.md`; 12 corridas multiagente con brief, casillas y bitácora por agente, que se mantienen en el entorno local de trabajo. |
 | El estudiante como director | Cumple | Gabriel define prioridades, aprueba cambios y ejecuta los pasos de administrador; queda en la bitácora y los issues. |
 | LLMs a elección | Cumple | Ollama (qwen3), Codex (OpenAI), Groq y OpenRouter; Claude para desarrollo. |
 | IA local y en la nube | Cumple | Enrutador con ruta local para datos privados y ruta rápida en la nube sin datos de la casa. |
